@@ -66,6 +66,55 @@ def get_user(users_collection: Any, user_id: Optional[str], email: Optional[str]
     return {"ok": True, "status": 200, "data": serialize_user(user)}
 
 
+def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        object_id = ObjectId(user_id)
+    except InvalidId:
+        return {"ok": False, "status": 400, "error": "user_id is invalid."}
+
+    updates: Dict[str, Any] = {}
+    if "fullName" in payload:
+        full_name = str(payload.get("fullName", "")).strip()
+        if len(full_name) < 2:
+            return {"ok": False, "status": 400, "error": "fullName must be at least 2 characters."}
+        updates["fullName"] = full_name
+
+    if "role" in payload:
+        role = str(payload.get("role", "")).strip().lower()
+        if role not in {"admin", "user"}:
+            return {"ok": False, "status": 400, "error": "role must be admin or user."}
+        updates["role"] = role
+
+    if "password" in payload:
+        password = str(payload.get("password", ""))
+        if len(password) < 8:
+            return {"ok": False, "status": 400, "error": "password must be at least 8 characters."}
+        updates["passwordHash"] = hash_password(password)
+
+    if not updates:
+        return {"ok": False, "status": 400, "error": "no valid fields to update."}
+
+    result = users_collection.update_one({"_id": object_id}, {"$set": updates})
+    if result.matched_count == 0:
+        return {"ok": False, "status": 404, "error": "user not found."}
+
+    user = users_collection.find_one({"_id": object_id})
+    return {"ok": True, "status": 200, "data": serialize_user(user)}
+
+
+def delete_user(users_collection: Any, user_id: str) -> Dict[str, Any]:
+    try:
+        object_id = ObjectId(user_id)
+    except InvalidId:
+        return {"ok": False, "status": 400, "error": "user_id is invalid."}
+
+    result = users_collection.delete_one({"_id": object_id})
+    if result.deleted_count == 0:
+        return {"ok": False, "status": 404, "error": "user not found."}
+
+    return {"ok": True, "status": 200, "data": {"deleted": True, "id": user_id}}
+
+
 def serialize_user(user: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "id": str(user["_id"]),

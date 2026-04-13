@@ -29,6 +29,14 @@ It also creates schema validation and a unique email index.
 3. Endpoints:
    - `POST /api/users` with JSON body: `fullName`, `email`, `password`
    - `GET /api/users?email=<value>` or `GET /api/users?user_id=<value>`
+   - `PUT /api/users/<user_id>` with JSON body fields: `fullName`, `password`, `role`
+   - `DELETE /api/users/<user_id>`
+   - `GET /api/health/db` for database connection health
+
+Database connection handling:
+- Uses `MONGO_URI` environment variable (default: `mongodb://localhost:27017`)
+- Retries MongoDB connection automatically before failing
+- Returns graceful `503` API responses when DB is unavailable
 
 ## Tests
 
