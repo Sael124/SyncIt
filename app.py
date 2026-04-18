@@ -15,7 +15,11 @@ from flask import (
 )
 
 from db import DATABASE_NAME, USERS_COLLECTION, MongoConnectionManager
+from bson import ObjectId
+from bson.errors import InvalidId
+
 from user_service import (
+    admin_create_user,
     authenticate_user,
     create_user,
     delete_user,
@@ -63,6 +67,13 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
 
     def _redirect_to_login():
         return redirect(url_for("login_page"))
+
+    def _privileged_session_error():
+        if not session.get("email"):
+            return jsonify({"error": "authentication required."}), 401
+        if (session.get("role") or "").lower() not in ("admin", "lecturer"):
+            return jsonify({"error": "forbidden."}), 403
+        return None
 
     @app.route("/", methods=["GET"])
     def index():
@@ -143,6 +154,9 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
 
     @app.route("/api/users/<user_id>", methods=["PUT"])
     def update_user_endpoint(user_id: str):
+        denied = _privileged_session_error()
+        if denied:
+            return denied
         active_collection, error_response = _get_collection_or_error()
         if error_response:
             return error_response
@@ -150,16 +164,39 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         result = update_user(active_collection, user_id=user_id, payload=payload)
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
+        logger.info(
+            "AUDIT user_update actor=%s target_user_id=%s",
+            session.get("email"),
+            user_id,
+        )
         return jsonify(result["data"]), result["status"]
 
     @app.route("/api/users/<user_id>", methods=["DELETE"])
     def delete_user_endpoint(user_id: str):
+        denied = _privileged_session_error()
+        if denied:
+            return denied
         active_collection, error_response = _get_collection_or_error()
         if error_response:
             return error_response
+        try:
+            oid = ObjectId(user_id)
+        except InvalidId:
+            return jsonify({"error": "user_id is invalid."}), 400
+        target = active_collection.find_one({"_id": oid})
+        if not target:
+            return jsonify({"error": "user not found."}), 404
+        if (target.get("email") or "").lower() == (session.get("email") or "").lower():
+            return jsonify({"error": "cannot delete your own account."}), 403
         result = delete_user(active_collection, user_id=user_id)
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
+        logger.info(
+            "AUDIT user_delete actor=%s target_user_id=%s target_email=%s",
+            session.get("email"),
+            user_id,
+            target.get("email"),
+        )
         return jsonify(result["data"]), result["status"]
 
     @app.route("/api/session/login", methods=["POST"])
@@ -208,7 +245,7 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
             200,
         )
 
-    @app.route("/api/admin/users", methods=["GET"])
+    @app.route("/api/admin/users", methods=["GET", "POST"])
     def admin_list_registered_users():
         if not session.get("email"):
             return jsonify({"error": "authentication required."}), 401
@@ -217,6 +254,25 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         active_collection, error_response = _get_collection_or_error()
         if error_response:
             return error_response
+        if request.method == "POST":
+            payload = request.get_json(silent=True) or {}
+            try:
+                result = admin_create_user(active_collection, payload)
+            except Exception as exc:
+                logger.exception("admin_create_user failed")
+                body: dict = {"error": "Unexpected server error while creating user."}
+                if current_app.debug:
+                    body["detail"] = str(exc)
+                return jsonify(body), 500
+            if not result["ok"]:
+                return jsonify({"error": result["error"]}), result["status"]
+            logger.info(
+                "AUDIT user_create actor=%s new_email=%s new_role=%s",
+                session.get("email"),
+                (result["data"] or {}).get("email"),
+                (result["data"] or {}).get("role"),
+            )
+            return jsonify(result["data"]), result["status"]
         result = list_registered_users(active_collection)
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
