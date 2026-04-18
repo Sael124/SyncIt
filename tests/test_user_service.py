@@ -1,6 +1,6 @@
 import unittest
 
-from user_service import create_user, delete_user, get_user, hash_password, update_user
+from user_service import authenticate_user, create_user, delete_user, get_user, hash_password, update_user
 from tests.fake_collection import FakeUsersCollection
 
 
@@ -44,7 +44,7 @@ class UserServiceTests(unittest.TestCase):
         self.assertNotIn("fullName", result["data"])
         self.assertEqual(result["data"]["userName"], "dananameonly")
 
-    def test_create_user_derives_username_from_email_when_omitted(self):
+    def test_create_user_rejects_missing_username(self):
         result = create_user(
             self.users_collection,
             {
@@ -52,9 +52,9 @@ class UserServiceTests(unittest.TestCase):
                 "password": "MySecret123",
             },
         )
-        self.assertTrue(result["ok"])
-        self.assertNotIn("fullName", result["data"])
-        self.assertEqual(result["data"]["userName"], "only_example_com")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 400)
+        self.assertEqual(result["error"], "username is required.")
 
     def test_create_user_allows_short_legacy_name_when_user_name_valid(self):
         """Display name is not persisted; username rules apply."""
@@ -165,6 +165,25 @@ class UserServiceTests(unittest.TestCase):
         result = update_user(self.users_collection, user_id=uid, payload={"role": "student"})
         self.assertTrue(result["ok"])
         self.assertEqual(result["data"]["role"], "student")
+
+    def test_authenticate_user_returns_role_and_redirect(self):
+        create_user(self.users_collection, _new_user_payload(email="auth@example.com", userName="authuser"))
+        result = authenticate_user(
+            self.users_collection,
+            {"email": "auth@example.com", "password": "MySecret123"},
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["role"], "student")
+        self.assertEqual(result["data"]["redirect"], "/dashboard/student")
+
+    def test_authenticate_user_rejects_wrong_password(self):
+        create_user(self.users_collection, _new_user_payload(email="badpw@example.com", userName="badpwuser"))
+        result = authenticate_user(
+            self.users_collection,
+            {"email": "badpw@example.com", "password": "WrongPass99"},
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 401)
 
     def test_delete_user_removes_record(self):
         create_user(

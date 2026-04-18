@@ -67,16 +67,13 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("fullName", body)
         self.assertEqual(body["userName"], "alexrivers")
 
-    def test_create_user_with_only_email_and_password(self):
+    def test_create_user_rejects_missing_username(self):
         response = self.client.post(
             "/api/users",
             json={"email": "minimal@example.com", "password": "StrongPass123"},
         )
-        self.assertEqual(response.status_code, 201)
-        body = response.get_json()
-        self.assertEqual(body["email"], "minimal@example.com")
-        self.assertNotIn("fullName", body)
-        self.assertEqual(body["userName"], "minimal_example_com")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "username is required.")
 
     def test_create_user_rejects_invalid_email(self):
         response = self.client.post(
@@ -113,6 +110,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Home", response.data)
         self.assertIn(b"Register", response.data)
+        self.assertIn(b"Log in", response.data)
 
     def test_register_page_contains_expected_copy(self):
         response = self.client.get("/register")
@@ -200,6 +198,136 @@ class ApiTests(unittest.TestCase):
             "role must be admin, user, or student.",
         )
 
+    def test_login_page_served(self):
+        response = self.client.get("/login")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Log in", response.data)
+        self.assertIn(b"/api/session/login", response.data)
+
+    def test_login_returns_role_and_redirect_for_student(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "logstudent",
+                "email": "logstudent@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        response = self.client.post(
+            "/api/session/login",
+            json={"email": "logstudent@example.com", "password": "StrongPass123"},
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertEqual(body["role"], "student")
+        self.assertEqual(body["redirect"], "/dashboard/student")
+
+    def test_login_returns_redirect_for_admin(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "logadmin",
+                "email": "logadmin@example.com",
+                "passwordHash": hash_password("AdminPass999!"),
+                "role": "admin",
+            }
+        )
+        response = self.client.post(
+            "/api/session/login",
+            json={"email": "logadmin@example.com", "password": "AdminPass999!"},
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertEqual(body["role"], "admin")
+        self.assertEqual(body["redirect"], "/dashboard/admin")
+
+    def test_login_rejects_bad_credentials(self):
+        response = self.client.post(
+            "/api/session/login",
+            json={"email": "nobody@example.com", "password": "StrongPass123"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error"], "invalid email or password.")
+
+    def test_session_me_after_login(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "meuser",
+                "email": "meuser@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "meuser@example.com", "password": "StrongPass123"},
+        )
+        me = self.client.get("/api/session/me")
+        self.assertEqual(me.status_code, 200)
+        body = me.get_json()
+        self.assertTrue(body["authenticated"])
+        self.assertEqual(body["role"], "student")
+        self.assertEqual(body["email"], "meuser@example.com")
+
+    def test_dashboard_student_redirects_unauthenticated(self):
+        response = self.client.get("/dashboard/student", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers.get("Location", ""))
+
+    def test_dashboard_student_after_login(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "dashstu",
+                "email": "dashstu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "dashstu@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/dashboard/student")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Student dashboard", response.data)
+
+    def test_dashboard_admin_loads_for_admin_session(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "dashadm",
+                "email": "dashadm@example.com",
+                "passwordHash": hash_password("AdminDash999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "dashadm@example.com", "password": "AdminDash999!"},
+        )
+        response = self.client.get("/dashboard/admin")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Admin dashboard", response.data)
+
+    def test_dashboard_admin_redirects_student_to_student_dashboard(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "notadmin",
+                "email": "notadmin@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "notadmin@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/dashboard/admin", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/dashboard/student", response.headers.get("Location", ""))
+
 
 class FakeDbManager:
     def get_users_collection(self):
@@ -227,6 +355,13 @@ class ApiErrorHandlingTests(unittest.TestCase):
 
     def test_health_short_path_alias_reports_error(self):
         response = self.client.get("/api/health")
+        self.assertEqual(response.status_code, 503)
+
+    def test_session_login_returns_503_when_db_unavailable(self):
+        response = self.client.post(
+            "/api/session/login",
+            json={"email": "any@example.com", "password": "StrongPass123"},
+        )
         self.assertEqual(response.status_code, 503)
 
 

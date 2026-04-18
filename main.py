@@ -15,6 +15,7 @@ if __name__ == "__main__":
     print("Starting SyncIt — keep this terminal open while you test in the browser.")
     print(f"  Listen:  {host}:{port}   (in the browser use 127.0.0.1 with that same port number)")
     print(f"  Home:    {base}/")
+    print(f"  Log in:  {base}/login")
     print(f"  Sign up: {base}/join   (same form: {base}/register)")
     print(f"  DB check: {base}/api/health")
     print("ERR_CONNECTION_REFUSED means nothing is listening: either this process is not running,")

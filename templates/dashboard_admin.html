@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin dashboard — SyncIt</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=12" />
+  </head>
+  <body class="syncit">
+    <div class="syncit-register-wrap" style="max-width: 480px">
+      <header class="syncit-register-header" aria-label="SyncIt">
+        <p class="syncit-register-logo">SYNCIT</p>
+        <h1 class="syncit-register-title">Admin dashboard</h1>
+        <p class="syncit-register-lead">Administrator tools.</p>
+      </header>
+      <main class="syncit-card syncit-register-card syncit-welcome">
+        <div class="syncit-dash-profile">
+          <p class="syncit-dash-name" id="dash-name"></p>
+          <p class="syncit-dash-role" id="dash-role"></p>
+        </div>
+        <button type="button" class="syncit-register-submit" id="dash-logout">Log out</button>
+        <p class="syncit-register-footer" style="margin-top: 1.25rem">
+          <a class="syncit-register-home" href="{{ url_for('index') }}">Home</a>
+        </p>
+      </main>
+    </div>
+    <script>
+      (function () {
+        var meUrl = {{ url_for("session_me") | tojson }};
+        var logoutUrl = {{ url_for("session_logout") | tojson }};
+        var homeUrl = {{ url_for("index") | tojson }};
+        fetch(meUrl, { credentials: "same-origin" })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (body) {
+            if (!body.authenticated || (body.role || "").toLowerCase() !== "admin") {
+              window.location.assign({{ url_for("login_page") | tojson }});
+              return;
+            }
+            var displayName = (body.userName || "").trim();
+            if (!displayName && body.email) {
+              displayName = String(body.email).split("@")[0] || "";
+            }
+            document.getElementById("dash-name").textContent = displayName || "—";
+            document.getElementById("dash-role").textContent = (body.role || "").toLowerCase() || "—";
+          })
+          .catch(function () {});
+        document.getElementById("dash-logout").addEventListener("click", function () {
+          fetch(logoutUrl, { method: "POST", credentials: "same-origin" }).finally(function () {
+            window.location.assign(homeUrl);
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
