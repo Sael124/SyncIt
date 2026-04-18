@@ -5,7 +5,6 @@ from pymongo import ASCENDING, MongoClient
 DATABASE_NAME = "SincIt"
 USERS_COLLECTION = "users"
 
-DEFAULT_ADMIN_FULL_NAME = os.getenv("DEFAULT_ADMIN_FULL_NAME", "System Admin")
 DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@sincit.local")
 DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "ChangeMe123!")
 
@@ -24,7 +23,7 @@ def _ensure_initial_admin(db) -> None:
 
     users.insert_one(
         {
-            "fullName": DEFAULT_ADMIN_FULL_NAME,
+            "userName": "admin",
             "email": DEFAULT_ADMIN_EMAIL,
             "passwordHash": _hash_password(DEFAULT_ADMIN_PASSWORD),
             "role": "admin",
@@ -41,10 +40,10 @@ def main() -> None:
     users_schema_validator = {
         "$jsonSchema": {
             "bsonType": "object",
-            "required": ["fullName", "email", "passwordHash", "role"],
+            "required": ["email", "passwordHash", "role", "userName"],
             "properties": {
                 "_id": {"bsonType": "objectId"},
-                "fullName": {"bsonType": "string", "minLength": 2},
+                "userName": {"bsonType": "string", "minLength": 2},
                 "email": {"bsonType": "string", "pattern": "^.+@.+\\..+$"},
                 "passwordHash": {"bsonType": "string", "minLength": 8},
                 "role": {"enum": ["admin", "user"]},
@@ -64,6 +63,7 @@ def main() -> None:
     )
 
     db[USERS_COLLECTION].create_index([("email", ASCENDING)], unique=True)
+    db[USERS_COLLECTION].create_index([("userName", ASCENDING)], unique=True, sparse=True)
 
     _ensure_initial_admin(db)
 

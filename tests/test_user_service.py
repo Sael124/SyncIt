@@ -4,46 +4,106 @@ from user_service import create_user, delete_user, get_user, hash_password, upda
 from tests.fake_collection import FakeUsersCollection
 
 
+def _new_user_payload(**overrides):
+    base = {
+        "userName": "danacohen",
+        "email": "dana@example.com",
+        "password": "MySecret123",
+    }
+    base.update(overrides)
+    return base
+
+
 class UserServiceTests(unittest.TestCase):
     def setUp(self):
         self.users_collection = FakeUsersCollection()
 
     def test_create_user_hashes_password_and_sets_default_role(self):
-        result = create_user(
-            self.users_collection,
-            {
-                "fullName": "Dana Cohen",
-                "email": "dana@example.com",
-                "password": "MySecret123",
-            },
-        )
+        result = create_user(self.users_collection, _new_user_payload())
 
         self.assertTrue(result["ok"])
         self.assertEqual(result["status"], 201)
+        self.assertNotIn("id", result["data"])
         self.assertEqual(result["data"]["role"], "user")
+        self.assertEqual(result["data"]["userName"], "danacohen")
         self.assertEqual(result["data"]["passwordHash"], hash_password("MySecret123"))
         self.assertNotEqual(result["data"]["passwordHash"], "MySecret123")
 
+    def test_create_user_accepts_legacy_name_field_without_storing_it(self):
+        """Register flow uses userName only; optional legacy `name` must not add a second stored name."""
+        result = create_user(
+            self.users_collection,
+            {
+                "name": "Dana NameOnly",
+                "userName": "dananameonly",
+                "email": "dana-name@example.com",
+                "password": "MySecret123",
+            },
+        )
+        self.assertTrue(result["ok"])
+        self.assertNotIn("fullName", result["data"])
+        self.assertEqual(result["data"]["userName"], "dananameonly")
+
+    def test_create_user_derives_username_from_email_when_omitted(self):
+        result = create_user(
+            self.users_collection,
+            {
+                "email": "only@example.com",
+                "password": "MySecret123",
+            },
+        )
+        self.assertTrue(result["ok"])
+        self.assertNotIn("fullName", result["data"])
+        self.assertEqual(result["data"]["userName"], "only_example_com")
+
+    def test_create_user_allows_short_legacy_name_when_user_name_valid(self):
+        """Display name is not persisted; username rules apply."""
+        result = create_user(
+            self.users_collection,
+            {
+                "name": "X",
+                "userName": "validuser",
+                "email": "shortname@example.com",
+                "password": "MySecret123",
+            },
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["userName"], "validuser")
+
+    def test_create_user_rejects_missing_email(self):
+        result = create_user(
+            self.users_collection,
+            {"userName": "danauser", "password": "MySecret123"},
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "email is required.")
+
     def test_create_user_returns_duplicate_email_error(self):
-        payload = {
-            "fullName": "Dana Cohen",
-            "email": "dana@example.com",
-            "password": "MySecret123",
-        }
+        payload = _new_user_payload()
         create_user(self.users_collection, payload)
         result = create_user(self.users_collection, payload)
 
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], 409)
+        self.assertEqual(result["error"], "This email is already registered.")
+
+    def test_create_user_returns_duplicate_username_error(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(email="a@example.com", userName="sameuser"),
+        )
+        result = create_user(
+            self.users_collection,
+            _new_user_payload(email="b@example.com", userName="sameuser"),
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 409)
+        self.assertEqual(result["error"], "This email is already registered.")
 
     def test_get_user_by_email_returns_saved_data(self):
         created = create_user(
             self.users_collection,
-            {
-                "fullName": "Noa Levi",
-                "email": "noa@example.com",
-                "password": "Password123",
-            },
+            _new_user_payload(userName="noalevi", email="noa@example.com"),
         )
 
         fetched = get_user(
@@ -53,43 +113,41 @@ class UserServiceTests(unittest.TestCase):
         )
 
         self.assertTrue(fetched["ok"])
+        self.assertNotIn("id", fetched["data"])
         self.assertEqual(fetched["data"]["email"], "noa@example.com")
+        self.assertEqual(fetched["data"]["userName"], "noalevi")
         self.assertEqual(fetched["data"]["role"], "user")
 
-    def test_update_user_updates_role_and_name(self):
-        created = create_user(
+    def test_update_user_updates_role_and_username(self):
+        create_user(
             self.users_collection,
-            {
-                "fullName": "Yuval Levi",
-                "email": "yuval@example.com",
-                "password": "Password123",
-            },
+            _new_user_payload(userName="yuvallevi", email="yuval@example.com"),
         )
+        uid = self.users_collection.id_for_email("yuval@example.com")
 
         result = update_user(
             self.users_collection,
-            user_id=created["data"]["id"],
-            payload={"fullName": "Yuval L.", "role": "admin"},
+            user_id=uid,
+            payload={"userName": "yuval_l", "role": "admin"},
         )
 
         self.assertTrue(result["ok"])
-        self.assertEqual(result["data"]["fullName"], "Yuval L.")
+        self.assertNotIn("id", result["data"])
+        self.assertEqual(result["data"]["userName"], "yuval_l")
         self.assertEqual(result["data"]["role"], "admin")
 
     def test_delete_user_removes_record(self):
-        created = create_user(
+        create_user(
             self.users_collection,
-            {
-                "fullName": "Gal Bar",
-                "email": "gal@example.com",
-                "password": "Password123",
-            },
+            _new_user_payload(userName="galbar", email="gal@example.com"),
         )
+        uid = self.users_collection.id_for_email("gal@example.com")
 
-        deleted = delete_user(self.users_collection, created["data"]["id"])
+        deleted = delete_user(self.users_collection, uid)
         self.assertTrue(deleted["ok"])
+        self.assertEqual(deleted["data"], {"deleted": True})
 
-        fetched = get_user(self.users_collection, user_id=created["data"]["id"], email=None)
+        fetched = get_user(self.users_collection, user_id=uid, email=None)
         self.assertFalse(fetched["ok"])
         self.assertEqual(fetched["status"], 404)
 
