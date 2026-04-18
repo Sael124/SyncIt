@@ -18,13 +18,13 @@ class UserServiceTests(unittest.TestCase):
     def setUp(self):
         self.users_collection = FakeUsersCollection()
 
-    def test_create_user_hashes_password_and_sets_default_role(self):
+    def test_create_user_hashes_password_and_sets_default_student_role(self):
         result = create_user(self.users_collection, _new_user_payload())
 
         self.assertTrue(result["ok"])
         self.assertEqual(result["status"], 201)
         self.assertNotIn("id", result["data"])
-        self.assertEqual(result["data"]["role"], "user")
+        self.assertEqual(result["data"]["role"], "student")
         self.assertEqual(result["data"]["userName"], "danacohen")
         self.assertEqual(result["data"]["passwordHash"], hash_password("MySecret123"))
         self.assertNotEqual(result["data"]["passwordHash"], "MySecret123")
@@ -116,7 +116,7 @@ class UserServiceTests(unittest.TestCase):
         self.assertNotIn("id", fetched["data"])
         self.assertEqual(fetched["data"]["email"], "noa@example.com")
         self.assertEqual(fetched["data"]["userName"], "noalevi")
-        self.assertEqual(fetched["data"]["role"], "user")
+        self.assertEqual(fetched["data"]["role"], "student")
 
     def test_update_user_updates_role_and_username(self):
         create_user(
@@ -135,6 +135,36 @@ class UserServiceTests(unittest.TestCase):
         self.assertNotIn("id", result["data"])
         self.assertEqual(result["data"]["userName"], "yuval_l")
         self.assertEqual(result["data"]["role"], "admin")
+
+    def test_create_user_ignores_client_supplied_role(self):
+        result = create_user(
+            self.users_collection,
+            _new_user_payload(role="admin"),
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["role"], "student")
+
+    def test_update_user_rejects_unknown_role(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="rolebad", email="rolebad@example.com"),
+        )
+        uid = self.users_collection.id_for_email("rolebad@example.com")
+        result = update_user(self.users_collection, user_id=uid, payload={"role": "superuser"})
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 400)
+        self.assertEqual(result["error"], "role must be admin, user, or student.")
+
+    def test_update_user_can_set_student_role(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="studset", email="studset@example.com"),
+        )
+        uid = self.users_collection.id_for_email("studset@example.com")
+        update_user(self.users_collection, user_id=uid, payload={"role": "admin"})
+        result = update_user(self.users_collection, user_id=uid, payload={"role": "student"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["role"], "student")
 
     def test_delete_user_removes_record(self):
         create_user(

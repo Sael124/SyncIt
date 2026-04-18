@@ -34,8 +34,22 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("fullName", body)
         self.assertEqual(body["email"], "maya@example.com")
         self.assertEqual(body["userName"], "maya_azulay")
-        self.assertEqual(body["role"], "user")
+        self.assertEqual(body["role"], "student")
         self.assertIn("passwordHash", body)
+
+    def test_create_user_ignores_role_in_request_body(self):
+        """Registration must not allow clients to pick a role; default is always student."""
+        response = self.client.post(
+            "/api/users",
+            json={
+                "userName": "roleignored",
+                "email": "roleignored@example.com",
+                "password": "StrongPass123",
+                "role": "admin",
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.get_json()["role"], "student")
 
     def test_create_user_accepts_name_field(self):
         response = self.client.post(
@@ -168,6 +182,23 @@ class ApiTests(unittest.TestCase):
 
         get_response = self.client.get("/api/users?email=roni@example.com")
         self.assertEqual(get_response.status_code, 404)
+
+    def test_update_user_rejects_invalid_role(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "invalidroleu",
+                "email": "invalidrole@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        uid = self.collection.id_for_email("invalidrole@example.com")
+        response = self.client.put(f"/api/users/{uid}", json={"role": "teacher"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.get_json()["error"],
+            "role must be admin, user, or student.",
+        )
 
 
 class FakeDbManager:

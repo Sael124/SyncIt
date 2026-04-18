@@ -46,7 +46,7 @@ def main() -> None:
                 "userName": {"bsonType": "string", "minLength": 2},
                 "email": {"bsonType": "string", "pattern": "^.+@.+\\..+$"},
                 "passwordHash": {"bsonType": "string", "minLength": 8},
-                "role": {"enum": ["admin", "user"]},
+                "role": {"enum": ["admin", "user", "student"]},
             },
         }
     }
