@@ -20,6 +20,10 @@ The script creates this collection in `SincIt`:
 
 It also creates schema validation and a unique email index.
 
+## Roles and permissions
+
+See **[docs/ROLES_AND_PERMISSIONS.md](docs/ROLES_AND_PERMISSIONS.md)** for defined roles (student, lecturer, admin, user), what each role can do in the UI and API, and a short stakeholder review checklist.
+
 ## Backend API
 
 1. Install dependencies:
