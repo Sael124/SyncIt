@@ -1,0 +1,337 @@
+/* SyncIt pitch deck (syncit-pitch.pptx slide 1): #1A1A1A base, Space Grotesk + Inter, violet/indigo accents */
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
+
+:root {
+  --syncit-bg: #1a1a1a;
+  --syncit-surface: #222224;
+  --syncit-surface-elevated: #2a2a2e;
+  --syncit-border: #3f3f46;
+  --syncit-text: #ffffff;
+  --syncit-text-muted: #d1d5db;
+  --syncit-text-subtle: #a1a1aa;
+  --syncit-accent: #a5b4fc;
+  --syncit-accent-strong: #8b5cf6;
+  --syncit-accent-soft: #c4b5fd;
+  --syncit-glow: rgba(139, 92, 246, 0.22);
+  --syncit-danger-bg: rgba(127, 29, 29, 0.45);
+  --syncit-danger-text: #fecaca;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body.syncit {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-body);
+  background-color: var(--syncit-bg);
+  background-image:
+    radial-gradient(ellipse 90% 70% at 50% -20%, var(--syncit-glow), transparent 55%),
+    radial-gradient(ellipse 60% 50% at 100% 100%, rgba(165, 180, 252, 0.08), transparent 45%);
+  color: var(--syncit-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.syncit-brand {
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+.syncit-brand h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.75rem;
+  letter-spacing: 0.12em;
+  color: var(--syncit-text);
+}
+
+.syncit-brand .tagline {
+  margin: 0.4rem 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--syncit-accent);
+  letter-spacing: 0.02em;
+}
+
+.syncit-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--syncit-surface);
+  border: 1px solid var(--syncit-border);
+  border-radius: 14px;
+  padding: 1.75rem 1.85rem;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+    0 24px 48px rgba(0, 0, 0, 0.45);
+}
+
+.syncit-card h1 {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.25rem;
+  color: var(--syncit-text);
+}
+
+.syncit-card p.sub {
+  margin: 0 0 1.25rem;
+  color: var(--syncit-text-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.syncit-card label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--syncit-text-subtle);
+  margin: 0.85rem 0 0.4rem;
+}
+
+.syncit-card input {
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+  color: var(--syncit-text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.syncit-card input::placeholder {
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-card input:focus {
+  outline: none;
+  border-color: var(--syncit-accent-strong);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+}
+
+.syncit-card button[type="submit"] {
+  margin-top: 1.35rem;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border: none;
+  border-radius: 10px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, var(--syncit-accent-strong) 0%, #6366f1 100%);
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.syncit-card button[type="submit"]:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 22px rgba(99, 102, 241, 0.45);
+}
+
+.syncit-card button[type="submit"]:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.syncit-card button[type="submit"]:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.syncit-card .error {
+  display: none;
+  margin-top: 1rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  background: var(--syncit-danger-bg);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  color: var(--syncit-danger-text);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.syncit-card .error.visible {
+  display: block;
+}
+
+.syncit-welcome {
+  text-align: center;
+}
+
+.syncit-welcome-sep {
+  color: var(--syncit-text-subtle);
+  user-select: none;
+}
+
+/* Register + home (layout aligned with product mockups) */
+.syncit-register-wrap {
+  width: 100%;
+  max-width: 420px;
+}
+
+.syncit-register-header {
+  text-align: center;
+  margin-bottom: 1.35rem;
+}
+
+.syncit-register-logo {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.72rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--syncit-accent);
+}
+
+.syncit-register-title {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 2rem;
+  line-height: 1.15;
+  color: var(--syncit-text);
+}
+
+.syncit-register-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--syncit-text-muted);
+}
+
+.syncit-register-card {
+  padding: 1.65rem 1.75rem 1.5rem;
+}
+
+.syncit-register-card .syncit-register-label {
+  display: block;
+  margin: 1rem 0 0.45rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--syncit-text-muted);
+}
+
+.syncit-register-card .syncit-register-label:first-of-type {
+  margin-top: 0;
+}
+
+.syncit-register-label input {
+  margin-top: 0.45rem;
+}
+
+.syncit-register-label input[aria-invalid="true"] {
+  outline: none;
+  border-color: rgba(248, 113, 113, 0.65);
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.35);
+}
+
+.syncit-field-error {
+  display: none;
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--syncit-danger-text);
+}
+
+.syncit-field-error.visible {
+  display: block;
+}
+
+.syncit-register-submit {
+  margin-top: 1.5rem;
+  width: 100%;
+  padding: 0.9rem 1.25rem;
+  border: none;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.02rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, var(--syncit-accent-strong) 0%, #6366f1 100%);
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.syncit-register-submit:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 22px rgba(99, 102, 241, 0.45);
+}
+
+.syncit-register-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.syncit-register-hint {
+  margin: 0.45rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-register-footer {
+  margin: 1.35rem 0 0;
+  text-align: center;
+}
+
+.syncit-register-home {
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--syncit-accent);
+  text-decoration: none;
+}
+
+.syncit-register-home:hover {
+  color: var(--syncit-accent-soft);
+  text-decoration: underline;
+}
+
+.syncit-home-card {
+  text-align: center;
+  padding-top: 1.75rem;
+  padding-bottom: 1.75rem;
+}
+
+.syncit-home-copy {
+  margin: 0 0 1.25rem;
+  color: var(--syncit-text-muted);
+  font-size: 0.95rem;
+}
+
+.syncit-home-cta {
+  display: inline-block;
+  padding: 0.75rem 1.75rem;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  color: #fff;
+  text-decoration: none;
+  background: linear-gradient(135deg, var(--syncit-accent-strong) 0%, #6366f1 100%);
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+}
+
+.syncit-home-cta:hover {
+  filter: brightness(1.06);
+}

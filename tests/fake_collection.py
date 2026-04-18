@@ -9,9 +9,19 @@ class FakeUsersCollection:
     def __init__(self):
         self._docs: List[Dict] = []
 
+    def id_for_email(self, email: str) -> str:
+        target = email.strip().lower()
+        for doc in self._docs:
+            if doc.get("email") == target:
+                return str(doc["_id"])
+        raise KeyError(email)
+
     def insert_one(self, doc: Dict):
         if any(existing["email"] == doc["email"] for existing in self._docs):
             raise DuplicateKeyError("duplicate email")
+        un = doc.get("userName")
+        if un and any(existing.get("userName") == un for existing in self._docs):
+            raise DuplicateKeyError("duplicate userName")
 
         new_doc = dict(doc)
         new_doc["_id"] = ObjectId()

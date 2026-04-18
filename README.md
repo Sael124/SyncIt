@@ -13,7 +13,7 @@ The script creates this collection in `SincIt`:
 - `users`
 
 `users` fields:
-- `fullName` (string, required)
+- `userName` (string, required, unique sparse index)
 - `email` (string, required, unique)
 - `passwordHash` (string, required)
 - `role` (`admin` or `user`, required)
@@ -27,9 +27,9 @@ It also creates schema validation and a unique email index.
 2. Run API server:
    - `python main.py`
 3. Endpoints:
-   - `POST /api/users` with JSON body: `fullName`, `email`, `password`
+   - `POST /api/users` with JSON body: `userName`, `email`, `password` (optional legacy `name` / `fullName` are not stored)
    - `GET /api/users?email=<value>` or `GET /api/users?user_id=<value>`
-   - `PUT /api/users/<user_id>` with JSON body fields: `fullName`, `password`, `role`
+   - `PUT /api/users/<user_id>` with JSON body fields: `userName`, `password`, `role`
    - `DELETE /api/users/<user_id>`
    - `GET /api/health/db` for database connection health
 

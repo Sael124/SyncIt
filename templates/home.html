@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SyncIt</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=6" />
+  </head>
+  <body class="syncit">
+    <div class="syncit-register-wrap">
+      <header class="syncit-register-header" aria-label="SyncIt">
+        <p class="syncit-register-logo">SYNCIT</p>
+        <h1 class="syncit-register-title">Home</h1>
+        <p class="syncit-register-lead">DevOps storyboard and visualization.</p>
+      </header>
+      <main class="syncit-card syncit-register-card syncit-home-card">
+        <p class="syncit-home-copy">Create an account to get started.</p>
+        <a class="syncit-home-cta" href="{{ url_for('join_page') }}">Register</a>
+      </main>
+    </div>
+  </body>
+</html>

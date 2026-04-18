@@ -1,7 +1,26 @@
+import os
+
 from app import create_app
 
 app = create_app()
 
+_DEFAULT_PORT = 8001
+
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", _DEFAULT_PORT))
+    # 0.0.0.0 listens on all interfaces; use 127.0.0.1 in the browser on this machine.
+    host = os.environ.get("SYNCIT_HOST", "0.0.0.0")
+    base = f"http://127.0.0.1:{port}"
+    print("Starting SyncIt — keep this terminal open while you test in the browser.")
+    print(f"  Listen:  {host}:{port}   (in the browser use 127.0.0.1 with that same port number)")
+    print(f"  Home:    {base}/")
+    print(f"  Sign up: {base}/join   (same form: {base}/register)")
+    print(f"  DB check: {base}/api/health")
+    print("ERR_CONNECTION_REFUSED means nothing is listening: either this process is not running,")
+    print("or the URL port does not match PORT (default 8001 unless you set PORT=8010, etc.).")
+    try:
+        app.run(debug=True, host=host, port=port)
+    except OSError as exc:
+        print(f"Could not listen on {host}:{port} ({exc}). Try another port, e.g. PORT=8010 python3 main.py")
+        raise
