@@ -4,20 +4,56 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Admin dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=13" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=15" />
   </head>
   <body class="syncit">
     <div class="syncit-admin-wrap">
       <header class="syncit-register-header" aria-label="SyncIt">
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-register-title">Admin dashboard</h1>
-        <p class="syncit-register-lead">Monitor registered accounts.</p>
+        <p class="syncit-register-lead">Add, edit, and delete users; manage roles.</p>
       </header>
       <main class="syncit-card syncit-register-card syncit-welcome syncit-admin-main">
         <div class="syncit-dash-profile">
           <p class="syncit-dash-name" id="dash-name"></p>
           <p class="syncit-dash-role" id="dash-role"></p>
         </div>
+
+        <p class="syncit-admin-users-error" id="admin-global-error" role="alert" hidden></p>
+
+        <section class="syncit-admin-form-section" aria-labelledby="admin-add-heading">
+          <h2 class="syncit-admin-users-title" id="admin-add-heading">Add user</h2>
+          <p class="syncit-admin-form-hint">
+            Required: email, role, and initial password (8+ characters). Username is taken from the field below, or derived from a full name.
+          </p>
+          <form class="syncit-admin-form" id="admin-add-form" novalidate>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Email</span>
+              <input name="email" type="email" autocomplete="off" required />
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Full name or username</span>
+              <input name="name" type="text" autocomplete="off" required minlength="2" maxlength="50" spellcheck="false" />
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Role</span>
+              <select name="role" required>
+                <option value="student">student</option>
+                <option value="lecturer">lecturer</option>
+                <option value="admin">admin</option>
+                <option value="user">user</option>
+              </select>
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Initial password</span>
+              <input name="password" type="password" autocomplete="new-password" required minlength="8" />
+            </label>
+            <p class="syncit-admin-field-error" id="admin-add-error" role="alert" hidden></p>
+            <div class="syncit-admin-btn-row">
+              <button type="submit" class="syncit-register-submit syncit-admin-btn-inline">Create user</button>
+            </div>
+          </form>
+        </section>
 
         <section class="syncit-admin-users" aria-labelledby="admin-users-heading">
           <h2 class="syncit-admin-users-title" id="admin-users-heading">Registered users</h2>
@@ -31,6 +67,7 @@
                   <th scope="col">Email</th>
                   <th scope="col">Username</th>
                   <th scope="col">Role</th>
+                  <th scope="col" class="syncit-admin-col-actions">Actions</th>
                 </tr>
               </thead>
               <tbody id="admin-users-tbody"></tbody>
@@ -44,6 +81,40 @@
         </p>
       </main>
     </div>
+
+    <dialog class="syncit-admin-dialog" id="admin-edit-dialog" aria-labelledby="admin-edit-title">
+      <form method="dialog" class="syncit-admin-dialog-inner" id="admin-edit-form">
+        <h2 class="syncit-admin-dialog-title" id="admin-edit-title">Edit user</h2>
+        <input type="hidden" id="edit-user-id" name="userId" />
+        <label class="syncit-admin-field">
+          <span class="syncit-admin-field-label">Email</span>
+          <input id="edit-email" name="email" type="email" autocomplete="off" required />
+        </label>
+        <label class="syncit-admin-field">
+          <span class="syncit-admin-field-label">Username</span>
+          <input id="edit-userName" name="userName" type="text" required minlength="2" maxlength="50" spellcheck="false" />
+        </label>
+        <label class="syncit-admin-field">
+          <span class="syncit-admin-field-label">Role</span>
+          <select id="edit-role" name="role" required>
+            <option value="student">student</option>
+            <option value="lecturer">lecturer</option>
+            <option value="admin">admin</option>
+            <option value="user">user</option>
+          </select>
+        </label>
+        <label class="syncit-admin-field">
+          <span class="syncit-admin-field-label">New password (optional)</span>
+          <input id="edit-password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="Leave blank to keep current" />
+        </label>
+        <p class="syncit-admin-field-error" id="admin-edit-error" role="alert" hidden></p>
+        <div class="syncit-admin-dialog-actions">
+          <button type="button" class="syncit-admin-btn-secondary" id="admin-edit-cancel">Cancel</button>
+          <button type="submit" class="syncit-register-submit syncit-admin-btn-inline" id="admin-edit-save">Save changes</button>
+        </div>
+      </form>
+    </dialog>
+
     <script>
       (function () {
         var meUrl = {{ url_for("session_me") | tojson }};
@@ -51,53 +122,62 @@
         var logoutUrl = {{ url_for("session_logout") | tojson }};
         var homeUrl = {{ url_for("index") | tojson }};
         var loginUrl = {{ url_for("login_page") | tojson }};
+        var apiUsersBase = "/api/users/";
 
         var loadingEl = document.getElementById("admin-users-loading");
         var errorEl = document.getElementById("admin-users-error");
         var emptyEl = document.getElementById("admin-users-empty");
         var wrapEl = document.getElementById("admin-users-table-wrap");
         var tbodyEl = document.getElementById("admin-users-tbody");
+        var globalErrEl = document.getElementById("admin-global-error");
+        var sessionEmail = "";
 
         function setLoading(on) {
           loadingEl.hidden = !on;
         }
-        function setError(msg) {
+        function setListError(msg) {
           errorEl.textContent = msg || "";
           errorEl.hidden = !msg;
         }
-        function clearError() {
-          setError("");
+        function clearListError() {
+          setListError("");
+        }
+        function setGlobalError(msg) {
+          globalErrEl.textContent = msg || "";
+          globalErrEl.hidden = !msg;
+        }
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (e) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
         }
 
         function loadUsers() {
-          clearError();
+          clearListError();
           emptyEl.hidden = true;
           setLoading(true);
           wrapEl.hidden = true;
           tbodyEl.innerHTML = "";
           fetch(usersUrl, { credentials: "same-origin" })
             .then(function (r) {
-              return r.text().then(function (text) {
-                var body = {};
-                if (text) {
-                  try {
-                    body = JSON.parse(text);
-                  } catch (e) {
-                    body = {};
-                  }
-                }
-                return { ok: r.ok, status: r.status, body: body };
-              });
+              return parseJsonResponse(r);
             })
             .then(function (o) {
               setLoading(false);
               if (!o.ok) {
                 var msg =
                   (o.body && o.body.error) ||
-                  (o.status === 403
-                    ? "You do not have access to this list."
-                    : "Could not load users.");
-                setError(msg);
+                  (o.status === 403 ? "You do not have access to this list." : "Could not load users.");
+                setListError(msg);
                 return;
               }
               var users = (o.body && o.body.users) || [];
@@ -107,29 +187,177 @@
               }
               users.forEach(function (u) {
                 var tr = document.createElement("tr");
-                tr.innerHTML =
-                  "<td>" +
-                  escapeHtml(u.email || "") +
-                  "</td><td>" +
-                  escapeHtml(u.userName || "") +
-                  "</td><td>" +
-                  escapeHtml((u.role || "").toLowerCase()) +
-                  "</td>";
+                var id = u.id || "";
+                var email = u.email || "";
+                var un = u.userName || "";
+                var role = (u.role || "").toLowerCase();
+
+                var tdEmail = document.createElement("td");
+                tdEmail.textContent = email;
+                var tdUn = document.createElement("td");
+                tdUn.textContent = un;
+                var tdRole = document.createElement("td");
+                tdRole.textContent = role;
+
+                var tdAct = document.createElement("td");
+                tdAct.className = "syncit-admin-col-actions";
+
+                var btnEdit = document.createElement("button");
+                btnEdit.type = "button";
+                btnEdit.className = "syncit-admin-btn-secondary syncit-admin-btn-table";
+                btnEdit.textContent = "Edit";
+                btnEdit.addEventListener("click", function () {
+                  openEditDialog({ id: id, email: email, userName: un, role: role });
+                });
+
+                var btnDel = document.createElement("button");
+                btnDel.type = "button";
+                btnDel.className = "syncit-admin-btn-danger syncit-admin-btn-table";
+                btnDel.textContent = "Delete";
+                if (email.toLowerCase() === (sessionEmail || "").toLowerCase()) {
+                  btnDel.disabled = true;
+                  btnDel.title = "You cannot delete your own account.";
+                } else {
+                  btnDel.addEventListener("click", function () {
+                    if (!id) return;
+                    var ok = window.confirm("Delete user " + email + "? This cannot be undone.");
+                    if (!ok) return;
+                    fetch(apiUsersBase + encodeURIComponent(id), {
+                      method: "DELETE",
+                      credentials: "same-origin",
+                    })
+                      .then(parseJsonResponse)
+                      .then(function (res) {
+                        if (!res.ok) {
+                          setGlobalError((res.body && res.body.error) || "Delete failed.");
+                          return;
+                        }
+                        setGlobalError("");
+                        loadUsers();
+                      })
+                      .catch(function () {
+                        setGlobalError("Network error while deleting.");
+                      });
+                  });
+                }
+
+                tdAct.appendChild(btnEdit);
+                tdAct.appendChild(btnDel);
+                tr.appendChild(tdEmail);
+                tr.appendChild(tdUn);
+                tr.appendChild(tdRole);
+                tr.appendChild(tdAct);
                 tbodyEl.appendChild(tr);
               });
               wrapEl.hidden = false;
             })
             .catch(function () {
               setLoading(false);
-              setError("Network error while loading users.");
+              setListError("Network error while loading users.");
             });
         }
 
-        function escapeHtml(s) {
-          var d = document.createElement("div");
-          d.textContent = s;
-          return d.innerHTML;
+        var addForm = document.getElementById("admin-add-form");
+        var addErr = document.getElementById("admin-add-error");
+        var editDialog = document.getElementById("admin-edit-dialog");
+        var editForm = document.getElementById("admin-edit-form");
+        var editErr = document.getElementById("admin-edit-error");
+
+        function setAddError(msg) {
+          addErr.textContent = msg || "";
+          addErr.hidden = !msg;
         }
+        function setEditError(msg) {
+          editErr.textContent = msg || "";
+          editErr.hidden = !msg;
+        }
+
+        addForm.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          setAddError("");
+          setGlobalError("");
+          var fd = new FormData(addForm);
+          var body = {
+            email: (fd.get("email") || "").toString().trim(),
+            name: (fd.get("name") || "").toString().trim(),
+            role: (fd.get("role") || "").toString().trim(),
+            password: (fd.get("password") || "").toString(),
+          };
+          fetch(usersUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          })
+            .then(parseJsonResponse)
+            .then(function (res) {
+              if (!res.ok) {
+                setAddError((res.body && res.body.error) || "Could not create user.");
+                return;
+              }
+              addForm.reset();
+              loadUsers();
+            })
+            .catch(function () {
+              setAddError("Network error while creating user.");
+            });
+        });
+
+        function openEditDialog(u) {
+          setEditError("");
+          document.getElementById("edit-user-id").value = u.id;
+          document.getElementById("edit-email").value = u.email;
+          document.getElementById("edit-userName").value = u.userName;
+          document.getElementById("edit-role").value = u.role || "student";
+          document.getElementById("edit-password").value = "";
+          if (typeof editDialog.showModal === "function") {
+            editDialog.showModal();
+          } else {
+            window.alert("Your browser does not support dialogs. Please use a modern browser.");
+          }
+        }
+
+        document.getElementById("admin-edit-cancel").addEventListener("click", function () {
+          editDialog.close();
+        });
+
+        editForm.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          setEditError("");
+          setGlobalError("");
+          var uid = document.getElementById("edit-user-id").value;
+          if (!uid) {
+            setEditError("Missing user id.");
+            return;
+          }
+          var payload = {
+            email: document.getElementById("edit-email").value.trim(),
+            userName: document.getElementById("edit-userName").value.trim().toLowerCase(),
+            role: document.getElementById("edit-role").value,
+          };
+          var np = document.getElementById("edit-password").value;
+          if (np) {
+            payload.password = np;
+          }
+          fetch(apiUsersBase + encodeURIComponent(uid), {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then(parseJsonResponse)
+            .then(function (res) {
+              if (!res.ok) {
+                setEditError((res.body && res.body.error) || "Could not save changes.");
+                return;
+              }
+              editDialog.close();
+              loadUsers();
+            })
+            .catch(function () {
+              setEditError("Network error while saving.");
+            });
+        });
 
         fetch(meUrl, { credentials: "same-origin" })
           .then(function (r) {
@@ -141,6 +369,7 @@
               window.location.assign(loginUrl);
               return;
             }
+            sessionEmail = (body.email || "").trim();
             var displayName = (body.userName || "").trim();
             if (!displayName && body.email) {
               displayName = String(body.email).split("@")[0] || "";
@@ -151,7 +380,7 @@
           })
           .catch(function () {
             setLoading(false);
-            setError("Could not verify your session.");
+            setListError("Could not verify your session.");
           });
 
         document.getElementById("dash-logout").addEventListener("click", function () {

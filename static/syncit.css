@@ -122,6 +122,24 @@ body.syncit {
   box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
 }
 
+.syncit-card select {
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+  color: var(--syncit-text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.syncit-card select:focus {
+  outline: none;
+  border-color: var(--syncit-accent-strong);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+}
+
 .syncit-card button[type="submit"] {
   margin-top: 1.35rem;
   width: 100%;
@@ -393,7 +411,7 @@ body.syncit {
 
 .syncit-admin-wrap {
   width: 100%;
-  max-width: 720px;
+  max-width: 960px;
 }
 
 .syncit-admin-main {
@@ -467,4 +485,150 @@ body.syncit {
 
 .syncit-admin-users-table td {
   color: var(--syncit-text);
+}
+
+.syncit-admin-col-actions {
+  width: 9.5rem;
+  white-space: nowrap;
+}
+
+.syncit-admin-form-section {
+  margin: 1.25rem 0 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--syncit-border);
+}
+
+.syncit-admin-form-hint {
+  margin: 0 0 1rem;
+  font-size: 0.88rem;
+  color: var(--syncit-text-muted);
+  line-height: 1.45;
+}
+
+.syncit-admin-form {
+  display: grid;
+  gap: 0.35rem 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  align-items: end;
+}
+
+.syncit-admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.syncit-admin-field-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-admin-field-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  background: var(--syncit-danger-bg);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  color: var(--syncit-danger-text);
+  font-size: 0.85rem;
+}
+
+.syncit-admin-btn-row {
+  grid-column: 1 / -1;
+  margin-top: 0.35rem;
+}
+
+.syncit-admin-btn-inline {
+  width: auto;
+  min-width: 10rem;
+  margin-top: 0;
+}
+
+.syncit-admin-btn-table {
+  margin: 0;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.78rem;
+  border-radius: 8px;
+  width: auto;
+  min-width: 0;
+}
+
+.syncit-admin-btn-secondary {
+  margin-right: 0.35rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+  color: var(--syncit-text-muted);
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.syncit-admin-btn-secondary:hover:not(:disabled) {
+  border-color: var(--syncit-accent);
+  color: var(--syncit-text);
+}
+
+.syncit-admin-btn-danger {
+  padding: 0.45rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: var(--syncit-danger-bg);
+  color: var(--syncit-danger-text);
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.syncit-admin-btn-danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.syncit-admin-btn-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.syncit-admin-dialog {
+  max-width: 420px;
+  width: calc(100% - 2rem);
+  padding: 0;
+  border: 1px solid var(--syncit-border);
+  border-radius: 14px;
+  background: var(--syncit-surface);
+  color: var(--syncit-text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.syncit-admin-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.syncit-admin-dialog-inner {
+  padding: 1.35rem 1.5rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.syncit-admin-dialog-title {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.syncit-admin-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
 }

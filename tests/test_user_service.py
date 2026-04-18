@@ -1,6 +1,7 @@
 import unittest
 
 from user_service import (
+    admin_create_user,
     authenticate_user,
     create_user,
     delete_user,
@@ -31,7 +32,7 @@ class UserServiceTests(unittest.TestCase):
 
         self.assertTrue(result["ok"])
         self.assertEqual(result["status"], 201)
-        self.assertNotIn("id", result["data"])
+        self.assertIn("id", result["data"])
         self.assertEqual(result["data"]["role"], "student")
         self.assertEqual(result["data"]["userName"], "danacohen")
         self.assertEqual(result["data"]["passwordHash"], hash_password("MySecret123"))
@@ -121,7 +122,7 @@ class UserServiceTests(unittest.TestCase):
         )
 
         self.assertTrue(fetched["ok"])
-        self.assertNotIn("id", fetched["data"])
+        self.assertIn("id", fetched["data"])
         self.assertEqual(fetched["data"]["email"], "noa@example.com")
         self.assertEqual(fetched["data"]["userName"], "noalevi")
         self.assertEqual(fetched["data"]["role"], "student")
@@ -140,7 +141,7 @@ class UserServiceTests(unittest.TestCase):
         )
 
         self.assertTrue(result["ok"])
-        self.assertNotIn("id", result["data"])
+        self.assertIn("id", result["data"])
         self.assertEqual(result["data"]["userName"], "yuval_l")
         self.assertEqual(result["data"]["role"], "admin")
 
@@ -220,10 +221,89 @@ class UserServiceTests(unittest.TestCase):
         users = result["data"]["users"]
         self.assertEqual(len(users), 2)
         for u in users:
+            self.assertIn("id", u)
             self.assertIn("email", u)
             self.assertIn("userName", u)
             self.assertIn("role", u)
             self.assertNotIn("passwordHash", u)
+
+    def test_admin_create_user(self):
+        result = admin_create_user(
+            self.users_collection,
+            {
+                "email": "staff@example.com",
+                "name": "Staff Member",
+                "role": "lecturer",
+                "password": "StaffPass123",
+            },
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["status"], 201)
+        self.assertIn("id", result["data"])
+        self.assertEqual(result["data"]["email"], "staff@example.com")
+        self.assertEqual(result["data"]["role"], "lecturer")
+
+    def test_admin_create_rejects_missing_role(self):
+        result = admin_create_user(
+            self.users_collection,
+            {
+                "email": "norole@example.com",
+                "name": "No Role",
+                "password": "StaffPass123",
+            },
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "role is required.")
+
+    def test_update_user_changes_email(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="emailch", email="oldmail@example.com"),
+        )
+        uid = self.users_collection.id_for_email("oldmail@example.com")
+        result = update_user(
+            self.users_collection,
+            user_id=uid,
+            payload={"email": "newmail@example.com"},
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["email"], "newmail@example.com")
+
+    def test_update_user_rejects_duplicate_email(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="firstem", email="firstem@example.com"),
+        )
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="secondem", email="secondem@example.com"),
+        )
+        uid = self.users_collection.id_for_email("secondem@example.com")
+        result = update_user(
+            self.users_collection,
+            user_id=uid,
+            payload={"email": "firstem@example.com"},
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 409)
+
+    def test_update_user_rejects_duplicate_username(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="keepname", email="keepname@example.com"),
+        )
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="othernm", email="othernm@example.com"),
+        )
+        uid = self.users_collection.id_for_email("othernm@example.com")
+        result = update_user(
+            self.users_collection,
+            user_id=uid,
+            payload={"userName": "keepname"},
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 409)
 
     def test_authenticate_user_rejects_wrong_password(self):
         create_user(self.users_collection, _new_user_payload(email="badpw@example.com", userName="badpwuser"))

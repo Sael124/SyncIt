@@ -136,6 +136,79 @@ def username_validation_error(username: str) -> Optional[str]:
     return None
 
 
+def validate_admin_create_payload(payload: Dict[str, Any]) -> Optional[str]:
+    """Required: email, role, password. Username from `userName` / `username`, or derived from `name` / email."""
+    email_raw = str(payload.get("email", "")).strip()
+    if not email_raw:
+        return "email is required."
+    if not _email_format_valid(email_raw):
+        return "email is invalid."
+
+    role = str(payload.get("role", "")).strip().lower()
+    if not role:
+        return "role is required."
+    if role not in ALLOWED_ROLES:
+        return "role must be admin, user, student, or lecturer."
+
+    password = _password_from_payload(payload)
+    if not password:
+        return "password is required."
+    if len(password) < 8:
+        return "password must be at least 8 characters."
+
+    username = _effective_username(payload)
+    err = username_validation_error(username)
+    if err:
+        return err
+    return None
+
+
+def admin_create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Create a user with any allowed role (admin / lecturer UI only)."""
+    validation_error = validate_admin_create_payload(payload)
+    if validation_error:
+        return {"ok": False, "status": 400, "error": validation_error}
+
+    username = _effective_username(payload)
+    plain_password = _password_from_payload(payload)
+    role = str(payload.get("role", "")).strip().lower()
+
+    new_user = {
+        "userName": username,
+        "email": str(payload["email"]).strip().lower(),
+        "passwordHash": hash_password(plain_password),
+        "role": role,
+    }
+
+    try:
+        inserted = users_collection.insert_one(new_user)
+    except DuplicateKeyError:
+        return {"ok": False, "status": 409, "error": "This email or username is already in use."}
+    except OperationFailure as exc:
+        logger.warning("Mongo insert validation or write failed: %s", exc)
+        return {
+            "ok": False,
+            "status": 400,
+            "error": "Could not save this account. The server may require an updated database setup (run python setup_sincit_db.py).",
+        }
+    except PyMongoError as exc:
+        logger.exception("Mongo insert failed: %s", exc)
+        return {"ok": False, "status": 503, "error": "Database error. Please try again in a moment."}
+
+    created_user = users_collection.find_one({"_id": inserted.inserted_id})
+    if not created_user:
+        logger.error("insert_one succeeded but find_one returned no document for %s", inserted.inserted_id)
+        return {"ok": False, "status": 500, "error": "User may have been created but could not be confirmed."}
+
+    try:
+        data = serialize_user(created_user)
+    except (KeyError, TypeError) as exc:
+        logger.exception("serialize_user failed: %s", exc)
+        return {"ok": False, "status": 500, "error": "User saved but response could not be built."}
+
+    return {"ok": True, "status": 201, "data": data}
+
+
 def validate_new_user_payload(payload: Dict[str, Any]) -> Optional[str]:
     email_raw = str(payload.get("email", "")).strip()
 
@@ -274,8 +347,10 @@ def list_registered_users(users_collection: Any) -> Dict[str, Any]:
 
     users = []
     for doc in docs:
+        oid = doc.get("_id")
         users.append(
             {
+                "id": str(oid) if oid is not None else "",
                 "email": str(doc.get("email", "")),
                 "userName": str(doc.get("userName", "")),
                 "role": str(doc.get("role", DEFAULT_REGISTRATION_ROLE)).strip().lower(),
@@ -297,7 +372,21 @@ def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) ->
         uerr = username_validation_error(username)
         if uerr:
             return {"ok": False, "status": 400, "error": uerr}
+        dup_un = users_collection.find_one({"userName": username})
+        if dup_un and dup_un.get("_id") != object_id:
+            return {"ok": False, "status": 409, "error": "This username is already in use."}
         updates["userName"] = username
+
+    if "email" in payload:
+        new_email = str(payload.get("email", "")).strip().lower()
+        if not new_email:
+            return {"ok": False, "status": 400, "error": "email is required."}
+        if not _email_format_valid(new_email):
+            return {"ok": False, "status": 400, "error": "email is invalid."}
+        dup_em = users_collection.find_one({"email": new_email})
+        if dup_em and dup_em.get("_id") != object_id:
+            return {"ok": False, "status": 409, "error": "This email is already in use."}
+        updates["email"] = new_email
 
     if "role" in payload:
         role = str(payload.get("role", "")).strip().lower()
@@ -343,6 +432,9 @@ def serialize_user(user: Dict[str, Any]) -> Dict[str, Any]:
         "passwordHash": user.get("passwordHash", ""),
         "role": user.get("role", DEFAULT_REGISTRATION_ROLE),
     }
+    oid = user.get("_id")
+    if oid is not None:
+        data["id"] = str(oid)
     if user.get("userName") is not None:
         data["userName"] = user["userName"]
     return data

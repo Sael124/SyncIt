@@ -30,7 +30,7 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 201)
         body = response.get_json()
-        self.assertNotIn("id", body)
+        self.assertIn("id", body)
         self.assertNotIn("fullName", body)
         self.assertEqual(body["email"], "maya@example.com")
         self.assertEqual(body["userName"], "maya_azulay")
@@ -63,7 +63,7 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 201)
         body = response.get_json()
-        self.assertNotIn("id", body)
+        self.assertIn("id", body)
         self.assertNotIn("fullName", body)
         self.assertEqual(body["userName"], "alexrivers")
 
@@ -159,11 +159,25 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         body = response.get_json()
-        self.assertNotIn("id", body)
+        self.assertIn("id", body)
         self.assertEqual(body["email"], "lior@example.com")
         self.assertEqual(body["userName"], "liorcohen")
 
     def test_update_and_delete_user_endpoints(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "opadmin",
+                "email": "opadmin@example.com",
+                "passwordHash": hash_password("OpAdmin999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "opadmin@example.com", "password": "OpAdmin999!"},
+        )
         self.client.post("/api/users", json=_u("Roni Tal", "roni@example.com", user_name="ronital"))
         uid = self.collection.id_for_email("roni@example.com")
 
@@ -173,7 +187,7 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(update_response.status_code, 200)
         body = update_response.get_json()
-        self.assertNotIn("id", body)
+        self.assertIn("id", body)
         self.assertEqual(body["role"], "admin")
 
         delete_response = self.client.delete(f"/api/users/{uid}")
@@ -184,6 +198,20 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(get_response.status_code, 404)
 
     def test_update_user_rejects_invalid_role(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "roleadmin",
+                "email": "roleadmin@example.com",
+                "passwordHash": hash_password("RoleAdmin999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "roleadmin@example.com", "password": "RoleAdmin999!"},
+        )
         self.client.post(
             "/api/users",
             json={
@@ -469,10 +497,155 @@ class ApiTests(unittest.TestCase):
         self.assertIn("listadmin@example.com", emails)
         self.assertIn("listpeer@example.com", emails)
         for u in body["users"]:
+            self.assertIn("id", u)
             self.assertIn("email", u)
             self.assertIn("userName", u)
             self.assertIn("role", u)
             self.assertNotIn("passwordHash", u)
+
+    def test_student_cannot_put_or_delete_users(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "victimu",
+                "email": "victim@example.com",
+                "passwordHash": hash_password("Victim999!"),
+                "role": "student",
+            }
+        )
+        victim_id = self.collection.id_for_email("victim@example.com")
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "stustu",
+                "email": "stustu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "stustu@example.com", "password": "StrongPass123"},
+        )
+        put_res = self.client.put(f"/api/users/{victim_id}", json={"role": "admin"})
+        self.assertEqual(put_res.status_code, 403)
+        del_res = self.client.delete(f"/api/users/{victim_id}")
+        self.assertEqual(del_res.status_code, 403)
+
+    def test_unauthenticated_put_and_delete_users(self):
+        self.client.post("/api/users", json=_u("Lonely", "lonely@example.com", user_name="lonelyu"))
+        uid = self.collection.id_for_email("lonely@example.com")
+        put_res = self.client.put(f"/api/users/{uid}", json={"role": "admin"})
+        self.assertEqual(put_res.status_code, 401)
+        del_res = self.client.delete(f"/api/users/{uid}")
+        self.assertEqual(del_res.status_code, 401)
+
+    def test_admin_post_creates_user(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "postadmin",
+                "email": "postadmin@example.com",
+                "passwordHash": hash_password("PostAdmin999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "postadmin@example.com", "password": "PostAdmin999!"},
+        )
+        response = self.client.post(
+            "/api/admin/users",
+            json={
+                "email": "createdbyadmin@example.com",
+                "name": "Created User",
+                "role": "student",
+                "password": "Created999!",
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.get_json()["email"], "createdbyadmin@example.com")
+        self.assertEqual(response.get_json()["role"], "student")
+
+    def test_admin_post_rejects_duplicate_email(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "dupadmin",
+                "email": "dupadmin@example.com",
+                "passwordHash": hash_password("DupAdmin999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "dupadmin@example.com", "password": "DupAdmin999!"},
+        )
+        self.client.post(
+            "/api/admin/users",
+            json={
+                "email": "dupnew@example.com",
+                "name": "Dup New",
+                "role": "student",
+                "password": "DupNew999!",
+            },
+        )
+        again = self.client.post(
+            "/api/admin/users",
+            json={
+                "email": "dupnew@example.com",
+                "name": "Dup Two",
+                "role": "student",
+                "password": "DupTwo999!",
+            },
+        )
+        self.assertEqual(again.status_code, 409)
+
+    def test_student_forbidden_admin_post_users(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "poststu",
+                "email": "poststu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "poststu@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.post(
+            "/api/admin/users",
+            json={
+                "email": "shouldfail@example.com",
+                "name": "No",
+                "role": "student",
+                "password": "ShouldFail9!",
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_cannot_delete_own_account(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "selfdel",
+                "email": "selfdel@example.com",
+                "passwordHash": hash_password("SelfDel999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "selfdel@example.com", "password": "SelfDel999!"},
+        )
+        uid = self.collection.id_for_email("selfdel@example.com")
+        response = self.client.delete(f"/api/users/{uid}")
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("own account", response.get_json()["error"])
 
 
 class FakeDbManager:
@@ -516,6 +689,22 @@ class ApiErrorHandlingTests(unittest.TestCase):
             sess["role"] = "admin"
             sess["userName"] = "admin"
         response = self.client.get("/api/admin/users")
+        self.assertEqual(response.status_code, 503)
+
+    def test_admin_users_post_returns_503_when_db_unavailable(self):
+        with self.client.session_transaction() as sess:
+            sess["email"] = "admin@example.com"
+            sess["role"] = "admin"
+            sess["userName"] = "admin"
+        response = self.client.post(
+            "/api/admin/users",
+            json={
+                "email": "new503@example.com",
+                "name": "New503",
+                "role": "student",
+                "password": "Password503!",
+            },
+        )
         self.assertEqual(response.status_code, 503)
 
 
