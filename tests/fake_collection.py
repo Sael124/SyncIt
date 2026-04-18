@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from typing import Dict, List
+from typing import Any, Dict, List, Optional
 
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
@@ -27,6 +27,27 @@ class FakeUsersCollection:
         new_doc["_id"] = ObjectId()
         self._docs.append(new_doc)
         return SimpleNamespace(inserted_id=new_doc["_id"])
+
+    def find(self, filter_dict: Optional[Dict[str, Any]] = None, projection: Optional[Dict[str, Any]] = None):
+        """Subset of PyMongo find: returns a list of documents (for tests)."""
+        filter_dict = filter_dict or {}
+        out: List[Dict] = []
+        for doc in self._docs:
+            if filter_dict:
+                matched = all(doc.get(k) == v for k, v in filter_dict.items())
+            else:
+                matched = True
+            if not matched:
+                continue
+            row = dict(doc)
+            if projection:
+                for key, val in projection.items():
+                    if val == 0 and key in row:
+                        del row[key]
+            else:
+                row.pop("passwordHash", None)
+            out.append(row)
+        return out
 
     def find_one(self, query: Dict):
         for doc in self._docs:

@@ -120,6 +120,8 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Email", response.data)
         self.assertIn(b"Password", response.data)
         self.assertIn(b"Username", response.data)
+        self.assertIn(b"Account type", response.data)
+        self.assertIn(b"Lecturer", response.data)
         self.assertNotIn(b"9-digit", response.data)
         self.assertIn(b"/api/users", response.data)
 
@@ -195,7 +197,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
             response.get_json()["error"],
-            "role must be admin, user, or student.",
+            "role must be admin, user, student, or lecturer.",
         )
 
     def test_login_page_served(self):
@@ -203,6 +205,25 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Log in", response.data)
         self.assertIn(b"/api/session/login", response.data)
+
+    def test_login_returns_redirect_for_lecturer(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "lectlogin",
+                "email": "lectlogin@example.com",
+                "password": "StrongPass123",
+                "accountType": "lecturer",
+            },
+        )
+        response = self.client.post(
+            "/api/session/login",
+            json={"email": "lectlogin@example.com", "password": "StrongPass123"},
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertEqual(body["role"], "lecturer")
+        self.assertEqual(body["redirect"], "/dashboard/admin")
 
     def test_login_returns_role_and_redirect_for_student(self):
         self.client.post(
@@ -275,6 +296,55 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.headers.get("Location", ""))
 
+    def test_create_user_rejects_invalid_account_type(self):
+        response = self.client.post(
+            "/api/users",
+            json={
+                "userName": "badacct",
+                "email": "badacct@example.com",
+                "password": "StrongPass123",
+                "accountType": "professor",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "account type must be student or lecturer.")
+
+    def test_dashboard_lecturer_url_redirects_to_admin_dashboard(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "dashlect",
+                "email": "dashlect@example.com",
+                "password": "StrongPass123",
+                "accountType": "lecturer",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "dashlect@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/dashboard/lecturer", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/dashboard/admin", response.headers.get("Location", ""))
+
+    def test_lecturer_can_fetch_admin_users_list(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "lecapi",
+                "email": "lecapi@example.com",
+                "password": "StrongPass123",
+                "accountType": "lecturer",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "lecapi@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/api/admin/users")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("users", response.get_json())
+
     def test_dashboard_student_after_login(self):
         self.client.post(
             "/api/users",
@@ -311,6 +381,24 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Admin dashboard", response.data)
 
+    def test_dashboard_admin_loads_for_lecturer_session(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "dashlec",
+                "email": "dashlec@example.com",
+                "password": "StrongPass123",
+                "accountType": "lecturer",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "dashlec@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/dashboard/admin")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Admin dashboard", response.data)
+
     def test_dashboard_admin_redirects_student_to_student_dashboard(self):
         self.client.post(
             "/api/users",
@@ -327,6 +415,64 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/dashboard/admin", follow_redirects=False)
         self.assertEqual(response.status_code, 302)
         self.assertIn("/dashboard/student", response.headers.get("Location", ""))
+
+    def test_admin_users_list_requires_authentication(self):
+        response = self.client.get("/api/admin/users")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error"], "authentication required.")
+
+    def test_admin_users_list_forbidden_for_student(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "liststu",
+                "email": "liststu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "liststu@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/api/admin/users")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.get_json()["error"], "forbidden.")
+
+    def test_admin_users_list_returns_registered_users(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "listadmin",
+                "email": "listadmin@example.com",
+                "passwordHash": hash_password("AdminList999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "listpeer",
+                "email": "listpeer@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "listadmin@example.com", "password": "AdminList999!"},
+        )
+        response = self.client.get("/api/admin/users")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertIn("users", body)
+        emails = {u["email"] for u in body["users"]}
+        self.assertIn("listadmin@example.com", emails)
+        self.assertIn("listpeer@example.com", emails)
+        for u in body["users"]:
+            self.assertIn("email", u)
+            self.assertIn("userName", u)
+            self.assertIn("role", u)
+            self.assertNotIn("passwordHash", u)
 
 
 class FakeDbManager:
@@ -362,6 +508,14 @@ class ApiErrorHandlingTests(unittest.TestCase):
             "/api/session/login",
             json={"email": "any@example.com", "password": "StrongPass123"},
         )
+        self.assertEqual(response.status_code, 503)
+
+    def test_admin_users_list_returns_503_when_db_unavailable(self):
+        with self.client.session_transaction() as sess:
+            sess["email"] = "admin@example.com"
+            sess["role"] = "admin"
+            sess["userName"] = "admin"
+        response = self.client.get("/api/admin/users")
         self.assertEqual(response.status_code, 503)
 
 
