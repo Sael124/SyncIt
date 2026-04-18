@@ -15,7 +15,14 @@ from flask import (
 )
 
 from db import DATABASE_NAME, USERS_COLLECTION, MongoConnectionManager
-from user_service import authenticate_user, create_user, delete_user, get_user, update_user
+from user_service import (
+    authenticate_user,
+    create_user,
+    delete_user,
+    get_user,
+    list_registered_users,
+    update_user,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,15 +87,27 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
     def dashboard_student():
         if not session.get("email"):
             return _redirect_to_login()
-        if (session.get("role") or "").lower() == "admin":
+        role = (session.get("role") or "").lower()
+        if role in ("admin", "lecturer"):
             return redirect(url_for("dashboard_admin"))
         return _html_no_cache("dashboard_student.html")
+
+    @app.route("/dashboard/lecturer", methods=["GET"])
+    def dashboard_lecturer():
+        """Legacy URL; lecturers use the admin dashboard."""
+        if not session.get("email"):
+            return _redirect_to_login()
+        role = (session.get("role") or "").lower()
+        if role in ("student", "user"):
+            return redirect(url_for("dashboard_student"))
+        return redirect(url_for("dashboard_admin"))
 
     @app.route("/dashboard/admin", methods=["GET"])
     def dashboard_admin():
         if not session.get("email"):
             return _redirect_to_login()
-        if (session.get("role") or "").lower() != "admin":
+        role = (session.get("role") or "").lower()
+        if role not in ("admin", "lecturer"):
             return redirect(url_for("dashboard_student"))
         return _html_no_cache("dashboard_admin.html")
 
@@ -188,6 +207,20 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
             ),
             200,
         )
+
+    @app.route("/api/admin/users", methods=["GET"])
+    def admin_list_registered_users():
+        if not session.get("email"):
+            return jsonify({"error": "authentication required."}), 401
+        if (session.get("role") or "").lower() not in ("admin", "lecturer"):
+            return jsonify({"error": "forbidden."}), 403
+        active_collection, error_response = _get_collection_or_error()
+        if error_response:
+            return error_response
+        result = list_registered_users(active_collection)
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
 
     @app.route("/api/health", methods=["GET"])
     @app.route("/api/health/db", methods=["GET"])

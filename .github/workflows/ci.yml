@@ -42,14 +42,15 @@ jobs:
 
       - name: Install dependencies
         run: |
+          python --version
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Verify Python syntax
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          python -m py_compile \
-            app.py db.py main.py user_service.py wsgi.py setup_sincit_db.py \
-            tests/__init__.py tests/fake_collection.py tests/test_api.py tests/test_user_service.py
+          python -m compileall -q app.py db.py main.py user_service.py wsgi.py setup_sincit_db.py tests
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v

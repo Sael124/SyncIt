@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Register — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=9" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=14" />
   </head>
   <body class="syncit">
     <div class="syncit-register-wrap">
@@ -12,7 +12,7 @@
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-register-title">Register</h1>
         <p class="syncit-register-lead">
-          Create an account with your email, a username, and a password.
+          Create an account with your email, username, password, and account type.
         </p>
       </header>
 
@@ -34,6 +34,21 @@
             />
           </label>
 
+          <fieldset class="syncit-register-fieldset">
+            <legend class="syncit-register-legend">Account type</legend>
+            <label class="syncit-register-radio">
+              <input type="radio" name="accountType" value="student" checked />
+              Student
+            </label>
+            <label class="syncit-register-radio">
+              <input type="radio" name="accountType" value="lecturer" />
+              Lecturer (admin — manage users)
+            </label>
+          </fieldset>
+          <p class="syncit-register-hint" style="margin-top: 0.5rem">
+            Lecturers sign in with the same tools as admins, including the user list.
+          </p>
+
           <label class="syncit-register-label">
             Username
             <input
@@ -43,12 +58,12 @@
               autocomplete="username"
               required
               minlength="2"
-              maxlength="40"
+              maxlength="50"
               spellcheck="false"
             />
           </label>
           <p class="syncit-register-hint">
-            Letters and numbers; stored in lowercase. Must be at least 2 characters.
+            Letters, numbers, underscores, and hyphens; stored in lowercase. 2–50 characters.
           </p>
 
           <button type="submit" class="syncit-register-submit">Create account</button>
@@ -81,10 +96,16 @@
           errorBox.classList.remove("visible");
         }
 
+        function selectedAccountType() {
+          var r = form.querySelector('input[name="accountType"]:checked');
+          return r ? r.value : "student";
+        }
+
         function validateClientSide() {
           var email = (emailInput.value || "").trim();
           var password = passwordInput.value || "";
           var userName = (userNameInput.value || "").trim().toLowerCase();
+          var at = selectedAccountType();
 
           if (!email) {
             return "Email is required.";
@@ -98,14 +119,17 @@
           if (password.length < 8) {
             return "Password must be at least 8 characters.";
           }
+          if (at !== "student" && at !== "lecturer") {
+            return "Account type must be student or lecturer.";
+          }
           if (!userName) {
             return "Username is required.";
           }
           if (userName.length < 2) {
             return "Username must be at least 2 characters.";
           }
-          if (!/^[a-z0-9_-]{2,40}$/.test(userName)) {
-            return "Username may only use letters, numbers, underscores, and hyphens (2–40 characters).";
+          if (!/^[a-z0-9_-]{2,50}$/.test(userName)) {
+            return "Username may only use letters, numbers, underscores, and hyphens (2–50 characters).";
           }
           return null;
         }
@@ -125,6 +149,7 @@
             email: emailInput.value.trim(),
             password: passwordInput.value,
             userName: un,
+            accountType: selectedAccountType(),
           };
 
           submitBtn.disabled = true;

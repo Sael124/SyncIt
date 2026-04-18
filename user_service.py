@@ -16,10 +16,15 @@ _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _USERNAME_RE = re.compile(r"^[a-z0-9_-]+$")
 
 DEFAULT_REGISTRATION_ROLE = "student"
-ALLOWED_ROLES = frozenset({"admin", "user", "student"})
+# Roles that may be chosen during self-registration (form field `accountType`, or `role` when student/lecturer).
+SELF_REGISTRATION_ROLES = frozenset({"student", "lecturer"})
+ALLOWED_ROLES = frozenset({"admin", "user", "student", "lecturer"})
 
 DASHBOARD_STUDENT_PATH = "/dashboard/student"
 DASHBOARD_ADMIN_PATH = "/dashboard/admin"
+
+# Lecturers use the same privileges and dashboard as admins (course staff).
+PRIVILEGED_ROLES = frozenset({"admin", "lecturer"})
 
 
 def hash_password(password: Any) -> str:
@@ -29,10 +34,24 @@ def hash_password(password: Any) -> str:
 
 
 def dashboard_path_for_role(role: str) -> str:
-    """URL path for the dashboard that matches the user's role (admin vs everyone else)."""
-    if (role or "").strip().lower() == "admin":
+    """URL path after login; lecturers share the admin dashboard."""
+    r = (role or "").strip().lower()
+    if r in PRIVILEGED_ROLES:
         return DASHBOARD_ADMIN_PATH
     return DASHBOARD_STUDENT_PATH
+
+
+def _self_registration_role(payload: Dict[str, Any]) -> str:
+    """Role stored for a new sign-up: `accountType` wins, else `role` if student/lecturer, else default."""
+    at = payload.get("accountType")
+    if at is not None and str(at).strip():
+        return str(at).strip().lower()
+    r = payload.get("role")
+    if r is not None and str(r).strip():
+        rl = str(r).strip().lower()
+        if rl in SELF_REGISTRATION_ROLES:
+            return rl
+    return DEFAULT_REGISTRATION_ROLE
 
 
 def _registration_full_name(payload: Dict[str, Any]) -> str:
@@ -136,6 +155,11 @@ def validate_new_user_payload(payload: Dict[str, Any]) -> Optional[str]:
     if err:
         return err
 
+    at = payload.get("accountType")
+    if at is not None and str(at).strip():
+        if str(at).strip().lower() not in SELF_REGISTRATION_ROLES:
+            return "account type must be student or lecturer."
+
     return None
 
 
@@ -146,11 +170,15 @@ def create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any
 
     username = _payload_username(payload)
     plain_password = _password_from_payload(payload)
+    reg_role = _self_registration_role(payload)
+    if reg_role not in SELF_REGISTRATION_ROLES:
+        reg_role = DEFAULT_REGISTRATION_ROLE
+
     new_user = {
         "userName": username,
         "email": str(payload["email"]).strip().lower(),
         "passwordHash": hash_password(plain_password),
-        "role": DEFAULT_REGISTRATION_ROLE,
+        "role": reg_role,
     }
 
     try:
@@ -235,6 +263,28 @@ def authenticate_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[st
     return {"ok": True, "status": 200, "data": data}
 
 
+def list_registered_users(users_collection: Any) -> Dict[str, Any]:
+    """Return all users with email, userName, and role only (no password hash)."""
+    try:
+        cursor = users_collection.find({}, {"passwordHash": 0})
+        docs = list(cursor)
+    except PyMongoError as exc:
+        logger.exception("list_registered_users failed: %s", exc)
+        return {"ok": False, "status": 503, "error": "database error."}
+
+    users = []
+    for doc in docs:
+        users.append(
+            {
+                "email": str(doc.get("email", "")),
+                "userName": str(doc.get("userName", "")),
+                "role": str(doc.get("role", DEFAULT_REGISTRATION_ROLE)).strip().lower(),
+            }
+        )
+    users.sort(key=lambda u: u["email"].lower())
+    return {"ok": True, "status": 200, "data": {"users": users}}
+
+
 def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     try:
         object_id = ObjectId(user_id)
@@ -252,7 +302,7 @@ def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) ->
     if "role" in payload:
         role = str(payload.get("role", "")).strip().lower()
         if role not in ALLOWED_ROLES:
-            return {"ok": False, "status": 400, "error": "role must be admin, user, or student."}
+            return {"ok": False, "status": 400, "error": "role must be admin, user, student, or lecturer."}
         updates["role"] = role
 
     if "password" in payload:

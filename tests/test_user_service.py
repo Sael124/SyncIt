@@ -1,6 +1,14 @@
 import unittest
 
-from user_service import authenticate_user, create_user, delete_user, get_user, hash_password, update_user
+from user_service import (
+    authenticate_user,
+    create_user,
+    delete_user,
+    get_user,
+    hash_password,
+    list_registered_users,
+    update_user,
+)
 from tests.fake_collection import FakeUsersCollection
 
 
@@ -144,6 +152,14 @@ class UserServiceTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["data"]["role"], "student")
 
+    def test_create_user_accepts_lecturer_account_type(self):
+        result = create_user(
+            self.users_collection,
+            _new_user_payload(email="lec@example.com", userName="lecuser", accountType="lecturer"),
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["role"], "lecturer")
+
     def test_update_user_rejects_unknown_role(self):
         create_user(
             self.users_collection,
@@ -153,7 +169,7 @@ class UserServiceTests(unittest.TestCase):
         result = update_user(self.users_collection, user_id=uid, payload={"role": "superuser"})
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], 400)
-        self.assertEqual(result["error"], "role must be admin, user, or student.")
+        self.assertEqual(result["error"], "role must be admin, user, student, or lecturer.")
 
     def test_update_user_can_set_student_role(self):
         create_user(
@@ -175,6 +191,39 @@ class UserServiceTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["data"]["role"], "student")
         self.assertEqual(result["data"]["redirect"], "/dashboard/student")
+
+    def test_authenticate_lecturer_redirects_to_admin_dashboard(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(
+                email="lecauth@example.com",
+                userName="lecauthuser",
+                accountType="lecturer",
+            ),
+        )
+        result = authenticate_user(
+            self.users_collection,
+            {"email": "lecauth@example.com", "password": "MySecret123"},
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["role"], "lecturer")
+        self.assertEqual(result["data"]["redirect"], "/dashboard/admin")
+
+    def test_list_registered_users_returns_safe_fields(self):
+        create_user(self.users_collection, _new_user_payload(email="one@example.com", userName="oneuser"))
+        create_user(
+            self.users_collection,
+            _new_user_payload(email="two@example.com", userName="twouser"),
+        )
+        result = list_registered_users(self.users_collection)
+        self.assertTrue(result["ok"])
+        users = result["data"]["users"]
+        self.assertEqual(len(users), 2)
+        for u in users:
+            self.assertIn("email", u)
+            self.assertIn("userName", u)
+            self.assertIn("role", u)
+            self.assertNotIn("passwordHash", u)
 
     def test_authenticate_user_rejects_wrong_password(self):
         create_user(self.users_collection, _new_user_payload(email="badpw@example.com", userName="badpwuser"))

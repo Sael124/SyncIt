@@ -4,20 +4,40 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Admin dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=12" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=13" />
   </head>
   <body class="syncit">
-    <div class="syncit-register-wrap" style="max-width: 480px">
+    <div class="syncit-admin-wrap">
       <header class="syncit-register-header" aria-label="SyncIt">
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-register-title">Admin dashboard</h1>
-        <p class="syncit-register-lead">Administrator tools.</p>
+        <p class="syncit-register-lead">Monitor registered accounts.</p>
       </header>
-      <main class="syncit-card syncit-register-card syncit-welcome">
+      <main class="syncit-card syncit-register-card syncit-welcome syncit-admin-main">
         <div class="syncit-dash-profile">
           <p class="syncit-dash-name" id="dash-name"></p>
           <p class="syncit-dash-role" id="dash-role"></p>
         </div>
+
+        <section class="syncit-admin-users" aria-labelledby="admin-users-heading">
+          <h2 class="syncit-admin-users-title" id="admin-users-heading">Registered users</h2>
+          <p class="syncit-admin-users-loading" id="admin-users-loading" hidden>Loading users…</p>
+          <p class="syncit-admin-users-error" id="admin-users-error" role="alert" hidden></p>
+          <p class="syncit-admin-users-empty" id="admin-users-empty" hidden>No registered users yet.</p>
+          <div class="syncit-admin-users-table-wrap" id="admin-users-table-wrap" hidden>
+            <table class="syncit-admin-users-table">
+              <thead>
+                <tr>
+                  <th scope="col">Email</th>
+                  <th scope="col">Username</th>
+                  <th scope="col">Role</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
         <button type="button" class="syncit-register-submit" id="dash-logout">Log out</button>
         <p class="syncit-register-footer" style="margin-top: 1.25rem">
           <a class="syncit-register-home" href="{{ url_for('index') }}">Home</a>
@@ -27,15 +47,98 @@
     <script>
       (function () {
         var meUrl = {{ url_for("session_me") | tojson }};
+        var usersUrl = {{ url_for("admin_list_registered_users") | tojson }};
         var logoutUrl = {{ url_for("session_logout") | tojson }};
         var homeUrl = {{ url_for("index") | tojson }};
+        var loginUrl = {{ url_for("login_page") | tojson }};
+
+        var loadingEl = document.getElementById("admin-users-loading");
+        var errorEl = document.getElementById("admin-users-error");
+        var emptyEl = document.getElementById("admin-users-empty");
+        var wrapEl = document.getElementById("admin-users-table-wrap");
+        var tbodyEl = document.getElementById("admin-users-tbody");
+
+        function setLoading(on) {
+          loadingEl.hidden = !on;
+        }
+        function setError(msg) {
+          errorEl.textContent = msg || "";
+          errorEl.hidden = !msg;
+        }
+        function clearError() {
+          setError("");
+        }
+
+        function loadUsers() {
+          clearError();
+          emptyEl.hidden = true;
+          setLoading(true);
+          wrapEl.hidden = true;
+          tbodyEl.innerHTML = "";
+          fetch(usersUrl, { credentials: "same-origin" })
+            .then(function (r) {
+              return r.text().then(function (text) {
+                var body = {};
+                if (text) {
+                  try {
+                    body = JSON.parse(text);
+                  } catch (e) {
+                    body = {};
+                  }
+                }
+                return { ok: r.ok, status: r.status, body: body };
+              });
+            })
+            .then(function (o) {
+              setLoading(false);
+              if (!o.ok) {
+                var msg =
+                  (o.body && o.body.error) ||
+                  (o.status === 403
+                    ? "You do not have access to this list."
+                    : "Could not load users.");
+                setError(msg);
+                return;
+              }
+              var users = (o.body && o.body.users) || [];
+              if (!users.length) {
+                emptyEl.hidden = false;
+                return;
+              }
+              users.forEach(function (u) {
+                var tr = document.createElement("tr");
+                tr.innerHTML =
+                  "<td>" +
+                  escapeHtml(u.email || "") +
+                  "</td><td>" +
+                  escapeHtml(u.userName || "") +
+                  "</td><td>" +
+                  escapeHtml((u.role || "").toLowerCase()) +
+                  "</td>";
+                tbodyEl.appendChild(tr);
+              });
+              wrapEl.hidden = false;
+            })
+            .catch(function () {
+              setLoading(false);
+              setError("Network error while loading users.");
+            });
+        }
+
+        function escapeHtml(s) {
+          var d = document.createElement("div");
+          d.textContent = s;
+          return d.innerHTML;
+        }
+
         fetch(meUrl, { credentials: "same-origin" })
           .then(function (r) {
             return r.json();
           })
           .then(function (body) {
-            if (!body.authenticated || (body.role || "").toLowerCase() !== "admin") {
-              window.location.assign({{ url_for("login_page") | tojson }});
+            var rl = (body.role || "").toLowerCase();
+            if (!body.authenticated || (rl !== "admin" && rl !== "lecturer")) {
+              window.location.assign(loginUrl);
               return;
             }
             var displayName = (body.userName || "").trim();
@@ -44,8 +147,13 @@
             }
             document.getElementById("dash-name").textContent = displayName || "—";
             document.getElementById("dash-role").textContent = (body.role || "").toLowerCase() || "—";
+            loadUsers();
           })
-          .catch(function () {});
+          .catch(function () {
+            setLoading(false);
+            setError("Could not verify your session.");
+          });
+
         document.getElementById("dash-logout").addEventListener("click", function () {
           fetch(logoutUrl, { method: "POST", credentials: "same-origin" }).finally(function () {
             window.location.assign(homeUrl);
