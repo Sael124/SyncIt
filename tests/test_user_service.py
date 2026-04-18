@@ -44,7 +44,7 @@ class UserServiceTests(unittest.TestCase):
         self.assertNotIn("fullName", result["data"])
         self.assertEqual(result["data"]["userName"], "dananameonly")
 
-    def test_create_user_derives_username_from_email_when_omitted(self):
+    def test_create_user_rejects_missing_username(self):
         result = create_user(
             self.users_collection,
             {
@@ -52,9 +52,9 @@ class UserServiceTests(unittest.TestCase):
                 "password": "MySecret123",
             },
         )
-        self.assertTrue(result["ok"])
-        self.assertNotIn("fullName", result["data"])
-        self.assertEqual(result["data"]["userName"], "only_example_com")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 400)
+        self.assertEqual(result["error"], "username is required.")
 
     def test_create_user_allows_short_legacy_name_when_user_name_valid(self):
         """Display name is not persisted; username rules apply."""
@@ -77,6 +77,22 @@ class UserServiceTests(unittest.TestCase):
         )
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"], "email is required.")
+
+    def test_create_user_rejects_empty_password(self):
+        result = create_user(
+            self.users_collection,
+            _new_user_payload(password=""),
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "password is required.")
+
+    def test_create_user_rejects_username_over_max_length(self):
+        result = create_user(
+            self.users_collection,
+            _new_user_payload(userName="x" * 51),
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "username must be at most 50 characters.")
 
     def test_create_user_returns_duplicate_email_error(self):
         payload = _new_user_payload()

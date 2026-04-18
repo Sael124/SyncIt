@@ -43,7 +43,7 @@ def main() -> None:
             "required": ["email", "passwordHash", "role", "userName"],
             "properties": {
                 "_id": {"bsonType": "objectId"},
-                "userName": {"bsonType": "string", "minLength": 2},
+                "userName": {"bsonType": "string", "minLength": 2, "maxLength": 50},
                 "email": {"bsonType": "string", "pattern": "^.+@.+\\..+$"},
                 "passwordHash": {"bsonType": "string", "minLength": 8},
                 "role": {"enum": ["admin", "user"]},

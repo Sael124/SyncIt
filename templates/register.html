@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Register — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=9" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=10" />
   </head>
   <body class="syncit">
     <div class="syncit-register-wrap">
@@ -18,37 +18,51 @@
 
       <main class="syncit-card syncit-register-card">
         <form class="syncit-register-form" novalidate>
-          <label class="syncit-register-label">
+          <label class="syncit-register-label" for="reg-email">
             Email
-            <input name="email" type="email" autocomplete="email" required />
+            <input
+              id="reg-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              required
+              aria-describedby="reg-email-err"
+            />
+            <span id="reg-email-err" class="syncit-field-error" role="status"></span>
           </label>
 
-          <label class="syncit-register-label">
+          <label class="syncit-register-label" for="reg-password">
             Password
             <input
+              id="reg-password"
               name="password"
               type="password"
               autocomplete="new-password"
               required
               minlength="8"
+              aria-describedby="reg-password-err"
             />
+            <span id="reg-password-err" class="syncit-field-error" role="status"></span>
           </label>
 
-          <label class="syncit-register-label">
+          <label class="syncit-register-label" for="reg-username">
             Username
             <input
+              id="reg-username"
               name="userName"
               type="text"
               placeholder="Choose a username"
               autocomplete="username"
               required
               minlength="2"
-              maxlength="40"
+              maxlength="50"
               spellcheck="false"
+              aria-describedby="reg-username-err reg-username-hint"
             />
+            <span id="reg-username-err" class="syncit-field-error" role="status"></span>
           </label>
-          <p class="syncit-register-hint">
-            Letters and numbers; stored in lowercase. Must be at least 2 characters.
+          <p id="reg-username-hint" class="syncit-register-hint">
+            Letters, numbers, underscores, and hyphens; stored in lowercase. 2–50 characters.
           </p>
 
           <button type="submit" class="syncit-register-submit">Create account</button>
@@ -65,58 +79,93 @@
         var apiUsersUrl = {{ url_for("create_user_endpoint") | tojson }};
         var welcomeUrl = {{ url_for("welcome_page") | tojson }};
         var form = document.querySelector(".syncit-register-form");
-        var emailInput = form.querySelector('input[name="email"]');
-        var passwordInput = form.querySelector('input[name="password"]');
-        var userNameInput = form.querySelector('input[name="userName"]');
+        var emailInput = document.getElementById("reg-email");
+        var passwordInput = document.getElementById("reg-password");
+        var userNameInput = document.getElementById("reg-username");
+        var emailErrEl = document.getElementById("reg-email-err");
+        var passwordErrEl = document.getElementById("reg-password-err");
+        var userNameErrEl = document.getElementById("reg-username-err");
         var submitBtn = form.querySelector(".syncit-register-submit");
         var errorBox = form.querySelector(".error");
 
-        function showError(message) {
+        function showFormError(message) {
           errorBox.textContent = message;
           errorBox.classList.add("visible");
         }
 
-        function clearError() {
+        function clearFormError() {
           errorBox.textContent = "";
           errorBox.classList.remove("visible");
         }
 
-        function validateClientSide() {
-          var email = (emailInput.value || "").trim();
-          var password = passwordInput.value || "";
-          var userName = (userNameInput.value || "").trim().toLowerCase();
-
-          if (!email) {
-            return "Email is required.";
-          }
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            return "Please enter a valid email address.";
-          }
-          if (!password) {
-            return "Password is required.";
-          }
-          if (password.length < 8) {
-            return "Password must be at least 8 characters.";
-          }
-          if (!userName) {
-            return "Username is required.";
-          }
-          if (userName.length < 2) {
-            return "Username must be at least 2 characters.";
-          }
-          if (!/^[a-z0-9_-]{2,40}$/.test(userName)) {
-            return "Username may only use letters, numbers, underscores, and hyphens (2–40 characters).";
-          }
-          return null;
+        function setFieldState(input, errEl, message) {
+          var msg = message || "";
+          errEl.textContent = msg;
+          errEl.classList.toggle("visible", !!msg);
+          input.setAttribute("aria-invalid", msg ? "true" : "false");
         }
+
+        function emailFieldError(email) {
+          var t = (email || "").trim();
+          if (!t) return "Email is required.";
+          if (/\s/.test(t)) return "Please enter a valid email address.";
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) return "Please enter a valid email address.";
+          return "";
+        }
+
+        function passwordFieldError(pw) {
+          if (pw === "" || pw === undefined || pw === null) return "Password is required.";
+          if (String(pw).length < 8) return "Password must be at least 8 characters.";
+          return "";
+        }
+
+        function userNameFieldError(raw) {
+          var t = (raw || "").trim().toLowerCase();
+          if (!t) return "Username is required.";
+          if (t.length < 2) return "Username must be at least 2 characters.";
+          if (t.length > 50) return "Username must be at most 50 characters.";
+          if (!/^[a-z0-9_-]+$/.test(t)) {
+            return "Username may only use letters, numbers, underscores, and hyphens.";
+          }
+          return "";
+        }
+
+        function refreshFieldErrors() {
+          setFieldState(emailInput, emailErrEl, emailFieldError(emailInput.value));
+          setFieldState(passwordInput, passwordErrEl, passwordFieldError(passwordInput.value));
+          setFieldState(userNameInput, userNameErrEl, userNameFieldError(userNameInput.value));
+        }
+
+        function validateClientSide() {
+          var e = emailFieldError(emailInput.value);
+          var p = passwordFieldError(passwordInput.value);
+          var u = userNameFieldError(userNameInput.value);
+          refreshFieldErrors();
+          return e || p || u || null;
+        }
+
+        ["input", "blur"].forEach(function (ev) {
+          emailInput.addEventListener(ev, function () {
+            clearFormError();
+            refreshFieldErrors();
+          });
+          passwordInput.addEventListener(ev, function () {
+            clearFormError();
+            refreshFieldErrors();
+          });
+          userNameInput.addEventListener(ev, function () {
+            clearFormError();
+            refreshFieldErrors();
+          });
+        });
 
         form.addEventListener("submit", function (e) {
           e.preventDefault();
-          clearError();
+          clearFormError();
 
           var clientError = validateClientSide();
           if (clientError) {
-            showError(clientError);
+            showFormError(clientError);
             return;
           }
 
@@ -167,7 +216,7 @@
               if (body && body.detail) {
                 message += " (" + body.detail + ")";
               }
-              showError(message);
+              showFormError(message);
             })
             .catch(function (err) {
               var hint =
@@ -175,7 +224,7 @@
               if (err && err.message) {
                 hint += " Details: " + err.message;
               }
-              showError(hint);
+              showFormError(hint);
             })
             .finally(function () {
               submitBtn.disabled = false;

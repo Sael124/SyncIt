@@ -53,16 +53,13 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("fullName", body)
         self.assertEqual(body["userName"], "alexrivers")
 
-    def test_create_user_with_only_email_and_password(self):
+    def test_create_user_rejects_missing_username(self):
         response = self.client.post(
             "/api/users",
             json={"email": "minimal@example.com", "password": "StrongPass123"},
         )
-        self.assertEqual(response.status_code, 201)
-        body = response.get_json()
-        self.assertEqual(body["email"], "minimal@example.com")
-        self.assertNotIn("fullName", body)
-        self.assertEqual(body["userName"], "minimal_example_com")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "username is required.")
 
     def test_create_user_rejects_invalid_email(self):
         response = self.client.post(
@@ -76,6 +73,61 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error"], "email is invalid.")
+
+    def test_create_user_rejects_various_invalid_email_formats(self):
+        base = {"userName": "emailqauser", "password": "StrongPass123"}
+        invalid_emails = [
+            "plainaddress",
+            "@missinglocal.com",
+            "missing-at-sign.com",
+            "double@@sign.com",
+            "user @spaces.com",
+            "user@nodot",
+            "",
+        ]
+        for bad in invalid_emails:
+            with self.subTest(email=bad):
+                response = self.client.post("/api/users", json={**base, "email": bad})
+                self.assertEqual(response.status_code, 400, bad)
+                err = response.get_json()["error"]
+                self.assertIn(err, ("email is required.", "email is invalid."), bad)
+
+    def test_create_user_rejects_empty_password(self):
+        response = self.client.post(
+            "/api/users",
+            json={
+                "userName": "passqauser",
+                "email": "passqa@example.com",
+                "password": "",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "password is required.")
+
+    def test_create_user_rejects_null_password(self):
+        response = self.client.post(
+            "/api/users",
+            json={
+                "userName": "nullpassuser",
+                "email": "nullpass@example.com",
+                "password": None,
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "password is required.")
+
+    def test_create_user_rejects_username_too_long(self):
+        long_name = "a" * 51
+        response = self.client.post(
+            "/api/users",
+            json={
+                "userName": long_name,
+                "email": "longuser@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "username must be at most 50 characters.")
 
     def test_create_user_rejects_duplicate_email(self):
         payload = _u("First User", "dup@example.com", user_name="dupuser_one")
@@ -110,6 +162,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Username", response.data)
         self.assertNotIn(b"9-digit", response.data)
         self.assertIn(b"/api/users", response.data)
+        self.assertIn(b"syncit-field-error", response.data)
 
     def test_join_page_serves_same_signup_form(self):
         response = self.client.get("/join")

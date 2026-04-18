@@ -237,6 +237,24 @@ body.syncit {
   margin-top: 0.45rem;
 }
 
+.syncit-register-label input[aria-invalid="true"] {
+  outline: none;
+  border-color: rgba(248, 113, 113, 0.65);
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.35);
+}
+
+.syncit-field-error {
+  display: none;
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--syncit-danger-text);
+}
+
+.syncit-field-error.visible {
+  display: block;
+}
+
 .syncit-register-submit {
   margin-top: 1.5rem;
   width: 100%;

@@ -9,6 +9,12 @@ from pymongo.errors import DuplicateKeyError, OperationFailure, PyMongoError
 
 logger = logging.getLogger(__name__)
 
+USERNAME_MIN_LEN = 2
+USERNAME_MAX_LEN = 50
+# Practical format check (aligned with registration UI); local part + domain with dotted TLD.
+_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_USERNAME_RE = re.compile(r"^[a-z0-9_-]+$")
+
 
 def hash_password(password: Any) -> str:
     """Hash UTF-8 password; coerces to str so JSON numbers or odd types do not crash."""
@@ -43,7 +49,7 @@ def _default_username_from_email(email: str) -> str:
         s = s.replace("__", "_")
     if len(s) < 2:
         s = ("user_" + s).strip("_") if s else "user"
-    return s[:40]
+    return s[:USERNAME_MAX_LEN]
 
 
 def _effective_username(payload: Dict[str, Any]) -> str:
@@ -55,7 +61,7 @@ def _effective_username(payload: Dict[str, Any]) -> str:
     if name:
         slug = _slug_from_display_name(name)
         if len(slug) >= 2:
-            return slug[:40]
+            return slug[:USERNAME_MAX_LEN]
     email = str(payload.get("email", "")).strip().lower()
     if email and "@" in email:
         return _default_username_from_email(email)
@@ -70,23 +76,52 @@ def _payload_username(payload: Dict[str, Any]) -> str:
     return ""
 
 
+def _password_from_payload(payload: Dict[str, Any]) -> str:
+    raw = payload.get("password")
+    if raw is None:
+        return ""
+    return str(raw)
+
+
+def _email_format_valid(email_raw: str) -> bool:
+    e = email_raw.strip()
+    if not e or " " in e:
+        return False
+    return bool(_EMAIL_RE.fullmatch(e))
+
+
+def username_validation_error(username: str) -> Optional[str]:
+    """Return API error text if username is invalid, else None."""
+    u = (username or "").strip().lower()
+    if not u:
+        return "username is required."
+    if len(u) < USERNAME_MIN_LEN:
+        return "username must be at least 2 characters."
+    if len(u) > USERNAME_MAX_LEN:
+        return "username must be at most 50 characters."
+    if not _USERNAME_RE.fullmatch(u):
+        return "username may only contain letters, numbers, underscores, and hyphens."
+    return None
+
+
 def validate_new_user_payload(payload: Dict[str, Any]) -> Optional[str]:
     email_raw = str(payload.get("email", "")).strip()
-    email = email_raw.lower()
-    password = str(payload.get("password", ""))
 
     if not email_raw:
         return "email is required."
-    if "@" not in email or "." not in email.split("@")[-1]:
+    if not _email_format_valid(email_raw):
         return "email is invalid."
+
+    password = _password_from_payload(payload)
     if not password:
         return "password is required."
     if len(password) < 8:
         return "password must be at least 8 characters."
 
-    username = _effective_username(payload)
-    if len(username) < 2:
-        return "username must be at least 2 characters."
+    username = _payload_username(payload)
+    err = username_validation_error(username)
+    if err:
+        return err
 
     return None
 
@@ -96,8 +131,8 @@ def create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any
     if validation_error:
         return {"ok": False, "status": 400, "error": validation_error}
 
-    username = _effective_username(payload)
-    plain_password = str(payload.get("password", ""))
+    username = _payload_username(payload)
+    plain_password = _password_from_payload(payload)
     new_user = {
         "userName": username,
         "email": str(payload["email"]).strip().lower(),
@@ -163,8 +198,9 @@ def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) ->
     updates: Dict[str, Any] = {}
     if "userName" in payload or "username" in payload:
         username = _payload_username(payload)
-        if len(username) < 2:
-            return {"ok": False, "status": 400, "error": "userName must be at least 2 characters."}
+        uerr = username_validation_error(username)
+        if uerr:
+            return {"ok": False, "status": 400, "error": uerr}
         updates["userName"] = username
 
     if "role" in payload:
@@ -174,7 +210,7 @@ def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) ->
         updates["role"] = role
 
     if "password" in payload:
-        password = str(payload.get("password", ""))
+        password = _password_from_payload(payload)
         if len(password) < 8:
             return {"ok": False, "status": 400, "error": "password must be at least 8 characters."}
         updates["passwordHash"] = hash_password(password)
