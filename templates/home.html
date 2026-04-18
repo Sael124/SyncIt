@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=6" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=11" />
   </head>
   <body class="syncit">
     <div class="syncit-register-wrap">
@@ -14,8 +14,11 @@
         <p class="syncit-register-lead">DevOps storyboard and visualization.</p>
       </header>
       <main class="syncit-card syncit-register-card syncit-home-card">
-        <p class="syncit-home-copy">Create an account to get started.</p>
-        <a class="syncit-home-cta" href="{{ url_for('join_page') }}">Register</a>
+        <p class="syncit-home-copy">Sign in or create an account.</p>
+        <div class="syncit-home-actions">
+          <a class="syncit-home-cta" href="{{ url_for('login_page') }}">Log in</a>
+          <a class="syncit-home-cta syncit-home-cta-secondary" href="{{ url_for('join_page') }}">Register</a>
+        </div>
       </main>
     </div>
   </body>

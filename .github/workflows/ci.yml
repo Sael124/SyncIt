@@ -5,8 +5,6 @@ on:
   push:
   workflow_dispatch:
 
-<<<<<<< Updated upstream
-=======
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -18,13 +16,10 @@ defaults:
   run:
     shell: bash
 
->>>>>>> Stashed changes
 jobs:
   test:
-    name: Unit tests
+    name: Unit tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-<<<<<<< Updated upstream
-=======
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -33,16 +28,15 @@ jobs:
 
     env:
       PYTHONUNBUFFERED: "1"
->>>>>>> Stashed changes
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: requirements.txt
 

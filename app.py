@@ -1,10 +1,21 @@
 import logging
+import os
 from typing import Any
 
-from flask import Flask, current_app, jsonify, make_response, render_template, request
+from flask import (
+    Flask,
+    current_app,
+    jsonify,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from db import DATABASE_NAME, USERS_COLLECTION, MongoConnectionManager
-from user_service import create_user, delete_user, get_user, update_user
+from user_service import authenticate_user, create_user, delete_user, get_user, update_user
 
 logger = logging.getLogger(__name__)
 
@@ -12,6 +23,11 @@ logger = logging.getLogger(__name__)
 def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.url_map.strict_slashes = False
+    app.secret_key = os.environ.get(
+        "FLASK_SECRET_KEY",
+        os.environ.get("SECRET_KEY", "dev-flask-secret-change-me"),
+    )
+
     manager = db_manager or MongoConnectionManager()
     collection = users_collection
 
@@ -38,6 +54,9 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         response.headers["Pragma"] = "no-cache"
         return response
 
+    def _redirect_to_login():
+        return redirect(url_for("login_page"))
+
     @app.route("/", methods=["GET"])
     def index():
         return _html_no_cache("home.html")
@@ -49,9 +68,29 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
     app.add_url_rule("/register", view_func=_register_form, methods=["GET"], endpoint="register_page")
     app.add_url_rule("/signup", view_func=_register_form, methods=["GET"], endpoint="signup_page")
 
+    @app.route("/login", methods=["GET"])
+    def login_page():
+        return _html_no_cache("login.html")
+
     @app.route("/welcome", methods=["GET"])
     def welcome_page():
         return _html_no_cache("welcome.html")
+
+    @app.route("/dashboard/student", methods=["GET"])
+    def dashboard_student():
+        if not session.get("email"):
+            return _redirect_to_login()
+        if (session.get("role") or "").lower() == "admin":
+            return redirect(url_for("dashboard_admin"))
+        return _html_no_cache("dashboard_student.html")
+
+    @app.route("/dashboard/admin", methods=["GET"])
+    def dashboard_admin():
+        if not session.get("email"):
+            return _redirect_to_login()
+        if (session.get("role") or "").lower() != "admin":
+            return redirect(url_for("dashboard_student"))
+        return _html_no_cache("dashboard_admin.html")
 
     @app.route("/api/users", methods=["POST"])
     def create_user_endpoint():
@@ -103,6 +142,52 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         return jsonify(result["data"]), result["status"]
+
+    @app.route("/api/session/login", methods=["POST"])
+    def session_login():
+        active_collection, error_response = _get_collection_or_error()
+        if error_response:
+            return error_response
+        payload = request.get_json(silent=True) or {}
+        result = authenticate_user(active_collection, payload)
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        data = result["data"]
+        session["email"] = data["email"]
+        session["userName"] = data.get("userName", "")
+        session["role"] = data["role"]
+        return (
+            jsonify(
+                {
+                    "email": data["email"],
+                    "userName": data.get("userName", ""),
+                    "role": data["role"],
+                    "redirect": data["redirect"],
+                }
+            ),
+            200,
+        )
+
+    @app.route("/api/session/logout", methods=["POST"])
+    def session_logout():
+        session.clear()
+        return jsonify({"ok": True}), 200
+
+    @app.route("/api/session/me", methods=["GET"])
+    def session_me():
+        if not session.get("email"):
+            return jsonify({"authenticated": False}), 200
+        return (
+            jsonify(
+                {
+                    "authenticated": True,
+                    "email": session["email"],
+                    "userName": session.get("userName", ""),
+                    "role": session.get("role", ""),
+                }
+            ),
+            200,
+        )
 
     @app.route("/api/health", methods=["GET"])
     @app.route("/api/health/db", methods=["GET"])

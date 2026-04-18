@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Log in — SyncIt</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=11" />
+  </head>
+  <body class="syncit">
+    <div class="syncit-register-wrap">
+      <header class="syncit-register-header" aria-label="SyncIt">
+        <p class="syncit-register-logo">SYNCIT</p>
+        <h1 class="syncit-register-title">Log in</h1>
+        <p class="syncit-register-lead">Sign in with your email and password.</p>
+      </header>
+
+      <main class="syncit-card syncit-register-card">
+        <form class="syncit-login-form" novalidate>
+          <label class="syncit-register-label" for="login-email">
+            Email
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              autocomplete="username"
+              required
+            />
+          </label>
+          <label class="syncit-register-label" for="login-password">
+            Password
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+          <button type="submit" class="syncit-register-submit">Sign in</button>
+          <div class="error" role="alert" aria-live="polite"></div>
+        </form>
+        <p class="syncit-register-footer">
+          <a class="syncit-register-home" href="{{ url_for('index') }}">Back to home</a>
+          <span class="syncit-welcome-sep"> · </span>
+          <a class="syncit-register-home" href="{{ url_for('join_page') }}">Register</a>
+        </p>
+      </main>
+    </div>
+    <script>
+      (function () {
+        var loginUrl = {{ url_for("session_login") | tojson }};
+        var form = document.querySelector(".syncit-login-form");
+        var emailInput = document.getElementById("login-email");
+        var passwordInput = document.getElementById("login-password");
+        var submitBtn = form.querySelector(".syncit-register-submit");
+        var errorBox = form.querySelector(".error");
+
+        function showError(msg) {
+          errorBox.textContent = msg;
+          errorBox.classList.add("visible");
+        }
+        function clearError() {
+          errorBox.textContent = "";
+          errorBox.classList.remove("visible");
+        }
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          clearError();
+          var email = (emailInput.value || "").trim();
+          var password = passwordInput.value || "";
+          if (!email) {
+            showError("Email is required.");
+            return;
+          }
+          if (!password) {
+            showError("Password is required.");
+            return;
+          }
+          submitBtn.disabled = true;
+          fetch(loginUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: email, password: password }),
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              return res.text().then(function (text) {
+                var body = {};
+                if (text) {
+                  try {
+                    body = JSON.parse(text);
+                  } catch (err) {
+                    body = { error: "Invalid response from server." };
+                  }
+                }
+                return { res: res, body: body };
+              });
+            })
+            .then(function (o) {
+              if (o.res.ok && o.body.redirect) {
+                window.location.assign(o.body.redirect);
+                return;
+              }
+              showError((o.body && o.body.error) || "Sign-in failed.");
+            })
+            .catch(function () {
+              showError("Could not reach the server. Is python3 main.py running?");
+            })
+            .finally(function () {
+              submitBtn.disabled = false;
+            });
+        });
+      })();
+    </script>
+  </body>
+</html>
