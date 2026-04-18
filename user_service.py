@@ -9,6 +9,19 @@ from pymongo.errors import DuplicateKeyError, OperationFailure, PyMongoError
 
 logger = logging.getLogger(__name__)
 
+<<<<<<< Updated upstream
+=======
+USERNAME_MIN_LEN = 2
+USERNAME_MAX_LEN = 50
+# Practical format check (aligned with registration UI); local part + domain with dotted TLD.
+_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_USERNAME_RE = re.compile(r"^[a-z0-9_-]+$")
+
+# New registrations always get this role; client cannot override (see create_user).
+DEFAULT_REGISTRATION_ROLE = "student"
+ALLOWED_ROLES = frozenset({"admin", "user", "student"})
+
+>>>>>>> Stashed changes
 
 def hash_password(password: Any) -> str:
     """Hash UTF-8 password; coerces to str so JSON numbers or odd types do not crash."""
@@ -102,8 +115,8 @@ def create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any
         "userName": username,
         "email": str(payload["email"]).strip().lower(),
         "passwordHash": hash_password(plain_password),
-        # Role assignment is controlled by backend and defaults to user.
-        "role": "user",
+        # Role is server-assigned only; client payload role (if any) is ignored.
+        "role": DEFAULT_REGISTRATION_ROLE,
     }
 
     try:
@@ -169,8 +182,8 @@ def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) ->
 
     if "role" in payload:
         role = str(payload.get("role", "")).strip().lower()
-        if role not in {"admin", "user"}:
-            return {"ok": False, "status": 400, "error": "role must be admin or user."}
+        if role not in ALLOWED_ROLES:
+            return {"ok": False, "status": 400, "error": "role must be admin, user, or student."}
         updates["role"] = role
 
     if "password" in payload:
@@ -209,7 +222,7 @@ def serialize_user(user: Dict[str, Any]) -> Dict[str, Any]:
     data: Dict[str, Any] = {
         "email": user.get("email", ""),
         "passwordHash": user.get("passwordHash", ""),
-        "role": user.get("role", "user"),
+        "role": user.get("role", DEFAULT_REGISTRATION_ROLE),
     }
     if user.get("userName") is not None:
         data["userName"] = user["userName"]

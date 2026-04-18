@@ -16,7 +16,7 @@ The script creates this collection in `SincIt`:
 - `userName` (string, required, unique sparse index)
 - `email` (string, required, unique)
 - `passwordHash` (string, required)
-- `role` (`admin` or `user`, required)
+- `role` (`admin`, `user`, or `student`, required; new sign-ups get `student` by default)
 
 It also creates schema validation and a unique email index.
 

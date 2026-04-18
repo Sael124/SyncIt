@@ -5,10 +5,35 @@ on:
   push:
   workflow_dispatch:
 
+<<<<<<< Updated upstream
+=======
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+>>>>>>> Stashed changes
 jobs:
   test:
     name: Unit tests
     runs-on: ubuntu-latest
+<<<<<<< Updated upstream
+=======
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+
+    env:
+      PYTHONUNBUFFERED: "1"
+>>>>>>> Stashed changes
 
     steps:
       - name: Checkout repository
@@ -22,7 +47,15 @@ jobs:
           cache-dependency-path: requirements.txt
 
       - name: Install dependencies
-        run: pip install --upgrade pip && pip install -r requirements.txt
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-      - name: Run tests
+      - name: Verify Python syntax
+        run: |
+          python -m py_compile \
+            app.py db.py main.py user_service.py wsgi.py setup_sincit_db.py \
+            tests/__init__.py tests/fake_collection.py tests/test_api.py tests/test_user_service.py
+
+      - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
