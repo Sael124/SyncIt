@@ -33,6 +33,8 @@ jobs:
       PYTHONUNBUFFERED: "1"
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      # Match app defaults so tests behave like local dev (session lifetime, etc.).
+      SESSION_LIFETIME_HOURS: "24"
 
     steps:
       - name: Checkout repository
@@ -44,6 +46,7 @@ jobs:
         uses: actions/setup-python@v6.2.0
         with:
           python-version: ${{ matrix.python-version }}
+          allow-prerelease: false
           cache: pip
           cache-dependency-path: requirements.txt
 
@@ -51,7 +54,7 @@ jobs:
         run: |
           python --version
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install --progress-bar off -r requirements.txt
           pip check
 
       - name: Verify Python syntax
@@ -61,7 +64,7 @@ jobs:
           python -m compileall -q app.py db.py main.py user_service.py wsgi.py setup_sincit_db.py tests
 
       - name: Run unit tests
-        run: python -m unittest discover -s tests -p "test_*.py" -v
+        run: python -m unittest discover -s tests -p "test_*.py" -v -b
 
       - name: Job summary
         if: success()
@@ -70,4 +73,6 @@ jobs:
             echo "### Unit tests"
             echo ""
             echo "Python **${{ matrix.python-version }}** — passed."
+            echo ""
+            echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
