@@ -24,6 +24,77 @@ It also creates schema validation and a unique email index.
 
 See **[docs/ROLES_AND_PERMISSIONS.md](docs/ROLES_AND_PERMISSIONS.md)** for the defined roles (`student`, `admin`) and what each role can do in the UI and API.
 
+## Sprint reports
+
+- [Sprint 1 summary](docs/SPRINT_1_SUMMARY.md)
+
+## Run the system (Frontend flow)
+
+1. Install dependencies:
+   - `pip install -r requirements.txt`
+2. Start the server:
+   - `python main.py`
+3. Open the app in your browser (default port `8001`):
+   - Home: `http://127.0.0.1:8001/`
+   - Login: `http://127.0.0.1:8001/login`
+   - Register: `http://127.0.0.1:8001/join`
+   - Student dashboard: `http://127.0.0.1:8001/dashboard/student`
+   - Admin dashboard: `http://127.0.0.1:8001/dashboard/admin`
+
+Notes:
+- Dashboards are visible only for authenticated sessions.
+- After login, users are redirected to the dashboard that matches their role.
+
+## Project structure (files and folders)
+
+Top-level files:
+- `main.py` — local entry point for running the Flask app (`python main.py`), default port `8001`.
+- `app.py` — main Flask application: routes, session handling, dashboard APIs, and role guards.
+- `user_service.py` — user/domain logic: validation, auth, role normalization, user CRUD helpers.
+- `db.py` — MongoDB connection manager and database constants.
+- `setup_sincit_db.py` — database bootstrap script (creates/updates schema, indexes, and seed admin user).
+- `wsgi.py` — WSGI entry point for production servers.
+- `requirements.txt` — Python dependencies used by app and CI.
+
+Folders:
+- `templates/` — server-rendered HTML pages (Flask/Jinja):
+  - `home.html` — landing page.
+  - `login.html` / `register.html` / `welcome.html` — auth flow pages.
+  - `dashboard_student.html` — student dashboard UI.
+  - `dashboard_admin.html` — admin dashboard and user-management UI.
+  - `module_learning.html` — module entry page (learning flow start).
+- `static/` — static assets:
+  - `syncit.css` — shared stylesheet for all pages/dashboards.
+- `tests/` — automated test suite:
+  - `test_api.py` — end-to-end API and route behavior tests (auth, dashboards, permissions, modules, sessions).
+  - `test_user_service.py` — unit tests for user service/domain functions.
+  - `fake_collection.py` — in-memory fake Mongo collection used for tests.
+- `docs/` — project documentation:
+  - `ROLES_AND_PERMISSIONS.md` — role model and permission matrix.
+- `.github/workflows/` — CI configuration:
+  - `ci.yml` — GitHub Actions pipeline (`build` then `test`).
+
+## System flow (high-level)
+
+```mermaid
+flowchart TD
+    A[Open Home / Login page] --> B[POST /api/session/login]
+    B --> C{Credentials valid?}
+    C -- No --> D[Show login error]
+    C -- Yes --> E[Create session cookie]
+    E --> F{Role}
+    F -- student --> G[GET /dashboard/student]
+    F -- admin --> H[GET /dashboard/admin]
+    G --> I[GET /api/student/home]
+    I --> J[Render learning modules list]
+    J --> K[Select module]
+    K --> L[GET /learn/<module_id>]
+```
+
+Notes:
+- Module list is shown only for authenticated student sessions.
+- Admin sessions are redirected to the admin dashboard and do not use student module flow.
+
 ## Backend API
 
 1. Install dependencies:
@@ -62,4 +133,4 @@ Database connection handling:
 
 The workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs automatically when you **push** commits to any branch and when you open or update a **pull request** against this repository. You can also run it manually from the GitHub **Actions** tab (**Run workflow**).
 
-Each run installs dependencies from `requirements.txt`, checks Python syntax (`compileall`), and executes the unit test suite on Python **3.10** through **3.14**. Fix any failing job before merging; the summary appears in the workflow run and in the job summary panel.
+Each run installs dependencies from `requirements.txt`, performs a build/syntax check (`compileall`), and executes the unit test suite on Python **3.12**. Fix any failing job before merging; the summary appears in the workflow run and in the job summary panel.
