@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Register — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=14" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=15" />
   </head>
   <body class="syncit">
     <div class="syncit-register-wrap">
@@ -12,7 +12,7 @@
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-register-title">Register</h1>
         <p class="syncit-register-lead">
-          Create an account with your email, username, password, and account type.
+          Create an account with your email, username, and password.
         </p>
       </header>
 
@@ -33,21 +33,6 @@
               minlength="8"
             />
           </label>
-
-          <fieldset class="syncit-register-fieldset">
-            <legend class="syncit-register-legend">Account type</legend>
-            <label class="syncit-register-radio">
-              <input type="radio" name="accountType" value="student" checked />
-              Student
-            </label>
-            <label class="syncit-register-radio">
-              <input type="radio" name="accountType" value="lecturer" />
-              Lecturer (admin — manage users)
-            </label>
-          </fieldset>
-          <p class="syncit-register-hint" style="margin-top: 0.5rem">
-            Lecturers sign in with the same tools as admins, including the user list.
-          </p>
 
           <label class="syncit-register-label">
             Username
@@ -72,6 +57,8 @@
 
         <p class="syncit-register-footer">
           <a class="syncit-register-home" href="{{ url_for('index') }}">Back to home</a>
+          <span class="syncit-welcome-sep"> · </span>
+          <a class="syncit-register-home" href="{{ url_for('login_page') }}">Log in</a>
         </p>
       </main>
     </div>
@@ -96,16 +83,10 @@
           errorBox.classList.remove("visible");
         }
 
-        function selectedAccountType() {
-          var r = form.querySelector('input[name="accountType"]:checked');
-          return r ? r.value : "student";
-        }
-
         function validateClientSide() {
           var email = (emailInput.value || "").trim();
           var password = passwordInput.value || "";
           var userName = (userNameInput.value || "").trim().toLowerCase();
-          var at = selectedAccountType();
 
           if (!email) {
             return "Email is required.";
@@ -118,9 +99,6 @@
           }
           if (password.length < 8) {
             return "Password must be at least 8 characters.";
-          }
-          if (at !== "student" && at !== "lecturer") {
-            return "Account type must be student or lecturer.";
           }
           if (!userName) {
             return "Username is required.";
@@ -149,7 +127,6 @@
             email: emailInput.value.trim(),
             password: passwordInput.value,
             userName: un,
-            accountType: selectedAccountType(),
           };
 
           submitBtn.disabled = true;

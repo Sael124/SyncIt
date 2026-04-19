@@ -64,19 +64,31 @@
           errorBox.classList.remove("visible");
         }
 
-        form.addEventListener("submit", function (e) {
-          e.preventDefault();
-          clearError();
+        function validateClientSide() {
           var email = (emailInput.value || "").trim();
           var password = passwordInput.value || "";
           if (!email) {
-            showError("Email is required.");
-            return;
+            return "Email is required.";
+          }
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return "Please enter a valid email address.";
           }
           if (!password) {
-            showError("Password is required.");
+            return "Password is required.";
+          }
+          return null;
+        }
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          clearError();
+          var clientError = validateClientSide();
+          if (clientError) {
+            showError(clientError);
             return;
           }
+          var email = (emailInput.value || "").trim();
+          var password = passwordInput.value || "";
           submitBtn.disabled = true;
           fetch(loginUrl, {
             method: "POST",

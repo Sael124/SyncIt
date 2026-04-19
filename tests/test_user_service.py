@@ -1,3 +1,4 @@
+import hashlib
 import unittest
 
 from user_service import (
@@ -6,9 +7,9 @@ from user_service import (
     create_user,
     delete_user,
     get_user,
-    hash_password,
     list_registered_users,
     update_user,
+    verify_password,
 )
 from tests.fake_collection import FakeUsersCollection
 
@@ -35,7 +36,7 @@ class UserServiceTests(unittest.TestCase):
         self.assertIn("id", result["data"])
         self.assertEqual(result["data"]["role"], "student")
         self.assertEqual(result["data"]["userName"], "danacohen")
-        self.assertEqual(result["data"]["passwordHash"], hash_password("MySecret123"))
+        self.assertTrue(verify_password(result["data"]["passwordHash"], "MySecret123"))
         self.assertNotEqual(result["data"]["passwordHash"], "MySecret123")
 
     def test_create_user_accepts_legacy_name_field_without_storing_it(self):
@@ -153,13 +154,13 @@ class UserServiceTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["data"]["role"], "student")
 
-    def test_create_user_accepts_lecturer_account_type(self):
+    def test_create_user_public_signup_always_student_even_if_lecturer_requested(self):
         result = create_user(
             self.users_collection,
             _new_user_payload(email="lec@example.com", userName="lecuser", accountType="lecturer"),
         )
         self.assertTrue(result["ok"])
-        self.assertEqual(result["data"]["role"], "lecturer")
+        self.assertEqual(result["data"]["role"], "student")
 
     def test_update_user_rejects_unknown_role(self):
         create_user(
@@ -194,13 +195,15 @@ class UserServiceTests(unittest.TestCase):
         self.assertEqual(result["data"]["redirect"], "/dashboard/student")
 
     def test_authenticate_lecturer_redirects_to_admin_dashboard(self):
-        create_user(
-            self.users_collection,
-            _new_user_payload(
-                email="lecauth@example.com",
-                userName="lecauthuser",
-                accountType="lecturer",
-            ),
+        from user_service import hash_password
+
+        self.users_collection.insert_one(
+            {
+                "userName": "lecauthuser",
+                "email": "lecauth@example.com",
+                "passwordHash": hash_password("MySecret123"),
+                "role": "lecturer",
+            }
         )
         result = authenticate_user(
             self.users_collection,
@@ -313,6 +316,23 @@ class UserServiceTests(unittest.TestCase):
         )
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], 401)
+
+    def test_authenticate_accepts_legacy_sha256_stored_hash(self):
+        """Existing DB rows may still use SHA-256 hex; login must keep working."""
+        self.users_collection.insert_one(
+            {
+                "userName": "legacylogin",
+                "email": "legacylogin@example.com",
+                "passwordHash": hashlib.sha256("LegacyPass123".encode("utf-8")).hexdigest(),
+                "role": "student",
+            }
+        )
+        result = authenticate_user(
+            self.users_collection,
+            {"email": "legacylogin@example.com", "password": "LegacyPass123"},
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["email"], "legacylogin@example.com")
 
     def test_delete_user_removes_record(self):
         create_user(
