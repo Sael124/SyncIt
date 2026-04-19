@@ -20,12 +20,15 @@ from bson import ObjectId
 from bson.errors import InvalidId
 
 from user_service import (
+    DEFAULT_REGISTRATION_ROLE,
+    PRIVILEGED_ROLES,
     admin_create_user,
     authenticate_user,
     create_user,
     delete_user,
     get_user,
     list_registered_users,
+    normalize_role,
     update_user,
 )
 
@@ -40,7 +43,10 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         os.environ.get("SECRET_KEY", "dev-flask-secret-change-me"),
     )
 
-    # Signed cookie session: sliding expiration while the user is active (session.permanent + modified).
+    # Signed cookie session: not permanent — the session cookie is cleared when the user closes the
+    # browser (standard "browser session"). Logout still clears the session immediately.
+    # PERMANENT_SESSION_LIFETIME remains configured for API compatibility; it is unused unless
+    # session.permanent is set to True elsewhere.
     _lifetime_h = int(os.environ.get("SESSION_LIFETIME_HOURS", "24"))
     _lifetime_h = max(1, min(_lifetime_h, 24 * 30))
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=_lifetime_h)
@@ -81,19 +87,9 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
     def _privileged_session_error():
         if not session.get("email"):
             return jsonify({"error": "authentication required."}), 401
-        if (session.get("role") or "").lower() not in ("admin", "lecturer"):
+        if normalize_role(session.get("role")) not in PRIVILEGED_ROLES:
             return jsonify({"error": "forbidden."}), 403
         return None
-
-    @app.before_request
-    def _refresh_logged_in_session():
-        """Keep the session cookie renewed while the user has a valid login (sliding window)."""
-        if request.path.startswith("/static"):
-            return
-        if not session.get("email"):
-            return
-        session.permanent = True
-        session.modified = True
 
     @app.route("/", methods=["GET"])
     def index():
@@ -118,8 +114,8 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
     def dashboard_student():
         if not session.get("email"):
             return _redirect_to_login()
-        role = (session.get("role") or "").lower()
-        if role in ("admin", "lecturer"):
+        role = normalize_role(session.get("role"))
+        if role in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_admin"))
         return _html_no_cache("dashboard_student.html")
 
@@ -128,8 +124,8 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         """Legacy URL; lecturers use the admin dashboard."""
         if not session.get("email"):
             return _redirect_to_login()
-        role = (session.get("role") or "").lower()
-        if role in ("student", "user"):
+        role = normalize_role(session.get("role"))
+        if role not in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_student"))
         return redirect(url_for("dashboard_admin"))
 
@@ -137,8 +133,8 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
     def dashboard_admin():
         if not session.get("email"):
             return _redirect_to_login()
-        role = (session.get("role") or "").lower()
-        if role not in ("admin", "lecturer"):
+        role = normalize_role(session.get("role"))
+        if role not in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_student"))
         return _html_no_cache("dashboard_admin.html")
 
@@ -229,7 +225,7 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         data = result["data"]
-        session.permanent = True
+        session.permanent = False
         session["email"] = data["email"]
         session["userName"] = data.get("userName", "")
         session["role"] = data["role"]
@@ -250,6 +246,96 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         session.clear()
         return jsonify({"ok": True}), 200
 
+    @app.route("/api/dashboard", methods=["GET"])
+    def api_dashboard():
+        """JSON for the post-login dashboard: welcome copy, identity, and role-based module links."""
+        if not session.get("email"):
+            return jsonify({"error": "authentication required."}), 401
+        email = (session.get("email") or "").strip()
+        user_name = (session.get("userName") or "").strip()
+        role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+
+        display_name = user_name or (email.split("@")[0] if "@" in email else email) or "User"
+        welcome_text = f"Welcome back, {display_name}"
+
+        if role in PRIVILEGED_ROLES:
+            # Admin UI already includes add/list/edit on this page — no duplicate module links.
+            modules = []
+        else:
+            # Student dashboard page is the user's home; no extra nav to the public "/" page.
+            modules = []
+
+        return jsonify(
+            {
+                "welcomeText": welcome_text,
+                "displayName": display_name,
+                "email": email,
+                "userName": user_name,
+                "role": role,
+                "modules": modules,
+            }
+        )
+
+    @app.route("/api/student/home", methods=["GET"])
+    def api_student_home():
+        """Learner dashboard: profile, stats, progress, history, and learning-module entry points (JSON)."""
+        if not session.get("email"):
+            return jsonify({"error": "authentication required."}), 401
+        role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        if role in PRIVILEGED_ROLES:
+            return jsonify({"error": "staff users should use the admin dashboard."}), 403
+
+        email = (session.get("email") or "").strip()
+        user_name = (session.get("userName") or "").strip()
+        display_name = user_name or (email.split("@")[0] if "@" in email else email) or "User"
+        welcome_text = f"Welcome back, {display_name}"
+
+        # Placeholder learning modules until course content is wired to persistence.
+        learning_modules = [
+            {
+                "id": "devops-intro",
+                "title": "DevOps fundamentals",
+                "description": "Pipelines, environments, and delivery basics.",
+                "status": "soon",
+                "href": "#",
+            },
+            {
+                "id": "git-collab",
+                "title": "Git collaboration",
+                "description": "Branches, reviews, and team workflows.",
+                "status": "soon",
+                "href": "#",
+            },
+            {
+                "id": "cicd-lab",
+                "title": "CI/CD lab",
+                "description": "Build, test, and deploy automation.",
+                "status": "soon",
+                "href": "#",
+            },
+        ]
+
+        return jsonify(
+            {
+                "welcomeText": welcome_text,
+                "displayName": display_name,
+                "profile": {
+                    "email": email,
+                    "userName": user_name,
+                    "role": role,
+                },
+                "stats": {
+                    "lessonsCompleted": 0,
+                    "modulesStarted": 0,
+                    "hoursTotal": 0,
+                    "streakDays": 0,
+                },
+                "progressPercent": 0,
+                "history": [],
+                "learningModules": learning_modules,
+            }
+        )
+
     @app.route("/api/session/me", methods=["GET"])
     def session_me():
         if not session.get("email"):
@@ -263,7 +349,7 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
                     "authenticated": True,
                     "email": session["email"],
                     "userName": session.get("userName", ""),
-                    "role": session.get("role", ""),
+                    "role": normalize_role(session.get("role", "")),
                 }
             ),
             200,
@@ -273,7 +359,7 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
     def admin_list_registered_users():
         if not session.get("email"):
             return jsonify({"error": "authentication required."}), 401
-        if (session.get("role") or "").lower() not in ("admin", "lecturer"):
+        if normalize_role(session.get("role")) not in PRIVILEGED_ROLES:
             return jsonify({"error": "forbidden."}), 403
         active_collection, error_response = _get_collection_or_error()
         if error_response:

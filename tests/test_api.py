@@ -226,7 +226,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
             response.get_json()["error"],
-            "role must be admin, user, student, or lecturer.",
+            "role must be admin or student.",
         )
 
     def test_login_page_served(self):
@@ -235,7 +235,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Log in", response.data)
         self.assertIn(b"/api/session/login", response.data)
 
-    def test_login_returns_redirect_for_lecturer(self):
+    def test_login_normalizes_lecturer_to_admin(self):
         from user_service import hash_password
 
         self.collection.insert_one(
@@ -252,7 +252,7 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         body = response.get_json()
-        self.assertEqual(body["role"], "lecturer")
+        self.assertEqual(body["role"], "admin")
         self.assertEqual(body["redirect"], "/dashboard/admin")
 
     def test_login_returns_role_and_redirect_for_student(self):
@@ -341,6 +341,100 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.get_json()["error"], "invalid email or password.")
 
+    def test_api_student_home_requires_login(self):
+        response = self.client.get("/api/student/home")
+        self.assertEqual(response.status_code, 401)
+
+    def test_api_student_home_returns_dashboard_payload(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "stuhome",
+                "email": "stuhome@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "stuhome@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/api/student/home")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertIn("profile", body)
+        self.assertIn("stats", body)
+        self.assertIn("learningModules", body)
+        self.assertEqual(body["profile"]["email"], "stuhome@example.com")
+        self.assertIn("history", body)
+        self.assertGreaterEqual(len(body.get("learningModules") or []), 1)
+
+    def test_api_student_home_forbidden_for_admin(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "admhome",
+                "email": "admhome@example.com",
+                "passwordHash": hash_password("AdmHome999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "admhome@example.com", "password": "AdmHome999!"},
+        )
+        response = self.client.get("/api/student/home")
+        self.assertEqual(response.status_code, 403)
+
+    def test_api_dashboard_requires_login(self):
+        response = self.client.get("/api/dashboard")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error"], "authentication required.")
+
+    def test_api_dashboard_for_student_session(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "dashapiu",
+                "email": "dashapi@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "dashapi@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/api/dashboard")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertIn("welcomeText", body)
+        self.assertIn("displayName", body)
+        self.assertEqual(body.get("role"), "student")
+        modules = body.get("modules") or []
+        # Student home is the dashboard page; API does not link to the public "/" landing.
+        self.assertEqual(modules, [])
+
+    def test_api_dashboard_for_admin_has_no_duplicate_module_links(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "dashapia",
+                "email": "dashapia@example.com",
+                "passwordHash": hash_password("AdminDashApi999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "dashapia@example.com", "password": "AdminDashApi999!"},
+        )
+        response = self.client.get("/api/dashboard")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertEqual(body.get("role"), "admin")
+        self.assertEqual(body.get("modules") or [], [])
+
     def test_session_me_after_login(self):
         self.client.post(
             "/api/users",
@@ -386,8 +480,23 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/session/me").status_code, 401)
         self.assertEqual(self.client.get("/api/admin/users").status_code, 401)
 
-    def test_session_sliding_lifetime_defaults_to_24_hours(self):
+    def test_login_uses_browser_session_cookie_not_persistent(self):
+        """Session must not be permanent so closing the browser drops the cookie (new visit = logged out)."""
         self.assertEqual(self.app.config["PERMANENT_SESSION_LIFETIME"], timedelta(hours=24))
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "sessperm",
+                "email": "sessperm@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "sessperm@example.com", "password": "StrongPass123"},
+        )
+        with self.client.session_transaction() as sess:
+            self.assertFalse(sess.permanent)
 
     def test_dashboard_student_redirects_unauthenticated(self):
         response = self.client.get("/dashboard/student", follow_redirects=False)
@@ -460,7 +569,8 @@ class ApiTests(unittest.TestCase):
         )
         response = self.client.get("/dashboard/student")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Student dashboard", response.data)
+        self.assertIn(b"My dashboard", response.data)
+        self.assertIn(b"Your statistics", response.data)
 
     def test_dashboard_admin_loads_for_admin_session(self):
         from user_service import hash_password
@@ -566,6 +676,10 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_json()
         self.assertIn("users", body)
+        self.assertIn("summary", body)
+        self.assertEqual(body["summary"]["total"], 2)
+        self.assertEqual(body["summary"]["admins"], 1)
+        self.assertEqual(body["summary"]["students"], 1)
         emails = {u["email"] for u in body["users"]}
         self.assertIn("listadmin@example.com", emails)
         self.assertIn("listpeer@example.com", emails)
