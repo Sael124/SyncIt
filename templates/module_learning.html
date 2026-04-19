@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ module_title }} — SyncIt</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=18" />
+  </head>
+  <body class="syncit syncit-student-body">
+    <main class="syncit-student-shell">
+      <section class="syncit-student-section">
+        <p class="syncit-register-logo">SYNCIT</p>
+        <h1 class="syncit-student-h1">{{ module_title }}</h1>
+        <p class="syncit-student-tagline">{{ module_description }}</p>
+        <p class="syncit-student-section-lead">
+          Learning flow entry point is active. Full lesson steps can be connected here.
+        </p>
+        <p>
+          <a class="syncit-register-submit syncit-admin-btn-inline" href="{{ url_for('dashboard_student') }}">
+            Back to dashboard
+          </a>
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

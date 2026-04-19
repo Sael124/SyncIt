@@ -112,6 +112,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Home", response.data)
         self.assertIn(b"Register", response.data)
         self.assertIn(b"Log in", response.data)
+        self.assertNotIn(b"Open dashboard", response.data)
 
     def test_register_page_contains_expected_copy(self):
         response = self.client.get("/register")
@@ -366,7 +367,12 @@ class ApiTests(unittest.TestCase):
         self.assertIn("learningModules", body)
         self.assertEqual(body["profile"]["email"], "stuhome@example.com")
         self.assertIn("history", body)
-        self.assertGreaterEqual(len(body.get("learningModules") or []), 1)
+        modules = body.get("learningModules") or []
+        self.assertGreaterEqual(len(modules), 1)
+        self.assertTrue(any(m.get("title") for m in modules))
+        selectable = [m for m in modules if (m.get("status") or "").lower() != "soon"]
+        self.assertGreaterEqual(len(selectable), 1)
+        self.assertTrue(all((m.get("href") or "") not in ("", "#") for m in selectable))
 
     def test_api_student_home_forbidden_for_admin(self):
         from user_service import hash_password
@@ -385,6 +391,47 @@ class ApiTests(unittest.TestCase):
         )
         response = self.client.get("/api/student/home")
         self.assertEqual(response.status_code, 403)
+
+    def test_learning_module_page_requires_authentication(self):
+        response = self.client.get("/learn/devops-intro", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers.get("Location", ""))
+
+    def test_learning_module_page_loads_for_student(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "modulestu",
+                "email": "modulestu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modulestu@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/learn/devops-intro")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"DevOps fundamentals", response.data)
+
+    def test_learning_module_page_redirects_admin_to_admin_dashboard(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "modadmin",
+                "email": "modadmin@example.com",
+                "passwordHash": hash_password("ModAdmin999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modadmin@example.com", "password": "ModAdmin999!"},
+        )
+        response = self.client.get("/learn/devops-intro", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/dashboard/admin", response.headers.get("Location", ""))
 
     def test_api_dashboard_requires_login(self):
         response = self.client.get("/api/dashboard")
@@ -456,6 +503,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(body["email"], "meuser@example.com")
 
     def test_session_me_unauthenticated_returns_401(self):
+        res = self.client.get("/api/session/me")
+        self.assertEqual(res.status_code, 401)
+        body = res.get_json()
+        self.assertFalse(body["authenticated"])
+        self.assertEqual(body["error"], "authentication required.")
+
+    def test_session_me_rejects_stale_session_marker(self):
+        with self.client.session_transaction() as sess:
+            sess["email"] = "stale@example.com"
+            sess["userName"] = "staleuser"
+            sess["role"] = "student"
+            sess["session_epoch"] = "old-epoch"
         res = self.client.get("/api/session/me")
         self.assertEqual(res.status_code, 401)
         body = res.get_json()
@@ -875,6 +934,7 @@ class ApiErrorHandlingTests(unittest.TestCase):
             sess["email"] = "admin@example.com"
             sess["role"] = "admin"
             sess["userName"] = "admin"
+            sess["session_epoch"] = self.app.config.get("SESSION_EPOCH")
         response = self.client.get("/api/admin/users")
         self.assertEqual(response.status_code, 503)
 
@@ -883,6 +943,7 @@ class ApiErrorHandlingTests(unittest.TestCase):
             sess["email"] = "admin@example.com"
             sess["role"] = "admin"
             sess["userName"] = "admin"
+            sess["session_epoch"] = self.app.config.get("SESSION_EPOCH")
         response = self.client.post(
             "/api/admin/users",
             json={

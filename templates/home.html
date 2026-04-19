@@ -14,39 +14,12 @@
         <p class="syncit-register-lead">DevOps storyboard and visualization.</p>
       </header>
       <main class="syncit-card syncit-register-card syncit-home-card">
-        <p class="syncit-home-copy" id="syncit-home-guest-copy">Sign in or create an account.</p>
-        <div class="syncit-home-actions" id="syncit-home-guest-actions">
+        <p class="syncit-home-copy">Sign in or create an account.</p>
+        <div class="syncit-home-actions">
           <a class="syncit-home-cta" href="{{ url_for('login_page') }}">Log in</a>
           <a class="syncit-home-cta syncit-home-cta-secondary" href="{{ url_for('join_page') }}">Register</a>
         </div>
-        <p class="syncit-home-copy" id="syncit-home-user-copy" hidden>You are signed in. Your session stays active until you log out.</p>
-        <div class="syncit-home-actions" id="syncit-home-user-actions" hidden>
-          <a class="syncit-home-cta" id="syncit-home-dash-link" href="{{ url_for('dashboard_student') }}">Open dashboard</a>
-        </div>
       </main>
     </div>
-    <script>
-      (function () {
-        var meUrl = {{ url_for("session_me") | tojson }};
-        var adminDash = {{ url_for("dashboard_admin") | tojson }};
-        var studentDash = {{ url_for("dashboard_student") | tojson }};
-        fetch(meUrl, { credentials: "same-origin" })
-          .then(function (r) {
-            if (!r.ok) return null;
-            return r.json();
-          })
-          .then(function (body) {
-            if (!body || !body.authenticated) return;
-            var role = (body.role || "").toLowerCase();
-            var dash = role === "admin" || role === "lecturer" ? adminDash : studentDash;
-            document.getElementById("syncit-home-guest-copy").hidden = true;
-            document.getElementById("syncit-home-guest-actions").hidden = true;
-            document.getElementById("syncit-home-user-copy").hidden = false;
-            document.getElementById("syncit-home-user-actions").hidden = false;
-            document.getElementById("syncit-home-dash-link").setAttribute("href", dash);
-          })
-          .catch(function () {});
-      })();
-    </script>
   </body>
 </html>
