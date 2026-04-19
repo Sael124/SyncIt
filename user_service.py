@@ -5,6 +5,7 @@ import re
 from typing import Any, Dict, Optional
 
 from bson import ObjectId
+from werkzeug.security import check_password_hash, generate_password_hash
 from bson.errors import InvalidId
 from pymongo.errors import DuplicateKeyError, OperationFailure, PyMongoError
 
@@ -16,8 +17,6 @@ _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _USERNAME_RE = re.compile(r"^[a-z0-9_-]+$")
 
 DEFAULT_REGISTRATION_ROLE = "student"
-# Roles that may be chosen during self-registration (form field `accountType`, or `role` when student/lecturer).
-SELF_REGISTRATION_ROLES = frozenset({"student", "lecturer"})
 ALLOWED_ROLES = frozenset({"admin", "user", "student", "lecturer"})
 
 DASHBOARD_STUDENT_PATH = "/dashboard/student"
@@ -27,10 +26,27 @@ DASHBOARD_ADMIN_PATH = "/dashboard/admin"
 PRIVILEGED_ROLES = frozenset({"admin", "lecturer"})
 
 
-def hash_password(password: Any) -> str:
-    """Hash UTF-8 password; coerces to str so JSON numbers or odd types do not crash."""
+def _legacy_sha256_hex(password: Any) -> str:
+    """Previous storage format (SHA-256 hex). Kept for verifying existing records."""
     raw = "" if password is None else str(password)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def hash_password(password: Any) -> str:
+    """One-way hash for new or updated passwords (PBKDF2-SHA256 via Werkzeug)."""
+    raw = "" if password is None else str(password)
+    return generate_password_hash(raw, method="pbkdf2:sha256")
+
+
+def verify_password(stored_hash: str, password: Any) -> bool:
+    """Verify a plaintext password against a stored hash (Werkzeug or legacy SHA-256 hex)."""
+    if not stored_hash:
+        return False
+    raw = "" if password is None else str(password)
+    s = str(stored_hash).strip()
+    if len(s) == 64 and all(c in "0123456789abcdef" for c in s.lower()):
+        return hmac.compare_digest(s.lower(), _legacy_sha256_hex(raw))
+    return check_password_hash(s, raw)
 
 
 def dashboard_path_for_role(role: str) -> str:
@@ -39,19 +55,6 @@ def dashboard_path_for_role(role: str) -> str:
     if r in PRIVILEGED_ROLES:
         return DASHBOARD_ADMIN_PATH
     return DASHBOARD_STUDENT_PATH
-
-
-def _self_registration_role(payload: Dict[str, Any]) -> str:
-    """Role stored for a new sign-up: `accountType` wins, else `role` if student/lecturer, else default."""
-    at = payload.get("accountType")
-    if at is not None and str(at).strip():
-        return str(at).strip().lower()
-    r = payload.get("role")
-    if r is not None and str(r).strip():
-        rl = str(r).strip().lower()
-        if rl in SELF_REGISTRATION_ROLES:
-            return rl
-    return DEFAULT_REGISTRATION_ROLE
 
 
 def _registration_full_name(payload: Dict[str, Any]) -> str:
@@ -228,30 +231,23 @@ def validate_new_user_payload(payload: Dict[str, Any]) -> Optional[str]:
     if err:
         return err
 
-    at = payload.get("accountType")
-    if at is not None and str(at).strip():
-        if str(at).strip().lower() not in SELF_REGISTRATION_ROLES:
-            return "account type must be student or lecturer."
-
     return None
 
 
 def create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Public self-registration: always creates a student. Staff roles use admin flows only."""
     validation_error = validate_new_user_payload(payload)
     if validation_error:
         return {"ok": False, "status": 400, "error": validation_error}
 
     username = _payload_username(payload)
     plain_password = _password_from_payload(payload)
-    reg_role = _self_registration_role(payload)
-    if reg_role not in SELF_REGISTRATION_ROLES:
-        reg_role = DEFAULT_REGISTRATION_ROLE
 
     new_user = {
         "userName": username,
         "email": str(payload["email"]).strip().lower(),
         "passwordHash": hash_password(plain_password),
-        "role": reg_role,
+        "role": DEFAULT_REGISTRATION_ROLE,
     }
 
     try:
@@ -319,8 +315,7 @@ def authenticate_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[st
         return {"ok": False, "status": 401, "error": "invalid email or password."}
 
     stored = str(user.get("passwordHash", ""))
-    candidate = hash_password(password)
-    if not hmac.compare_digest(stored, candidate):
+    if not verify_password(stored, password):
         return {"ok": False, "status": 401, "error": "invalid email or password."}
 
     role = str(user.get("role", DEFAULT_REGISTRATION_ROLE)).strip().lower()

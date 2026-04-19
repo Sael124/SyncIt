@@ -1,16 +1,13 @@
 import os
-from hashlib import sha256
 
 from pymongo import ASCENDING, MongoClient
+
+from user_service import hash_password
 DATABASE_NAME = "SincIt"
 USERS_COLLECTION = "users"
 
 DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@sincit.local")
 DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "ChangeMe123!")
-
-
-def _hash_password(password: str) -> str:
-    return sha256(password.encode("utf-8")).hexdigest()
 
 
 def _ensure_initial_admin(db) -> None:
@@ -25,7 +22,7 @@ def _ensure_initial_admin(db) -> None:
         {
             "userName": "admin",
             "email": DEFAULT_ADMIN_EMAIL,
-            "passwordHash": _hash_password(DEFAULT_ADMIN_PASSWORD),
+            "passwordHash": hash_password(DEFAULT_ADMIN_PASSWORD),
             "role": "admin",
         }
     )

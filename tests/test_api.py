@@ -120,10 +120,10 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Email", response.data)
         self.assertIn(b"Password", response.data)
         self.assertIn(b"Username", response.data)
-        self.assertIn(b"Account type", response.data)
-        self.assertIn(b"Lecturer", response.data)
+        self.assertNotIn(b"Account type", response.data)
         self.assertNotIn(b"9-digit", response.data)
         self.assertIn(b"/api/users", response.data)
+        self.assertIn(b"/login", response.data)
 
     def test_join_page_serves_same_signup_form(self):
         response = self.client.get("/join")
@@ -235,14 +235,15 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"/api/session/login", response.data)
 
     def test_login_returns_redirect_for_lecturer(self):
-        self.client.post(
-            "/api/users",
-            json={
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
                 "userName": "lectlogin",
                 "email": "lectlogin@example.com",
-                "password": "StrongPass123",
-                "accountType": "lecturer",
-            },
+                "passwordHash": hash_password("StrongPass123"),
+                "role": "lecturer",
+            }
         )
         response = self.client.post(
             "/api/session/login",
@@ -299,6 +300,46 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.get_json()["error"], "invalid email or password.")
 
+    def test_login_rejects_missing_email(self):
+        response = self.client.post(
+            "/api/session/login",
+            json={"password": "StrongPass123"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "email is required.")
+
+    def test_login_rejects_missing_password(self):
+        response = self.client.post(
+            "/api/session/login",
+            json={"email": "someone@example.com"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "password is required.")
+
+    def test_login_rejects_invalid_email_format(self):
+        response = self.client.post(
+            "/api/session/login",
+            json={"email": "not-an-email", "password": "StrongPass123"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "email is invalid.")
+
+    def test_login_rejects_wrong_password_for_existing_user(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "wrongpwuser",
+                "email": "wrongpw@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        response = self.client.post(
+            "/api/session/login",
+            json={"email": "wrongpw@example.com", "password": "DifferentPass999"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error"], "invalid email or password.")
+
     def test_session_me_after_login(self):
         self.client.post(
             "/api/users",
@@ -324,7 +365,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.headers.get("Location", ""))
 
-    def test_create_user_rejects_invalid_account_type(self):
+    def test_create_user_ignores_unknown_account_type_public_signup_is_student(self):
         response = self.client.post(
             "/api/users",
             json={
@@ -334,18 +375,19 @@ class ApiTests(unittest.TestCase):
                 "accountType": "professor",
             },
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.get_json()["error"], "account type must be student or lecturer.")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.get_json()["role"], "student")
 
     def test_dashboard_lecturer_url_redirects_to_admin_dashboard(self):
-        self.client.post(
-            "/api/users",
-            json={
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
                 "userName": "dashlect",
                 "email": "dashlect@example.com",
-                "password": "StrongPass123",
-                "accountType": "lecturer",
-            },
+                "passwordHash": hash_password("StrongPass123"),
+                "role": "lecturer",
+            }
         )
         self.client.post(
             "/api/session/login",
@@ -356,14 +398,15 @@ class ApiTests(unittest.TestCase):
         self.assertIn("/dashboard/admin", response.headers.get("Location", ""))
 
     def test_lecturer_can_fetch_admin_users_list(self):
-        self.client.post(
-            "/api/users",
-            json={
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
                 "userName": "lecapi",
                 "email": "lecapi@example.com",
-                "password": "StrongPass123",
-                "accountType": "lecturer",
-            },
+                "passwordHash": hash_password("StrongPass123"),
+                "role": "lecturer",
+            }
         )
         self.client.post(
             "/api/session/login",
@@ -410,14 +453,15 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Admin dashboard", response.data)
 
     def test_dashboard_admin_loads_for_lecturer_session(self):
-        self.client.post(
-            "/api/users",
-            json={
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
                 "userName": "dashlec",
                 "email": "dashlec@example.com",
-                "password": "StrongPass123",
-                "accountType": "lecturer",
-            },
+                "passwordHash": hash_password("StrongPass123"),
+                "role": "lecturer",
+            }
         )
         self.client.post(
             "/api/session/login",
