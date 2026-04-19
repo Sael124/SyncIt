@@ -1,5 +1,6 @@
 import logging
 import os
+from datetime import timedelta
 from typing import Any
 
 from flask import (
@@ -39,6 +40,15 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         os.environ.get("SECRET_KEY", "dev-flask-secret-change-me"),
     )
 
+    # Signed cookie session: sliding expiration while the user is active (session.permanent + modified).
+    _lifetime_h = int(os.environ.get("SESSION_LIFETIME_HOURS", "24"))
+    _lifetime_h = max(1, min(_lifetime_h, 24 * 30))
+    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=_lifetime_h)
+    app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    if os.environ.get("SESSION_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes"):
+        app.config["SESSION_COOKIE_SECURE"] = True
+
     manager = db_manager or MongoConnectionManager()
     collection = users_collection
 
@@ -74,6 +84,16 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         if (session.get("role") or "").lower() not in ("admin", "lecturer"):
             return jsonify({"error": "forbidden."}), 403
         return None
+
+    @app.before_request
+    def _refresh_logged_in_session():
+        """Keep the session cookie renewed while the user has a valid login (sliding window)."""
+        if request.path.startswith("/static"):
+            return
+        if not session.get("email"):
+            return
+        session.permanent = True
+        session.modified = True
 
     @app.route("/", methods=["GET"])
     def index():
@@ -209,6 +229,7 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         data = result["data"]
+        session.permanent = True
         session["email"] = data["email"]
         session["userName"] = data.get("userName", "")
         session["role"] = data["role"]
@@ -232,7 +253,10 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
     @app.route("/api/session/me", methods=["GET"])
     def session_me():
         if not session.get("email"):
-            return jsonify({"authenticated": False}), 200
+            return (
+                jsonify({"authenticated": False, "error": "authentication required."}),
+                401,
+            )
         return (
             jsonify(
                 {

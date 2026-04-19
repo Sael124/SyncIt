@@ -1,4 +1,5 @@
 import unittest
+from datetime import timedelta
 from typing import Optional
 
 from app import create_app
@@ -359,6 +360,34 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(body["authenticated"])
         self.assertEqual(body["role"], "student")
         self.assertEqual(body["email"], "meuser@example.com")
+
+    def test_session_me_unauthenticated_returns_401(self):
+        res = self.client.get("/api/session/me")
+        self.assertEqual(res.status_code, 401)
+        body = res.get_json()
+        self.assertFalse(body["authenticated"])
+        self.assertEqual(body["error"], "authentication required.")
+
+    def test_logout_invalidates_session(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "logoutu",
+                "email": "logout@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "logout@example.com", "password": "StrongPass123"},
+        )
+        self.assertEqual(self.client.get("/api/session/me").status_code, 200)
+        self.client.post("/api/session/logout")
+        self.assertEqual(self.client.get("/api/session/me").status_code, 401)
+        self.assertEqual(self.client.get("/api/admin/users").status_code, 401)
+
+    def test_session_sliding_lifetime_defaults_to_24_hours(self):
+        self.assertEqual(self.app.config["PERMANENT_SESSION_LIFETIME"], timedelta(hours=24))
 
     def test_dashboard_student_redirects_unauthenticated(self):
         response = self.client.get("/dashboard/student", follow_redirects=False)

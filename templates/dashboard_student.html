@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Student dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=12" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=16" />
   </head>
   <body class="syncit">
     <div class="syncit-register-wrap" style="max-width: 480px">
@@ -28,13 +28,18 @@
         var meUrl = {{ url_for("session_me") | tojson }};
         var logoutUrl = {{ url_for("session_logout") | tojson }};
         var homeUrl = {{ url_for("index") | tojson }};
+        var loginPageUrl = {{ url_for("login_page") | tojson }};
         fetch(meUrl, { credentials: "same-origin" })
           .then(function (r) {
+            if (r.status === 401) {
+              window.location.assign(loginPageUrl + "?reason=session");
+              return Promise.reject();
+            }
             return r.json();
           })
           .then(function (body) {
-            if (!body.authenticated) {
-              window.location.assign({{ url_for("login_page") | tojson }});
+            if (!body || !body.authenticated) {
+              window.location.assign(loginPageUrl + "?reason=session");
               return;
             }
             var displayName = (body.userName || "").trim();

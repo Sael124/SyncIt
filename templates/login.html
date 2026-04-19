@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Log in — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=11" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=16" />
   </head>
   <body class="syncit">
     <div class="syncit-register-wrap">
@@ -12,6 +12,7 @@
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-register-title">Log in</h1>
         <p class="syncit-register-lead">Sign in with your email and password.</p>
+        <p id="session-notice" class="syncit-register-hint" hidden></p>
       </header>
 
       <main class="syncit-card syncit-register-card">
@@ -49,6 +50,15 @@
     <script>
       (function () {
         var loginUrl = {{ url_for("session_login") | tojson }};
+        var sp = new URLSearchParams(window.location.search || "");
+        if (sp.get("reason") === "session") {
+          var notice = document.getElementById("session-notice");
+          if (notice) {
+            notice.textContent =
+              "Your session expired or you were signed out. Please sign in again.";
+            notice.removeAttribute("hidden");
+          }
+        }
         var form = document.querySelector(".syncit-login-form");
         var emailInput = document.getElementById("login-email");
         var passwordInput = document.getElementById("login-password");

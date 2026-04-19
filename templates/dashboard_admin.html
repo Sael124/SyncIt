@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Admin dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=15" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=16" />
   </head>
   <body class="syncit">
     <div class="syncit-admin-wrap">
@@ -174,6 +174,10 @@
             .then(function (o) {
               setLoading(false);
               if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
                 var msg =
                   (o.body && o.body.error) ||
                   (o.status === 403 ? "You do not have access to this list." : "Could not load users.");
@@ -229,6 +233,10 @@
                       .then(parseJsonResponse)
                       .then(function (res) {
                         if (!res.ok) {
+                          if (res.status === 401) {
+                            window.location.assign(loginUrl + "?reason=session");
+                            return;
+                          }
                           setGlobalError((res.body && res.body.error) || "Delete failed.");
                           return;
                         }
@@ -292,6 +300,10 @@
             .then(parseJsonResponse)
             .then(function (res) {
               if (!res.ok) {
+                if (res.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
                 setAddError((res.body && res.body.error) || "Could not create user.");
                 return;
               }
@@ -348,6 +360,10 @@
             .then(parseJsonResponse)
             .then(function (res) {
               if (!res.ok) {
+                if (res.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
                 setEditError((res.body && res.body.error) || "Could not save changes.");
                 return;
               }
@@ -361,12 +377,17 @@
 
         fetch(meUrl, { credentials: "same-origin" })
           .then(function (r) {
+            if (r.status === 401) {
+              window.location.assign(loginUrl + "?reason=session");
+              return Promise.reject();
+            }
             return r.json();
           })
           .then(function (body) {
+            if (!body) return;
             var rl = (body.role || "").toLowerCase();
             if (!body.authenticated || (rl !== "admin" && rl !== "lecturer")) {
-              window.location.assign(loginUrl);
+              window.location.assign(loginUrl + "?reason=session");
               return;
             }
             sessionEmail = (body.email || "").trim();
