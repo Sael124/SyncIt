@@ -4,83 +4,149 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Admin dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=16" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=21" />
   </head>
-  <body class="syncit">
-    <div class="syncit-admin-wrap">
-      <header class="syncit-register-header" aria-label="SyncIt">
-        <p class="syncit-register-logo">SYNCIT</p>
-        <h1 class="syncit-register-title">Admin dashboard</h1>
-        <p class="syncit-register-lead">Add, edit, and delete users; manage roles.</p>
-      </header>
-      <main class="syncit-card syncit-register-card syncit-welcome syncit-admin-main">
-        <div class="syncit-dash-profile">
-          <p class="syncit-dash-name" id="dash-name"></p>
-          <p class="syncit-dash-role" id="dash-role"></p>
-        </div>
+  <body class="syncit syncit-admin-body">
+    <div class="syncit-admin-shell">
+      <p class="syncit-dash-loading" id="dash-api-loading" role="status">Loading dashboard…</p>
+      <div class="syncit-dash-error-box" id="dash-api-error" hidden>
+        <p class="syncit-admin-users-error" id="dash-api-error-msg" role="alert"></p>
+        <button type="button" class="syncit-admin-btn-secondary" id="dash-api-retry">Try again</button>
+      </div>
 
-        <p class="syncit-admin-users-error" id="admin-global-error" role="alert" hidden></p>
-
-        <section class="syncit-admin-form-section" aria-labelledby="admin-add-heading">
-          <h2 class="syncit-admin-users-title" id="admin-add-heading">Add user</h2>
-          <p class="syncit-admin-form-hint">
-            Required: email, role, and initial password (8+ characters). Username is taken from the field below, or derived from a full name.
-          </p>
-          <form class="syncit-admin-form" id="admin-add-form" novalidate>
-            <label class="syncit-admin-field">
-              <span class="syncit-admin-field-label">Email</span>
-              <input name="email" type="email" autocomplete="off" required />
-            </label>
-            <label class="syncit-admin-field">
-              <span class="syncit-admin-field-label">Full name or username</span>
-              <input name="name" type="text" autocomplete="off" required minlength="2" maxlength="50" spellcheck="false" />
-            </label>
-            <label class="syncit-admin-field">
-              <span class="syncit-admin-field-label">Role</span>
-              <select name="role" required>
-                <option value="student">student</option>
-                <option value="lecturer">lecturer</option>
-                <option value="admin">admin</option>
-                <option value="user">user</option>
-              </select>
-            </label>
-            <label class="syncit-admin-field">
-              <span class="syncit-admin-field-label">Initial password</span>
-              <input name="password" type="password" autocomplete="new-password" required minlength="8" />
-            </label>
-            <p class="syncit-admin-field-error" id="admin-add-error" role="alert" hidden></p>
-            <div class="syncit-admin-btn-row">
-              <button type="submit" class="syncit-register-submit syncit-admin-btn-inline">Create user</button>
-            </div>
-          </form>
-        </section>
-
-        <section class="syncit-admin-users" aria-labelledby="admin-users-heading">
-          <h2 class="syncit-admin-users-title" id="admin-users-heading">Registered users</h2>
-          <p class="syncit-admin-users-loading" id="admin-users-loading" hidden>Loading users…</p>
-          <p class="syncit-admin-users-error" id="admin-users-error" role="alert" hidden></p>
-          <p class="syncit-admin-users-empty" id="admin-users-empty" hidden>No registered users yet.</p>
-          <div class="syncit-admin-users-table-wrap" id="admin-users-table-wrap" hidden>
-            <table class="syncit-admin-users-table">
-              <thead>
-                <tr>
-                  <th scope="col">Email</th>
-                  <th scope="col">Username</th>
-                  <th scope="col">Role</th>
-                  <th scope="col" class="syncit-admin-col-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="admin-users-tbody"></tbody>
-            </table>
+      <div id="admin-dash-loaded" hidden>
+        <header class="syncit-admin-page-header">
+          <div class="syncit-admin-page-header-text">
+            <p class="syncit-register-logo">SYNCIT</p>
+            <h1 class="syncit-admin-h1">Admin dashboard</h1>
+            <p class="syncit-admin-tagline" id="dash-welcome"></p>
+            <p class="syncit-admin-identity">
+              <span id="dash-name"></span>
+              <span class="syncit-admin-identity-sep">·</span>
+              <span id="dash-role"></span>
+            </p>
           </div>
-        </section>
+          <div class="syncit-admin-page-actions">
+            <button type="button" class="syncit-admin-btn-secondary" id="btn-profile">Profile</button>
+            <button type="button" class="syncit-register-submit syncit-student-logout" id="dash-logout">Log out</button>
+          </div>
+        </header>
 
-        <button type="button" class="syncit-register-submit" id="dash-logout">Log out</button>
-        <p class="syncit-register-footer" style="margin-top: 1.25rem">
-          <a class="syncit-register-home" href="{{ url_for('index') }}">Home</a>
-        </p>
-      </main>
+        <div class="syncit-admin-work-block" id="admin-work-area">
+          <p class="syncit-admin-users-error" id="admin-global-error" role="alert" hidden></p>
+
+          <section class="syncit-admin-add-panel" id="add-user" aria-labelledby="admin-add-heading">
+            <div class="syncit-admin-add-panel-head">
+              <h2 class="syncit-admin-add-title" id="admin-add-heading">Add user</h2>
+              <p class="syncit-admin-add-lead">
+                Email, role, and initial password (8+ characters) are required. The username comes from the name field or is derived from the email.
+                <span class="syncit-admin-add-lead-note">Only two roles are used: <strong>student</strong> and <strong>admin</strong> (admin is the lecturer role).</span>
+              </p>
+            </div>
+            <form class="syncit-admin-add-form" id="admin-add-form" novalidate>
+              <div class="syncit-admin-add-grid">
+                <label class="syncit-admin-add-field">
+                  <span class="syncit-admin-add-label">Email</span>
+                  <input name="email" type="email" autocomplete="off" required class="syncit-admin-add-input" />
+                </label>
+                <label class="syncit-admin-add-field">
+                  <span class="syncit-admin-add-label">Full name or username</span>
+                  <input name="name" type="text" autocomplete="off" required minlength="2" maxlength="50" spellcheck="false" class="syncit-admin-add-input" />
+                </label>
+                <label class="syncit-admin-add-field">
+                  <span class="syncit-admin-add-label">Role</span>
+                  <select name="role" required class="syncit-admin-add-input syncit-admin-add-select">
+                    <option value="student" selected>Student</option>
+                    <option value="admin">Admin (lecturer)</option>
+                  </select>
+                </label>
+                <label class="syncit-admin-add-field">
+                  <span class="syncit-admin-add-label">Initial password</span>
+                  <input name="password" type="password" autocomplete="new-password" required minlength="8" class="syncit-admin-add-input" />
+                </label>
+              </div>
+              <p class="syncit-admin-field-error" id="admin-add-error" role="alert" hidden></p>
+              <div class="syncit-admin-add-actions">
+                <button type="submit" class="syncit-register-submit syncit-admin-add-submit">Create user</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="syncit-admin-future-grid" aria-label="Planned features">
+            <article class="syncit-admin-future-card">
+              <h3 class="syncit-admin-future-title">Learning modules</h3>
+              <p class="syncit-admin-future-body">Reserved for creating, editing, and ordering course modules.</p>
+              <span class="syncit-admin-future-badge">Placeholder</span>
+            </article>
+            <article class="syncit-admin-future-card">
+              <h3 class="syncit-admin-future-title">Student analytics</h3>
+              <p class="syncit-admin-future-body">Per-student statistics and progress views will connect here.</p>
+              <span class="syncit-admin-future-badge">Placeholder</span>
+            </article>
+          </section>
+
+          <section class="syncit-admin-users" id="registered-users" aria-labelledby="admin-users-heading">
+            <div class="syncit-admin-users-headrow">
+              <h2 class="syncit-admin-users-title" id="admin-users-heading">Registered users</h2>
+              <div class="syncit-admin-user-summary" id="admin-user-summary" aria-label="User counts">
+                <div class="syncit-admin-summary-chip" title="All accounts">
+                  <span class="syncit-admin-summary-value" id="summary-total">0</span>
+                  <span class="syncit-admin-summary-label">Total</span>
+                </div>
+                <div class="syncit-admin-summary-chip syncit-admin-summary-chip--staff" title="Admins">
+                  <span class="syncit-admin-summary-value" id="summary-admins">0</span>
+                  <span class="syncit-admin-summary-label">Admins</span>
+                </div>
+                <div class="syncit-admin-summary-chip syncit-admin-summary-chip--learners" title="Students">
+                  <span class="syncit-admin-summary-value" id="summary-students">0</span>
+                  <span class="syncit-admin-summary-label">Students</span>
+                </div>
+              </div>
+            </div>
+            <p class="syncit-admin-users-loading" id="admin-users-loading" hidden>Loading users…</p>
+            <p class="syncit-admin-users-error" id="admin-users-error" role="alert" hidden></p>
+            <p class="syncit-admin-users-empty" id="admin-users-empty" hidden>No registered users yet.</p>
+            <div class="syncit-admin-users-table-wrap" id="admin-users-table-wrap" hidden>
+              <table class="syncit-admin-users-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Email</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Role</th>
+                    <th scope="col" class="syncit-admin-col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-users-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
+
+    <dialog class="syncit-admin-dialog syncit-student-profile-dialog" id="admin-profile-dialog" aria-labelledby="admin-profile-title">
+      <div class="syncit-admin-dialog-inner">
+        <h2 class="syncit-admin-dialog-title" id="admin-profile-title">Your profile</h2>
+        <p class="syncit-student-profile-hint">View only — password is not shown; use user management below to change other accounts.</p>
+        <dl class="syncit-student-profile-dl">
+          <div>
+            <dt>Email</dt>
+            <dd id="admin-profile-email"></dd>
+          </div>
+          <div>
+            <dt>Username</dt>
+            <dd id="admin-profile-username"></dd>
+          </div>
+          <div>
+            <dt>Role</dt>
+            <dd id="admin-profile-role"></dd>
+          </div>
+        </dl>
+        <div class="syncit-admin-dialog-actions">
+          <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="admin-profile-close">Close</button>
+        </div>
+      </div>
+    </dialog>
 
     <dialog class="syncit-admin-dialog" id="admin-edit-dialog" aria-labelledby="admin-edit-title">
       <form method="dialog" class="syncit-admin-dialog-inner" id="admin-edit-form">
@@ -97,10 +163,8 @@
         <label class="syncit-admin-field">
           <span class="syncit-admin-field-label">Role</span>
           <select id="edit-role" name="role" required>
-            <option value="student">student</option>
-            <option value="lecturer">lecturer</option>
-            <option value="admin">admin</option>
-            <option value="user">user</option>
+            <option value="student">Student</option>
+            <option value="admin">Admin (lecturer)</option>
           </select>
         </label>
         <label class="syncit-admin-field">
@@ -117,12 +181,20 @@
 
     <script>
       (function () {
-        var meUrl = {{ url_for("session_me") | tojson }};
+        var dashboardUrl = {{ url_for("api_dashboard") | tojson }};
+        var studentDashUrl = {{ url_for("dashboard_student") | tojson }};
         var usersUrl = {{ url_for("admin_list_registered_users") | tojson }};
         var logoutUrl = {{ url_for("session_logout") | tojson }};
         var homeUrl = {{ url_for("index") | tojson }};
         var loginUrl = {{ url_for("login_page") | tojson }};
         var apiUsersBase = "/api/users/";
+
+        var dashApiLoading = document.getElementById("dash-api-loading");
+        var dashApiError = document.getElementById("dash-api-error");
+        var dashApiErrorMsg = document.getElementById("dash-api-error-msg");
+        var adminDashLoaded = document.getElementById("admin-dash-loaded");
+        var adminWorkArea = document.getElementById("admin-work-area");
+        var profileDialog = document.getElementById("admin-profile-dialog");
 
         var loadingEl = document.getElementById("admin-users-loading");
         var errorEl = document.getElementById("admin-users-error");
@@ -161,6 +233,96 @@
           });
         }
 
+        function showDashError(msg) {
+          dashApiLoading.hidden = true;
+          dashApiErrorMsg.textContent = msg || "Could not load dashboard.";
+          dashApiError.hidden = false;
+        }
+
+        function normalizeRole(role) {
+          var r = (role || "").toLowerCase();
+          if (r === "lecturer") return "admin";
+          if (r === "user") return "student";
+          return r;
+        }
+
+        function formatProfileRole(role) {
+          var r = normalizeRole(role);
+          if (r === "admin") return "Admin";
+          if (r === "student") return "Student";
+          return r || "—";
+        }
+
+        function applyProfileToDialog(b) {
+          document.getElementById("admin-profile-email").textContent = (b && b.email) || "—";
+          document.getElementById("admin-profile-username").textContent = (b && b.userName) || "—";
+          document.getElementById("admin-profile-role").textContent = formatProfileRole((b && b.role) || "");
+        }
+
+        function applySummary(summary) {
+          var s = summary || {};
+          document.getElementById("summary-total").textContent = String(s.total != null ? s.total : 0);
+          document.getElementById("summary-admins").textContent = String(s.admins != null ? s.admins : 0);
+          document.getElementById("summary-students").textContent = String(s.students != null ? s.students : 0);
+        }
+
+        function fillRoleCell(td, role) {
+          td.innerHTML = "";
+          var wrap = document.createElement("div");
+          wrap.className = "syncit-admin-role-cell";
+          var b = document.createElement("span");
+          var canonical = normalizeRole(role);
+          b.className =
+            "syncit-admin-role-bucket " +
+            (canonical === "admin" ? "syncit-admin-role-bucket--staff" : "syncit-admin-role-bucket--learner");
+          b.textContent = formatProfileRole(canonical);
+          var code = document.createElement("code");
+          code.className = "syncit-admin-role-code";
+          code.textContent = canonical || "—";
+          wrap.appendChild(b);
+          wrap.appendChild(document.createTextNode(" "));
+          wrap.appendChild(code);
+          td.appendChild(wrap);
+        }
+
+        function loadDashboard() {
+          dashApiLoading.hidden = false;
+          dashApiError.hidden = true;
+          adminDashLoaded.hidden = true;
+
+          fetch(dashboardUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              dashApiLoading.hidden = true;
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                showDashError((o.body && o.body.error) || "Could not load dashboard.");
+                return;
+              }
+              var b = o.body || {};
+              var rl = normalizeRole(b.role || "");
+              if (rl !== "admin") {
+                window.location.assign(studentDashUrl);
+                return;
+              }
+              sessionEmail = (b.email || "").trim();
+              document.getElementById("dash-welcome").textContent = b.welcomeText || "";
+              document.getElementById("dash-name").textContent = b.displayName || "—";
+              document.getElementById("dash-role").textContent = formatProfileRole(rl);
+              applyProfileToDialog(b);
+              adminDashLoaded.hidden = false;
+              adminWorkArea.hidden = false;
+              loadUsers();
+            })
+            .catch(function () {
+              dashApiLoading.hidden = true;
+              showDashError("Network error while loading dashboard.");
+            });
+        }
+
         function loadUsers() {
           clearListError();
           emptyEl.hidden = true;
@@ -185,8 +347,10 @@
                 return;
               }
               var users = (o.body && o.body.users) || [];
+              applySummary(o.body && o.body.summary);
               if (!users.length) {
                 emptyEl.hidden = false;
+                wrapEl.hidden = true;
                 return;
               }
               users.forEach(function (u) {
@@ -194,14 +358,14 @@
                 var id = u.id || "";
                 var email = u.email || "";
                 var un = u.userName || "";
-                var role = (u.role || "").toLowerCase();
+                var role = normalizeRole(u.role || "");
 
                 var tdEmail = document.createElement("td");
                 tdEmail.textContent = email;
                 var tdUn = document.createElement("td");
                 tdUn.textContent = un;
                 var tdRole = document.createElement("td");
-                tdRole.textContent = role;
+                fillRoleCell(tdRole, role);
 
                 var tdAct = document.createElement("td");
                 tdAct.className = "syncit-admin-col-actions";
@@ -375,34 +539,20 @@
             });
         });
 
-        fetch(meUrl, { credentials: "same-origin" })
-          .then(function (r) {
-            if (r.status === 401) {
-              window.location.assign(loginUrl + "?reason=session");
-              return Promise.reject();
-            }
-            return r.json();
-          })
-          .then(function (body) {
-            if (!body) return;
-            var rl = (body.role || "").toLowerCase();
-            if (!body.authenticated || (rl !== "admin" && rl !== "lecturer")) {
-              window.location.assign(loginUrl + "?reason=session");
-              return;
-            }
-            sessionEmail = (body.email || "").trim();
-            var displayName = (body.userName || "").trim();
-            if (!displayName && body.email) {
-              displayName = String(body.email).split("@")[0] || "";
-            }
-            document.getElementById("dash-name").textContent = displayName || "—";
-            document.getElementById("dash-role").textContent = (body.role || "").toLowerCase() || "—";
-            loadUsers();
-          })
-          .catch(function () {
-            setLoading(false);
-            setListError("Could not verify your session.");
-          });
+        document.getElementById("dash-api-retry").addEventListener("click", function () {
+          loadDashboard();
+        });
+
+        document.getElementById("btn-profile").addEventListener("click", function () {
+          if (typeof profileDialog.showModal === "function") {
+            profileDialog.showModal();
+          }
+        });
+        document.getElementById("admin-profile-close").addEventListener("click", function () {
+          profileDialog.close();
+        });
+
+        loadDashboard();
 
         document.getElementById("dash-logout").addEventListener("click", function () {
           fetch(logoutUrl, { method: "POST", credentials: "same-origin" }).finally(function () {

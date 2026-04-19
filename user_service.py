@@ -17,13 +17,32 @@ _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _USERNAME_RE = re.compile(r"^[a-z0-9_-]+$")
 
 DEFAULT_REGISTRATION_ROLE = "student"
-ALLOWED_ROLES = frozenset({"admin", "user", "student", "lecturer"})
+ALLOWED_ROLES = frozenset({"admin", "student"})
+LEGACY_ROLE_ALIASES = {"user": "student", "lecturer": "admin"}
 
 DASHBOARD_STUDENT_PATH = "/dashboard/student"
 DASHBOARD_ADMIN_PATH = "/dashboard/admin"
 
-# Lecturers use the same privileges and dashboard as admins (course staff).
-PRIVILEGED_ROLES = frozenset({"admin", "lecturer"})
+# Admin is the privileged staff role (legacy lecturer is normalized to admin).
+PRIVILEGED_ROLES = frozenset({"admin"})
+# Students are regular learners.
+LEARNER_ROLES = frozenset({"student"})
+
+
+def role_is_staff(role: str) -> bool:
+    return normalize_role(role) in PRIVILEGED_ROLES
+
+
+def role_is_learner(role: str) -> bool:
+    return normalize_role(role) in LEARNER_ROLES
+
+
+def normalize_role(role: Any, fallback: str = DEFAULT_REGISTRATION_ROLE) -> str:
+    """Map legacy role labels to current canonical roles."""
+    r = str(role or "").strip().lower()
+    if not r:
+        return fallback
+    return LEGACY_ROLE_ALIASES.get(r, r)
 
 
 def _legacy_sha256_hex(password: Any) -> str:
@@ -50,8 +69,8 @@ def verify_password(stored_hash: str, password: Any) -> bool:
 
 
 def dashboard_path_for_role(role: str) -> str:
-    """URL path after login; lecturers share the admin dashboard."""
-    r = (role or "").strip().lower()
+    """URL path after login based on canonical role."""
+    r = normalize_role(role)
     if r in PRIVILEGED_ROLES:
         return DASHBOARD_ADMIN_PATH
     return DASHBOARD_STUDENT_PATH
@@ -147,11 +166,11 @@ def validate_admin_create_payload(payload: Dict[str, Any]) -> Optional[str]:
     if not _email_format_valid(email_raw):
         return "email is invalid."
 
-    role = str(payload.get("role", "")).strip().lower()
+    role = normalize_role(payload.get("role", ""), fallback="")
     if not role:
         return "role is required."
     if role not in ALLOWED_ROLES:
-        return "role must be admin, user, student, or lecturer."
+        return "role must be admin or student."
 
     password = _password_from_payload(payload)
     if not password:
@@ -167,14 +186,14 @@ def validate_admin_create_payload(payload: Dict[str, Any]) -> Optional[str]:
 
 
 def admin_create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Create a user with any allowed role (admin / lecturer UI only)."""
+    """Create a user with any allowed role (admin UI only)."""
     validation_error = validate_admin_create_payload(payload)
     if validation_error:
         return {"ok": False, "status": 400, "error": validation_error}
 
     username = _effective_username(payload)
     plain_password = _password_from_payload(payload)
-    role = str(payload.get("role", "")).strip().lower()
+    role = normalize_role(payload.get("role", ""))
 
     new_user = {
         "userName": username,
@@ -318,7 +337,7 @@ def authenticate_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[st
     if not verify_password(stored, password):
         return {"ok": False, "status": 401, "error": "invalid email or password."}
 
-    role = str(user.get("role", DEFAULT_REGISTRATION_ROLE)).strip().lower()
+    role = normalize_role(user.get("role", DEFAULT_REGISTRATION_ROLE))
     if role not in ALLOWED_ROLES:
         role = DEFAULT_REGISTRATION_ROLE
 
@@ -348,11 +367,21 @@ def list_registered_users(users_collection: Any) -> Dict[str, Any]:
                 "id": str(oid) if oid is not None else "",
                 "email": str(doc.get("email", "")),
                 "userName": str(doc.get("userName", "")),
-                "role": str(doc.get("role", DEFAULT_REGISTRATION_ROLE)).strip().lower(),
+                "role": normalize_role(doc.get("role", DEFAULT_REGISTRATION_ROLE)),
             }
         )
     users.sort(key=lambda u: u["email"].lower())
-    return {"ok": True, "status": 200, "data": {"users": users}}
+    admin_count = sum(1 for u in users if role_is_staff(u["role"]))
+    student_count = sum(1 for u in users if role_is_learner(u["role"]))
+    other = len(users) - admin_count - student_count
+    if other > 0:
+        student_count += other
+    summary = {
+        "total": len(users),
+        "admins": admin_count,
+        "students": student_count,
+    }
+    return {"ok": True, "status": 200, "data": {"users": users, "summary": summary}}
 
 
 def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -384,9 +413,9 @@ def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) ->
         updates["email"] = new_email
 
     if "role" in payload:
-        role = str(payload.get("role", "")).strip().lower()
+        role = normalize_role(payload.get("role", ""), fallback="")
         if role not in ALLOWED_ROLES:
-            return {"ok": False, "status": 400, "error": "role must be admin, user, student, or lecturer."}
+            return {"ok": False, "status": 400, "error": "role must be admin or student."}
         updates["role"] = role
 
     if "password" in payload:
@@ -425,7 +454,7 @@ def serialize_user(user: Dict[str, Any]) -> Dict[str, Any]:
     data: Dict[str, Any] = {
         "email": user.get("email", ""),
         "passwordHash": user.get("passwordHash", ""),
-        "role": user.get("role", DEFAULT_REGISTRATION_ROLE),
+        "role": normalize_role(user.get("role", DEFAULT_REGISTRATION_ROLE)),
     }
     oid = user.get("_id")
     if oid is not None:

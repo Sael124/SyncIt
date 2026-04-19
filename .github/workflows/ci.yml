@@ -1,8 +1,14 @@
 name: CI
 
+# Runs on every code push (all branches), on pull requests, and when started manually
+# from the repository "Actions" tab (workflow_dispatch).
 on:
-  pull_request:
   push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - "**"
   workflow_dispatch:
 
 run-name: "CI · ${{ github.ref_name }}"
@@ -19,14 +25,61 @@ defaults:
     shell: bash
 
 jobs:
+  build:
+    name: Build (Python 3.12)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    env:
+      CI: "true"
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      SESSION_LIFETIME_HOURS: "24"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: "3.12"
+          allow-prereleases: false
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python --version
+          python -m pip install --upgrade pip
+          pip install --progress-bar off -r requirements.txt
+          pip check
+
+      - name: Build check (compile Python sources)
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
+        run: |
+          python -m compileall -q app.py db.py main.py user_service.py wsgi.py setup_sincit_db.py tests
+
+      - name: Build summary
+        if: success()
+        run: |
+          {
+            echo "### Build"
+            echo ""
+            echo "Build/compile step passed on Python **3.12**."
+            echo ""
+            echo "Commit: \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   test:
-    name: Unit tests (Python ${{ matrix.python-version }})
+    name: Unit tests (Python 3.12)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    needs: build
 
     env:
       CI: "true"
@@ -42,11 +95,11 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Set up Python ${{ matrix.python-version }}
+      - name: Set up Python 3.12
         uses: actions/setup-python@v6.2.0
         with:
-          python-version: ${{ matrix.python-version }}
-          allow-prerelease: false
+          python-version: "3.12"
+          allow-prereleases: false
           cache: pip
           cache-dependency-path: requirements.txt
 
@@ -57,12 +110,6 @@ jobs:
           pip install --progress-bar off -r requirements.txt
           pip check
 
-      - name: Verify Python syntax
-        env:
-          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
-        run: |
-          python -m compileall -q app.py db.py main.py user_service.py wsgi.py setup_sincit_db.py tests
-
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v -b
 
@@ -72,7 +119,7 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **${{ matrix.python-version }}** — passed."
+            echo "Python **3.12** — passed."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,60 +1,281 @@
+<!--
+  Learner dashboard (user story scope):
+  • Dedicated home for signed-in students — progress, stats, history, learning modules.
+  • Backend: GET /api/student/home
+  • UI: loading / error states, module navigation (placeholders until content exists),
+       read-only profile (no password), logout.
+-->
 <!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Student dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=16" />
+    <title>My dashboard — SyncIt</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=18" />
   </head>
-  <body class="syncit">
-    <div class="syncit-register-wrap" style="max-width: 480px">
-      <header class="syncit-register-header" aria-label="SyncIt">
-        <p class="syncit-register-logo">SYNCIT</p>
-        <h1 class="syncit-register-title">Student dashboard</h1>
-      </header>
-      <main class="syncit-card syncit-register-card syncit-welcome">
-        <div class="syncit-dash-profile">
-          <p class="syncit-dash-name" id="dash-name"></p>
-          <p class="syncit-dash-role" id="dash-role"></p>
-        </div>
-        <button type="button" class="syncit-register-submit" id="dash-logout">Log out</button>
-        <p class="syncit-register-footer" style="margin-top: 1.25rem">
-          <a class="syncit-register-home" href="{{ url_for('index') }}">Home</a>
-        </p>
-      </main>
+  <body class="syncit syncit-student-body">
+    <div class="syncit-student-shell">
+      <p class="syncit-dash-loading" id="dash-loading" role="status">Loading your dashboard…</p>
+      <div class="syncit-dash-error-box" id="dash-error" hidden>
+        <p class="syncit-admin-users-error" id="dash-error-msg" role="alert"></p>
+        <button type="button" class="syncit-admin-btn-secondary" id="dash-retry">Try again</button>
+      </div>
+
+      <div id="dash-main" hidden>
+        <header class="syncit-student-header">
+          <div class="syncit-student-header-text">
+            <p class="syncit-register-logo">SYNCIT</p>
+            <h1 class="syncit-student-h1">My dashboard</h1>
+            <p class="syncit-student-tagline" id="dash-welcome"></p>
+          </div>
+          <div class="syncit-student-header-actions">
+            <button type="button" class="syncit-admin-btn-secondary" id="btn-profile">Profile</button>
+            <button type="button" class="syncit-register-submit syncit-student-logout" id="btn-logout">Log out</button>
+          </div>
+        </header>
+
+        <section class="syncit-student-section" aria-labelledby="stats-heading">
+          <h2 class="syncit-student-section-title" id="stats-heading">Your statistics</h2>
+          <div class="syncit-student-stats" id="dash-stats"></div>
+        </section>
+
+        <section class="syncit-student-section" aria-labelledby="progress-heading">
+          <h2 class="syncit-student-section-title" id="progress-heading">Overall progress</h2>
+          <p class="syncit-student-progress-label"><span id="dash-progress-pct">0</span>% complete</p>
+          <div class="syncit-student-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="dash-progress-bar-wrap">
+            <div class="syncit-student-progress-fill" id="dash-progress-fill" style="width: 0%"></div>
+          </div>
+        </section>
+
+        <section class="syncit-student-section" aria-labelledby="modules-heading">
+          <h2 class="syncit-student-section-title" id="modules-heading">Learning modules</h2>
+          <p class="syncit-student-section-lead">Jump into a module. More content will connect here as the course grows.</p>
+          <div class="syncit-student-modules" id="dash-modules"></div>
+        </section>
+
+        <section class="syncit-student-section" aria-labelledby="history-heading">
+          <h2 class="syncit-student-section-title" id="history-heading">Activity history</h2>
+          <p class="syncit-student-history-empty" id="dash-history-empty">No activity recorded yet. Your lessons and milestones will appear here.</p>
+          <ul class="syncit-student-history" id="dash-history" hidden></ul>
+        </section>
+      </div>
     </div>
+
+    <dialog class="syncit-admin-dialog syncit-student-profile-dialog" id="profile-dialog" aria-labelledby="profile-dialog-title">
+      <div class="syncit-admin-dialog-inner">
+        <h2 class="syncit-admin-dialog-title" id="profile-dialog-title">Your profile</h2>
+        <p class="syncit-student-profile-hint">View only — password and editing are not shown here yet.</p>
+        <dl class="syncit-student-profile-dl">
+          <div>
+            <dt>Email</dt>
+            <dd id="profile-email"></dd>
+          </div>
+          <div>
+            <dt>Username</dt>
+            <dd id="profile-username"></dd>
+          </div>
+          <div>
+            <dt>Role</dt>
+            <dd id="profile-role"></dd>
+          </div>
+        </dl>
+        <div class="syncit-admin-dialog-actions">
+          <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="profile-close">Close</button>
+        </div>
+      </div>
+    </dialog>
+
     <script>
       (function () {
-        var meUrl = {{ url_for("session_me") | tojson }};
+        var homeUrl = {{ url_for("api_student_home") | tojson }};
+        var adminDashUrl = {{ url_for("dashboard_admin") | tojson }};
         var logoutUrl = {{ url_for("session_logout") | tojson }};
-        var homeUrl = {{ url_for("index") | tojson }};
+        var indexUrl = {{ url_for("index") | tojson }};
         var loginPageUrl = {{ url_for("login_page") | tojson }};
-        fetch(meUrl, { credentials: "same-origin" })
-          .then(function (r) {
-            if (r.status === 401) {
-              window.location.assign(loginPageUrl + "?reason=session");
-              return Promise.reject();
+
+        var elLoading = document.getElementById("dash-loading");
+        var elError = document.getElementById("dash-error");
+        var elErrorMsg = document.getElementById("dash-error-msg");
+        var elMain = document.getElementById("dash-main");
+        var profileDialog = document.getElementById("profile-dialog");
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (e) {
+                body = {};
+              }
             }
-            return r.json();
-          })
-          .then(function (body) {
-            if (!body || !body.authenticated) {
-              window.location.assign(loginPageUrl + "?reason=session");
-              return;
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function formatHistoryItem(item) {
+          var t = item.title || item.detail || "Activity";
+          var at = item.at || "";
+          var line = t;
+          if (at) line += " · " + at;
+          return line;
+        }
+
+        function renderStats(stats) {
+          var s = stats || {};
+          var items = [
+            { label: "Lessons completed", value: s.lessonsCompleted != null ? s.lessonsCompleted : "—" },
+            { label: "Modules started", value: s.modulesStarted != null ? s.modulesStarted : "—" },
+            { label: "Hours (total)", value: s.hoursTotal != null ? s.hoursTotal : "—" },
+            { label: "Day streak", value: s.streakDays != null ? s.streakDays : "—" },
+          ];
+          var root = document.getElementById("dash-stats");
+          root.innerHTML = "";
+          items.forEach(function (it) {
+            var card = document.createElement("div");
+            card.className = "syncit-student-stat-card";
+            var v = document.createElement("p");
+            v.className = "syncit-student-stat-value";
+            v.textContent = String(it.value);
+            var lbl = document.createElement("p");
+            lbl.className = "syncit-student-stat-label";
+            lbl.textContent = it.label;
+            card.appendChild(v);
+            card.appendChild(lbl);
+            root.appendChild(card);
+          });
+        }
+
+        function renderModules(mods) {
+          var root = document.getElementById("dash-modules");
+          root.innerHTML = "";
+          (mods || []).forEach(function (m) {
+            var card = document.createElement("article");
+            card.className = "syncit-student-module-card";
+            if ((m.status || "") === "soon") {
+              card.classList.add("syncit-student-module-card--soon");
             }
-            var displayName = (body.userName || "").trim();
-            if (!displayName && body.email) {
-              displayName = String(body.email).split("@")[0] || "";
+            var h = document.createElement("h3");
+            h.className = "syncit-student-module-title";
+            h.textContent = m.title || "";
+            var p = document.createElement("p");
+            p.className = "syncit-student-module-desc";
+            p.textContent = m.description || "";
+            var meta = document.createElement("p");
+            meta.className = "syncit-student-module-meta";
+            if ((m.status || "") === "soon") {
+              meta.textContent = "Coming soon";
+            } else {
+              meta.textContent = "Open module";
             }
-            document.getElementById("dash-name").textContent = displayName || "—";
-            document.getElementById("dash-role").textContent = (body.role || "").toLowerCase() || "—";
-          })
-          .catch(function () {});
-        document.getElementById("dash-logout").addEventListener("click", function () {
+            if ((m.status || "") === "soon") {
+              card.appendChild(h);
+              card.appendChild(p);
+              card.appendChild(meta);
+            } else {
+              var a = document.createElement("a");
+              a.className = "syncit-student-module-link";
+              a.href = m.href || "#";
+              a.appendChild(h);
+              a.appendChild(p);
+              a.appendChild(meta);
+              card.appendChild(a);
+            }
+            root.appendChild(card);
+          });
+        }
+
+        function renderHistory(items) {
+          var list = document.getElementById("dash-history");
+          var empty = document.getElementById("dash-history-empty");
+          list.innerHTML = "";
+          if (!items || !items.length) {
+            empty.hidden = false;
+            list.hidden = true;
+            return;
+          }
+          empty.hidden = true;
+          list.hidden = false;
+          items.forEach(function (item) {
+            var li = document.createElement("li");
+            li.className = "syncit-student-history-item";
+            li.textContent = formatHistoryItem(item);
+            list.appendChild(li);
+          });
+        }
+
+        function showError(msg) {
+          elLoading.hidden = true;
+          elErrorMsg.textContent = msg || "Could not load dashboard.";
+          elError.hidden = false;
+          elMain.hidden = true;
+        }
+
+        function loadHome() {
+          elLoading.hidden = false;
+          elError.hidden = true;
+          elMain.hidden = true;
+
+          fetch(homeUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              elLoading.hidden = true;
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginPageUrl + "?reason=session");
+                  return;
+                }
+                if (o.status === 403) {
+                  window.location.assign(adminDashUrl);
+                  return;
+                }
+                showError((o.body && o.body.error) || "Could not load dashboard.");
+                return;
+              }
+              var b = o.body || {};
+              document.getElementById("dash-welcome").textContent = b.welcomeText || "";
+
+              renderStats(b.stats);
+              var pct = Math.max(0, Math.min(100, parseInt(b.progressPercent, 10) || 0));
+              document.getElementById("dash-progress-pct").textContent = String(pct);
+              var fill = document.getElementById("dash-progress-fill");
+              fill.style.width = pct + "%";
+              var bar = document.getElementById("dash-progress-bar-wrap");
+              bar.setAttribute("aria-valuenow", String(pct));
+
+              renderModules(b.learningModules);
+              renderHistory(b.history);
+
+              var prof = b.profile || {};
+              document.getElementById("profile-email").textContent = prof.email || "—";
+              document.getElementById("profile-username").textContent = prof.userName || "—";
+              document.getElementById("profile-role").textContent = (prof.role || "—").toLowerCase();
+
+              elMain.hidden = false;
+            })
+            .catch(function () {
+              elLoading.hidden = true;
+              showError("Network error while loading dashboard.");
+            });
+        }
+
+        document.getElementById("dash-retry").addEventListener("click", loadHome);
+        document.getElementById("btn-logout").addEventListener("click", function () {
           fetch(logoutUrl, { method: "POST", credentials: "same-origin" }).finally(function () {
-            window.location.assign(homeUrl);
+            window.location.assign(indexUrl);
           });
         });
+
+        document.getElementById("btn-profile").addEventListener("click", function () {
+          if (typeof profileDialog.showModal === "function") {
+            profileDialog.showModal();
+          }
+        });
+        document.getElementById("profile-close").addEventListener("click", function () {
+          profileDialog.close();
+        });
+
+        loadHome();
       })();
     </script>
   </body>

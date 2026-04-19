@@ -7,6 +7,7 @@ from user_service import (
     create_user,
     delete_user,
     get_user,
+    hash_password,
     list_registered_users,
     update_user,
     verify_password,
@@ -171,7 +172,27 @@ class UserServiceTests(unittest.TestCase):
         result = update_user(self.users_collection, user_id=uid, payload={"role": "superuser"})
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], 400)
-        self.assertEqual(result["error"], "role must be admin, user, student, or lecturer.")
+        self.assertEqual(result["error"], "role must be admin or student.")
+
+    def test_legacy_user_role_is_normalized_to_student(self):
+        self.users_collection.insert_one(
+            {
+                "userName": "legacyuser",
+                "email": "legacyuser@example.com",
+                "passwordHash": hash_password("LegacyUser123"),
+                "role": "user",
+            }
+        )
+        auth = authenticate_user(
+            self.users_collection,
+            {"email": "legacyuser@example.com", "password": "LegacyUser123"},
+        )
+        self.assertTrue(auth["ok"])
+        self.assertEqual(auth["data"]["role"], "student")
+
+        listed = list_registered_users(self.users_collection)
+        self.assertTrue(listed["ok"])
+        self.assertEqual(listed["data"]["users"][0]["role"], "student")
 
     def test_update_user_can_set_student_role(self):
         create_user(
@@ -194,7 +215,7 @@ class UserServiceTests(unittest.TestCase):
         self.assertEqual(result["data"]["role"], "student")
         self.assertEqual(result["data"]["redirect"], "/dashboard/student")
 
-    def test_authenticate_lecturer_redirects_to_admin_dashboard(self):
+    def test_authenticate_lecturer_is_normalized_to_admin(self):
         from user_service import hash_password
 
         self.users_collection.insert_one(
@@ -210,7 +231,7 @@ class UserServiceTests(unittest.TestCase):
             {"email": "lecauth@example.com", "password": "MySecret123"},
         )
         self.assertTrue(result["ok"])
-        self.assertEqual(result["data"]["role"], "lecturer")
+        self.assertEqual(result["data"]["role"], "admin")
         self.assertEqual(result["data"]["redirect"], "/dashboard/admin")
 
     def test_list_registered_users_returns_safe_fields(self):
@@ -222,6 +243,10 @@ class UserServiceTests(unittest.TestCase):
         result = list_registered_users(self.users_collection)
         self.assertTrue(result["ok"])
         users = result["data"]["users"]
+        summary = result["data"]["summary"]
+        self.assertEqual(summary["total"], 2)
+        self.assertEqual(summary["admins"], 0)
+        self.assertEqual(summary["students"], 2)
         self.assertEqual(len(users), 2)
         for u in users:
             self.assertIn("id", u)
@@ -229,6 +254,23 @@ class UserServiceTests(unittest.TestCase):
             self.assertIn("userName", u)
             self.assertIn("role", u)
             self.assertNotIn("passwordHash", u)
+
+    def test_list_registered_users_summary_admins_and_students(self):
+        self.users_collection.insert_one(
+            {
+                "userName": "staffu",
+                "email": "staff@example.com",
+                "passwordHash": hash_password("x"),
+                "role": "lecturer",
+            }
+        )
+        create_user(self.users_collection, _new_user_payload(email="stu@example.com", userName="stuu"))
+        result = list_registered_users(self.users_collection)
+        self.assertTrue(result["ok"])
+        s = result["data"]["summary"]
+        self.assertEqual(s["total"], 2)
+        self.assertEqual(s["admins"], 1)
+        self.assertEqual(s["students"], 1)
 
     def test_admin_create_user(self):
         result = admin_create_user(
@@ -244,7 +286,7 @@ class UserServiceTests(unittest.TestCase):
         self.assertEqual(result["status"], 201)
         self.assertIn("id", result["data"])
         self.assertEqual(result["data"]["email"], "staff@example.com")
-        self.assertEqual(result["data"]["role"], "lecturer")
+        self.assertEqual(result["data"]["role"], "admin")
 
     def test_admin_create_rejects_missing_role(self):
         result = admin_create_user(
