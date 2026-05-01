@@ -12,15 +12,144 @@
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-student-h1">{{ module_title }}</h1>
         <p class="syncit-student-tagline">{{ module_description }}</p>
-        <p class="syncit-student-section-lead">
-          Learning flow entry point is active. Full lesson steps can be connected here.
-        </p>
-        <p>
-          <a class="syncit-register-submit syncit-admin-btn-inline" href="{{ url_for('dashboard_student') }}">
-            Back to dashboard
-          </a>
-        </p>
+      </section>
+
+      <section class="syncit-student-section syncit-module-layout" aria-label="Module sections">
+        <aside class="syncit-module-sidebar">
+          <h2 class="syncit-student-section-title">Sections</h2>
+          <ol class="syncit-module-section-list" id="module-section-list">
+            {% for section in module_sections %}
+            <li>
+              <button
+                type="button"
+                class="syncit-module-section-btn {% if loop.first %}is-active{% endif %}"
+                data-section-index="{{ loop.index0 }}"
+              >
+                <span class="syncit-module-section-state" aria-hidden="true">●</span>
+                <span>{{ section.title }}</span>
+              </button>
+            </li>
+            {% endfor %}
+          </ol>
+        </aside>
+
+        <div class="syncit-module-content-wrap">
+          <p class="syncit-student-progress-label">
+            Progress: <span id="module-progress-pct">0</span>% ·
+            <span id="module-progress-text">0 / {{ module_sections|length }} sections completed</span>
+          </p>
+          <div class="syncit-student-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="module-progress-bar-wrap">
+            <div class="syncit-student-progress-fill" id="module-progress-fill" style="width: 0%"></div>
+          </div>
+
+          <article class="syncit-module-content">
+            <h2 class="syncit-student-section-title" id="module-section-title">{{ module_sections[0].title }}</h2>
+            <p class="syncit-student-section-lead" id="module-section-body">{{ module_sections[0].content }}</p>
+          </article>
+
+          <p class="syncit-module-boundary" id="module-boundary-msg" role="status" aria-live="polite"></p>
+
+          <div class="syncit-module-nav-actions">
+            <button type="button" class="syncit-admin-btn-secondary" id="module-prev-btn">Previous</button>
+            <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="module-next-btn">Next</button>
+          </div>
+          <p>
+            <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ url_for('dashboard_student') }}">
+              Back to dashboard
+            </a>
+          </p>
+        </div>
       </section>
     </main>
+    <script>
+      (function () {
+        var sections = {{ module_sections | tojson }};
+        var total = sections.length;
+        var current = 0;
+        var completed = {};
+
+        var titleEl = document.getElementById("module-section-title");
+        var bodyEl = document.getElementById("module-section-body");
+        var boundaryEl = document.getElementById("module-boundary-msg");
+        var prevBtn = document.getElementById("module-prev-btn");
+        var nextBtn = document.getElementById("module-next-btn");
+        var pctEl = document.getElementById("module-progress-pct");
+        var textEl = document.getElementById("module-progress-text");
+        var fillEl = document.getElementById("module-progress-fill");
+        var barEl = document.getElementById("module-progress-bar-wrap");
+        var sectionButtons = Array.prototype.slice.call(document.querySelectorAll(".syncit-module-section-btn"));
+
+        function updateProgress() {
+          var done = Object.keys(completed).length;
+          var pct = total ? Math.round((done / total) * 100) : 0;
+          pctEl.textContent = String(pct);
+          textEl.textContent = done + " / " + total + " sections completed";
+          fillEl.style.width = pct + "%";
+          barEl.setAttribute("aria-valuenow", String(pct));
+        }
+
+        function updateButtons() {
+          prevBtn.disabled = current <= 0;
+          nextBtn.disabled = current >= total - 1;
+        }
+
+        function updateSectionStates() {
+          sectionButtons.forEach(function (btn, idx) {
+            var state = btn.querySelector(".syncit-module-section-state");
+            btn.classList.toggle("is-active", idx === current);
+            btn.classList.toggle("is-completed", !!completed[idx] && idx !== current);
+            if (state) {
+              state.textContent = idx === current ? "●" : completed[idx] ? "✓" : "○";
+            }
+          });
+        }
+
+        function showBoundaryMessage(message) {
+          boundaryEl.textContent = message || "";
+        }
+
+        function render() {
+          var section = sections[current] || {};
+          titleEl.textContent = section.title || "";
+          bodyEl.textContent = section.content || "";
+          updateSectionStates();
+          updateButtons();
+          updateProgress();
+        }
+
+        function goTo(index) {
+          if (index < 0) {
+            showBoundaryMessage("You are already at the first section.");
+            return;
+          }
+          if (index >= total) {
+            showBoundaryMessage("You have reached the final section.");
+            return;
+          }
+          completed[current] = true;
+          current = index;
+          showBoundaryMessage("");
+          render();
+        }
+
+        prevBtn.addEventListener("click", function () {
+          goTo(current - 1);
+        });
+        nextBtn.addEventListener("click", function () {
+          goTo(current + 1);
+        });
+
+        sectionButtons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var idx = parseInt(btn.getAttribute("data-section-index"), 10);
+            if (!isNaN(idx)) {
+              goTo(idx);
+            }
+          });
+        });
+
+        render();
+      })();
+    </script>
   </body>
 </html>

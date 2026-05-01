@@ -75,11 +75,93 @@ jobs:
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  smoke:
+    name: Smoke run (server startup + routes)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: build
+
+    env:
+      CI: "true"
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      SESSION_LIFETIME_HOURS: "24"
+      PORT: "8001"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: "3.12"
+          allow-prereleases: false
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python --version
+          python -m pip install --upgrade pip
+          pip install --progress-bar off -r requirements.txt
+          pip check
+
+      - name: Start server in background
+        run: |
+          nohup python main.py > server.log 2>&1 &
+          echo $! > server.pid
+
+      - name: Wait for server to listen
+        run: |
+          for i in {1..30}; do
+            if curl -fsS "http://127.0.0.1:${PORT}/" >/dev/null; then
+              echo "Server is up."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Server did not start in time."
+          exit 1
+
+      - name: Smoke check core routes
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/login")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/session/me")" = "401"
+
+      - name: Show server log on failure
+        if: failure()
+        run: |
+          echo "===== server.log ====="
+          cat server.log || true
+
+      - name: Stop server
+        if: always()
+        run: |
+          if [ -f server.pid ]; then
+            kill "$(cat server.pid)" 2>/dev/null || true
+          fi
+
+      - name: Smoke summary
+        if: success()
+        run: |
+          {
+            echo "### Smoke run"
+            echo ""
+            echo "Server startup and core route checks passed on port **${PORT}**."
+            echo ""
+            echo "Commit: \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   test:
     name: Unit tests (Python 3.12)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    needs: build
+    needs: [build, smoke]
 
     env:
       CI: "true"
@@ -122,4 +204,51 @@ jobs:
             echo "Python **3.12** — passed."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  package:
+    name: Package artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: [build, smoke, test]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: Create release bundle
+        run: |
+          mkdir -p dist
+          zip -r "dist/syncit-${{ github.sha }}.zip" \
+            app.py \
+            db.py \
+            main.py \
+            user_service.py \
+            wsgi.py \
+            setup_sincit_db.py \
+            requirements.txt \
+            README.md \
+            templates \
+            static \
+            docs
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: syncit-bundle-${{ github.ref_name }}-${{ github.run_number }}
+          path: dist/syncit-${{ github.sha }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Package summary
+        if: success()
+        run: |
+          {
+            echo "### Package artifact"
+            echo ""
+            echo "Created and uploaded \`syncit-${{ github.sha }}.zip\`."
+            echo ""
+            echo "Artifact name: \`syncit-bundle-${{ github.ref_name }}-${{ github.run_number }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

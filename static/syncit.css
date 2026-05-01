@@ -1224,3 +1224,86 @@ body.syncit.syncit-student-body {
   letter-spacing: 0.08em;
   color: var(--syncit-text-subtle);
 }
+
+/* Module section navigation */
+.syncit-module-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 260px) 1fr;
+  gap: 1rem;
+}
+
+.syncit-module-sidebar {
+  border: 1px solid var(--syncit-border);
+  border-radius: 12px;
+  background: var(--syncit-surface-elevated);
+  padding: 0.9rem;
+  align-self: start;
+}
+
+.syncit-module-section-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.syncit-module-section-btn {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface);
+  color: var(--syncit-text);
+  border-radius: 10px;
+  padding: 0.5rem 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.syncit-module-section-btn.is-active {
+  border-color: var(--syncit-accent-strong);
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.2) inset;
+}
+
+.syncit-module-section-btn.is-completed {
+  border-color: rgba(34, 197, 94, 0.55);
+}
+
+.syncit-module-section-state {
+  min-width: 1rem;
+  text-align: center;
+}
+
+.syncit-module-content-wrap {
+  border: 1px solid var(--syncit-border);
+  border-radius: 12px;
+  background: var(--syncit-surface-elevated);
+  padding: 1rem;
+}
+
+.syncit-module-content {
+  margin: 0.95rem 0;
+}
+
+.syncit-module-boundary {
+  min-height: 1.2rem;
+  margin: 0 0 0.7rem;
+  font-size: 0.82rem;
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-module-nav-actions {
+  display: flex;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.8rem;
+}
+
+@media (max-width: 880px) {
+  .syncit-module-layout {
+    grid-template-columns: 1fr;
+  }
+}

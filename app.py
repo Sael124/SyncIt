@@ -152,7 +152,7 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
 
     @app.route("/learn/<module_id>", methods=["GET"])
     def student_module_page(module_id: str):
-        """Authenticated learner entry point for a module page (starter flow)."""
+        """Authenticated learner module page with section navigation."""
         if not _session_email():
             return _redirect_to_login()
         role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
@@ -163,14 +163,65 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
             "devops-intro": {
                 "title": "DevOps fundamentals",
                 "description": "Pipelines, environments, and delivery basics.",
+                "sections": [
+                    {
+                        "id": "devops-overview",
+                        "title": "Overview",
+                        "content": "Understand DevOps goals, shared ownership, and rapid feedback loops.",
+                    },
+                    {
+                        "id": "devops-pipeline",
+                        "title": "Pipeline flow",
+                        "content": "Follow source, build, test, and deploy stages as one continuous workflow.",
+                    },
+                    {
+                        "id": "devops-release",
+                        "title": "Release readiness",
+                        "content": "Review quality gates and release criteria before production delivery.",
+                    },
+                ],
             },
             "git-collab": {
                 "title": "Git collaboration",
                 "description": "Branches, reviews, and team workflows.",
+                "sections": [
+                    {
+                        "id": "git-branches",
+                        "title": "Branch strategy",
+                        "content": "Use short-lived branches and meaningful naming conventions.",
+                    },
+                    {
+                        "id": "git-pr",
+                        "title": "Pull request flow",
+                        "content": "Open PRs with clear descriptions and focused review scope.",
+                    },
+                    {
+                        "id": "git-merge",
+                        "title": "Merge policies",
+                        "content": "Apply checks and review approvals before merge to protected branches.",
+                    },
+                ],
             },
             "cicd-lab": {
                 "title": "CI/CD lab",
                 "description": "Build, test, and deploy automation.",
+                "sections": [
+                    {
+                        "id": "cicd-build",
+                        "title": "Build stage",
+                        "content": "Prepare dependencies and compile artifacts in a repeatable way.",
+                    },
+                    {
+                        "id": "cicd-test",
+                        "title": "Test stage",
+                        "content": "Run automated tests and quality checks before packaging.",
+                    },
+                    {
+                        "id": "cicd-release",
+                        "title": "Deployment stage",
+                        "content": "Promote validated artifacts to target environments safely.",
+                    },
+                ],
             },
         }
         module = modules.get(module_id)
@@ -182,6 +233,8 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
                 "module_learning.html",
                 module_title=module["title"],
                 module_description=module["description"],
+                module_id=module_id,
+                module_sections=module["sections"],
             )
         )
         response.headers["Cache-Control"] = "no-store, max-age=0"

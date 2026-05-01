@@ -133,4 +133,8 @@ Database connection handling:
 
 The workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs automatically when you **push** commits to any branch and when you open or update a **pull request** against this repository. You can also run it manually from the GitHub **Actions** tab (**Run workflow**).
 
-Each run installs dependencies from `requirements.txt`, performs a build/syntax check (`compileall`), and executes the unit test suite on Python **3.12**. Fix any failing job before merging; the summary appears in the workflow run and in the job summary panel.
+Each run installs dependencies from `requirements.txt`, performs a build/syntax check (`compileall`), runs a smoke startup/routes check, and executes the unit test suite on Python **3.12**.
+
+After all CI jobs pass, the workflow creates and uploads a downloadable build artifact (`syncit-<commit-sha>.zip`) from the run page.
+
+Fix any failing job before merging; the summary appears in the workflow run and in the job summary panel.
