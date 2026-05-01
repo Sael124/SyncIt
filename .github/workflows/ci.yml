@@ -237,7 +237,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: syncit-bundle-${{ github.ref_name }}-${{ github.run_number }}
+          name: syncit-bundle-${{ github.run_number }}-${{ github.sha }}
           path: dist/syncit-${{ github.sha }}.zip
           if-no-files-found: error
           retention-days: 14
@@ -250,5 +250,5 @@ jobs:
             echo ""
             echo "Created and uploaded \`syncit-${{ github.sha }}.zip\`."
             echo ""
-            echo "Artifact name: \`syncit-bundle-${{ github.ref_name }}-${{ github.run_number }}\`"
+            echo "Artifact name: \`syncit-bundle-${{ github.run_number }}-${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
