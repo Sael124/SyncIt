@@ -413,6 +413,10 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/learn/devops-intro")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"DevOps fundamentals", response.data)
+        self.assertIn(b"Sections", response.data)
+        self.assertIn(b"Previous", response.data)
+        self.assertIn(b"Next", response.data)
+        self.assertIn(b"Overview", response.data)
 
     def test_learning_module_page_redirects_admin_to_admin_dashboard(self):
         from user_service import hash_password
