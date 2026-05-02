@@ -3,8 +3,15 @@ import os
 from pymongo import ASCENDING, MongoClient
 
 from user_service import hash_password
-DATABASE_NAME = "SincIt"
-USERS_COLLECTION = "users"
+
+from learning_questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
+
+from db import (
+    DATABASE_NAME,
+    LEARNING_QUESTION_ATTEMPTS_COLLECTION,
+    LEARNING_QUESTIONS_COLLECTION,
+    USERS_COLLECTION,
+)
 
 DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@sincit.local")
 DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "ChangeMe123!")
@@ -63,6 +70,86 @@ def main() -> None:
     db[USERS_COLLECTION].create_index([("userName", ASCENDING)], unique=True, sparse=True)
 
     _ensure_initial_admin(db)
+
+    questions_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["moduleId", "prompt", "type", "options", "correctOptionId"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "moduleId": {"bsonType": "string", "minLength": 1},
+                "order": {"bsonType": "int"},
+                "prompt": {"bsonType": "string", "minLength": 1},
+                "type": {"enum": ["single_choice"]},
+                "options": {
+                    "bsonType": "array",
+                    "minItems": 2,
+                    "items": {
+                        "bsonType": "object",
+                        "required": ["id", "label"],
+                        "properties": {
+                            "id": {"bsonType": "string", "minLength": 1},
+                            "label": {"bsonType": "string", "minLength": 1},
+                        },
+                    },
+                },
+                "correctOptionId": {"bsonType": "string", "minLength": 1},
+                "feedbackCorrect": {"bsonType": "string"},
+                "feedbackIncorrect": {"bsonType": "string"},
+            },
+        }
+    }
+
+    if LEARNING_QUESTIONS_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": LEARNING_QUESTIONS_COLLECTION,
+                "validator": questions_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(LEARNING_QUESTIONS_COLLECTION, validator=questions_validator)
+
+    attempts_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["userEmail", "moduleId", "questionId", "selectedOptionId", "correct", "submittedAt"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "userEmail": {"bsonType": "string", "minLength": 3},
+                "moduleId": {"bsonType": "string", "minLength": 1},
+                "questionId": {"bsonType": "objectId"},
+                "selectedOptionId": {"bsonType": "string"},
+                "correct": {"bsonType": "bool"},
+                "submittedAt": {"bsonType": "date"},
+            },
+        }
+    }
+
+    if LEARNING_QUESTION_ATTEMPTS_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": LEARNING_QUESTION_ATTEMPTS_COLLECTION,
+                "validator": attempts_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(LEARNING_QUESTION_ATTEMPTS_COLLECTION, validator=attempts_validator)
+
+    db[LEARNING_QUESTIONS_COLLECTION].create_index([("moduleId", ASCENDING), ("order", ASCENDING)])
+    db[LEARNING_QUESTION_ATTEMPTS_COLLECTION].create_index(
+        [("userEmail", ASCENDING), ("moduleId", ASCENDING), ("submittedAt", ASCENDING)]
+    )
+
+    qcoll = db[LEARNING_QUESTIONS_COLLECTION]
+    _devops_seed = BUILTIN_QUESTIONS_BY_MODULE.get("devops-intro") or []
+    if _devops_seed and qcoll.count_documents({"moduleId": "devops-intro"}) == 0:
+        qcoll.insert_many([dict(row) for row in _devops_seed])
+        print("[OK] Seeded sample questions for module 'devops-intro'.")
 
     print(f"\nDatabase '{DATABASE_NAME}' is ready.")
     client.close()

@@ -417,6 +417,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Previous", response.data)
         self.assertIn(b"Next", response.data)
         self.assertIn(b"Overview", response.data)
+        self.assertIn(b"Check your knowledge", response.data)
 
     def test_learning_module_page_redirects_admin_to_admin_dashboard(self):
         from user_service import hash_password
@@ -900,6 +901,12 @@ class ApiTests(unittest.TestCase):
 
 class FakeDbManager:
     def get_users_collection(self):
+        raise ConnectionError("db unavailable")
+
+    def get_learning_questions_collection(self):
+        raise ConnectionError("db unavailable")
+
+    def get_learning_question_attempts_collection(self):
         raise ConnectionError("db unavailable")
 
     def check_connection(self):

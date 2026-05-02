@@ -90,3 +90,83 @@ class FakeUsersCollection:
                 return SimpleNamespace(deleted_count=1)
 
         return SimpleNamespace(deleted_count=0)
+
+
+class _FakeLearningQuestionsCursor:
+    def __init__(self, docs):
+        self._docs = list(docs)
+
+    def sort(self, key_list):
+        def sort_key(doc):
+            keys = []
+            for field, _direction in key_list or []:
+                if field == "order":
+                    keys.append(doc.get("order", 0))
+                elif field == "_id":
+                    keys.append(str(doc.get("_id", "")))
+                else:
+                    keys.append(doc.get(field, ""))
+            return tuple(keys)
+
+        self._docs = sorted(self._docs, key=sort_key)
+        return self
+
+    def __iter__(self):
+        return iter(self._docs)
+
+
+class FakeLearningQuestionsCollection:
+    """In-memory stand-in for `learning_questions` used in API tests."""
+
+    def __init__(self):
+        self._docs: List[Dict] = []
+
+    def insert_one(self, doc: Dict):
+        new_doc = dict(doc)
+        new_doc.setdefault("_id", ObjectId())
+        self._docs.append(new_doc)
+        return SimpleNamespace(inserted_id=new_doc["_id"])
+
+    def insert_many(self, docs: List[Dict]):
+        ids = []
+        for d in docs:
+            nd = dict(d)
+            nd.setdefault("_id", ObjectId())
+            self._docs.append(nd)
+            ids.append(nd["_id"])
+        return SimpleNamespace(inserted_ids=ids)
+
+    def count_documents(self, filter_dict: Optional[Dict[str, Any]] = None, **kwargs) -> int:
+        filter_dict = filter_dict or {}
+        n = 0
+        for doc in self._docs:
+            if all(doc.get(k) == v for k, v in filter_dict.items()):
+                n += 1
+        return n
+
+    def find(self, filter_dict: Optional[Dict[str, Any]] = None, projection: Optional[Dict[str, Any]] = None):
+        filter_dict = filter_dict or {}
+        matched: List[Dict] = []
+        for doc in self._docs:
+            if all(doc.get(k) == v for k, v in filter_dict.items()):
+                row = dict(doc)
+                if projection:
+                    for key, val in projection.items():
+                        if val == 0 and key in row:
+                            del row[key]
+                matched.append(row)
+        return _FakeLearningQuestionsCursor(matched)
+
+
+class FakeLearningQuestionAttemptsCollection:
+    def __init__(self):
+        self._docs: List[Dict] = []
+
+    def insert_many(self, docs: List[Dict]):
+        ids = []
+        for d in docs:
+            nd = dict(d)
+            nd.setdefault("_id", ObjectId())
+            self._docs.append(nd)
+            ids.append(nd["_id"])
+        return SimpleNamespace(inserted_ids=ids)

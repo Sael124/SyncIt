@@ -1,6 +1,7 @@
 import os
 
 from app import create_app
+from db import DATABASE_NAME, MongoConnectionManager
 
 app = create_app()
 
@@ -18,7 +19,14 @@ if __name__ == "__main__":
     print(f"  Log in:  {base}/login")
     print(f"  Admin dashboard (lecturers too): {base}/dashboard/admin")
     print(f"  Sign up: {base}/join   (same form: {base}/register)")
-    print(f"  DB check: {base}/api/health")
+    print(f"  DB check: {base}/api/health/db")
+    _probe = MongoConnectionManager()
+    if _probe.check_connection():
+        print(f"  [OK] MongoDB reachable — database «{DATABASE_NAME}» (users + learning quiz data).")
+    else:
+        print("  [WARN] MongoDB not reachable — login, registration, and quizzes will fail until it is up.")
+        print("         Start mongod and/or set MONGO_URI (default: mongodb://localhost:27017).")
+    _probe.close()
     print("ERR_CONNECTION_REFUSED means nothing is listening: either this process is not running,")
     print("or the URL port does not match PORT (default 8001 unless you set PORT=8010, etc.).")
     try:

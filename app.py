@@ -16,10 +16,17 @@ from flask import (
     url_for,
 )
 
-from db import DATABASE_NAME, USERS_COLLECTION, MongoConnectionManager
+from db import (
+    DATABASE_NAME,
+    LEARNING_QUESTION_ATTEMPTS_COLLECTION,
+    LEARNING_QUESTIONS_COLLECTION,
+    USERS_COLLECTION,
+    MongoConnectionManager,
+)
 from bson import ObjectId
 from bson.errors import InvalidId
 
+from learning_questions_service import evaluate_submission, list_questions_for_module
 from user_service import (
     DEFAULT_REGISTRATION_ROLE,
     PRIVILEGED_ROLES,
@@ -36,7 +43,12 @@ from user_service import (
 logger = logging.getLogger(__name__)
 
 
-def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
+def create_app(
+    users_collection: Any = None,
+    db_manager: Any = None,
+    learning_questions_collection: Any = None,
+    learning_question_attempts_collection: Any = None,
+) -> Flask:
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.url_map.strict_slashes = False
     app.secret_key = os.environ.get(
@@ -66,6 +78,22 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
             collection = manager.get_users_collection()
         except ConnectionError:
             collection = None
+
+    learning_q_coll = learning_questions_collection
+    learning_att_coll = learning_question_attempts_collection
+
+    def _resolve_learning_collections():
+        nonlocal learning_q_coll, learning_att_coll
+        if learning_q_coll is not None and learning_att_coll is not None:
+            return None
+        try:
+            if learning_q_coll is None:
+                learning_q_coll = manager.get_learning_questions_collection()
+            if learning_att_coll is None:
+                learning_att_coll = manager.get_learning_question_attempts_collection()
+            return None
+        except ConnectionError:
+            return (jsonify({"error": "database connection unavailable."}), 503)
 
     def _get_collection_or_error():
         nonlocal collection
@@ -101,6 +129,13 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
             return jsonify({"error": "authentication required."}), 401
         if normalize_role(session.get("role")) not in PRIVILEGED_ROLES:
             return jsonify({"error": "forbidden."}), 403
+        return None
+
+    def _learner_session_error():
+        if not _session_email():
+            return jsonify({"error": "authentication required."}), 401
+        if normalize_role(session.get("role")) in PRIVILEGED_ROLES:
+            return jsonify({"error": "staff users do not use learner content APIs."}), 403
         return None
 
     @app.route("/", methods=["GET"])
@@ -235,11 +270,53 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
                 module_description=module["description"],
                 module_id=module_id,
                 module_sections=module["sections"],
+                questions_api_url=url_for("api_student_module_questions", module_id=module_id),
+                answers_api_url=url_for("api_student_module_answers", module_id=module_id),
             )
         )
         response.headers["Cache-Control"] = "no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
         return response
+
+    @app.route("/api/student/modules/<module_id>/questions", methods=["GET"])
+    def api_student_module_questions(module_id: str):
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_collections()
+        if err:
+            return err
+        result = list_questions_for_module(learning_q_coll, module_id)
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
+    @app.route("/api/student/modules/<module_id>/answers", methods=["POST"])
+    def api_student_module_answers(module_id: str):
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_collections()
+        if err:
+            return err
+        payload = request.get_json(silent=True) or {}
+        try:
+            result = evaluate_submission(
+                learning_q_coll,
+                learning_att_coll,
+                user_email=_session_email(),
+                module_id=module_id,
+                payload=payload,
+            )
+        except Exception as exc:
+            logger.exception("api_student_module_answers failed")
+            body: dict = {"error": "Unexpected server error while grading answers."}
+            if current_app.debug:
+                body["detail"] = str(exc)
+            return jsonify(body), 500
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
 
     @app.route("/api/users", methods=["POST"])
     def create_user_endpoint():
@@ -502,6 +579,11 @@ def create_app(users_collection: Any = None, db_manager: Any = None) -> Flask:
             "mongodb": "reachable" if ok else "unreachable",
             "database": DATABASE_NAME,
             "collection": USERS_COLLECTION,
+            "collections": {
+                "users": USERS_COLLECTION,
+                "learning_questions": LEARNING_QUESTIONS_COLLECTION,
+                "learning_question_attempts": LEARNING_QUESTION_ATTEMPTS_COLLECTION,
+            },
         }
         if not ok:
             payload["error"] = "database connection unavailable."
