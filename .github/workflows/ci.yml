@@ -62,7 +62,7 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          python -m compileall -q app.py db.py main.py user_service.py wsgi.py setup_sincit_db.py tests
+          python -m compileall -q app.py db.py learning_questions_defaults.py learning_questions_service.py main.py user_service.py wsgi.py setup_sincit_db.py tests
 
       - name: Build summary
         if: success()
@@ -81,6 +81,12 @@ jobs:
     timeout-minutes: 10
     needs: build
 
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+
     env:
       CI: "true"
       PYTHONUNBUFFERED: "1"
@@ -88,6 +94,7 @@ jobs:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       SESSION_LIFETIME_HOURS: "24"
       PORT: "8001"
+      MONGO_URI: mongodb://127.0.0.1:27017
 
     steps:
       - name: Checkout repository
@@ -109,6 +116,26 @@ jobs:
           python -m pip install --upgrade pip
           pip install --progress-bar off -r requirements.txt
           pip check
+
+      - name: Wait for MongoDB
+        run: |
+          python - <<'PY'
+          import os, time
+          from pymongo import MongoClient
+          uri = os.environ["MONGO_URI"]
+          for i in range(45):
+              try:
+                  MongoClient(uri, serverSelectionTimeoutMS=1500).admin.command("ping")
+                  print("MongoDB is ready.")
+                  break
+              except Exception:
+                  time.sleep(1)
+          else:
+              raise SystemExit("MongoDB did not become ready in time.")
+          PY
+
+      - name: Initialize SincIt database (collections + seed)
+        run: python setup_sincit_db.py
 
       - name: Start server in background
         run: |
@@ -132,6 +159,8 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/login")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/session/me")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/health/db")" = "200"
+          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert "learning_questions" in (d.get("collections") or {}), d'
 
       - name: Show server log on failure
         if: failure()
@@ -152,7 +181,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "Server startup and core route checks passed on port **${PORT}**."
+            echo "Server startup, MongoDB health (\`/api/health/db\`), and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -161,7 +190,7 @@ jobs:
     name: Unit tests (Python 3.12)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    needs: [build, smoke]
+    needs: build
 
     env:
       CI: "true"
@@ -224,6 +253,8 @@ jobs:
           zip -r "dist/syncit-${{ github.sha }}.zip" \
             app.py \
             db.py \
+            learning_questions_defaults.py \
+            learning_questions_service.py \
             main.py \
             user_service.py \
             wsgi.py \
