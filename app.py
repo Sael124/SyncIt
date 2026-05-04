@@ -18,6 +18,7 @@ from flask import (
 
 from db import (
     DATABASE_NAME,
+    LEARNING_MODULES_COLLECTION,
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     USERS_COLLECTION,
@@ -27,6 +28,12 @@ from bson import ObjectId
 from bson.errors import InvalidId
 
 from learning_questions_service import evaluate_submission, list_questions_for_module
+from learning_modules_service import (
+    get_published_module,
+    list_all_modules_for_admin,
+    list_published_modules,
+    update_module_content,
+)
 from user_service import (
     DEFAULT_REGISTRATION_ROLE,
     PRIVILEGED_ROLES,
@@ -46,6 +53,7 @@ logger = logging.getLogger(__name__)
 def create_app(
     users_collection: Any = None,
     db_manager: Any = None,
+    learning_modules_collection: Any = None,
     learning_questions_collection: Any = None,
     learning_question_attempts_collection: Any = None,
 ) -> Flask:
@@ -79,10 +87,21 @@ def create_app(
         except ConnectionError:
             collection = None
 
+    learning_modules_coll = learning_modules_collection
     learning_q_coll = learning_questions_collection
     learning_att_coll = learning_question_attempts_collection
 
-    def _resolve_learning_collections():
+    def _resolve_learning_modules_collection():
+        nonlocal learning_modules_coll
+        if learning_modules_coll is not None:
+            return None
+        try:
+            learning_modules_coll = manager.get_learning_modules_collection()
+            return None
+        except ConnectionError:
+            return (jsonify({"error": "database connection unavailable."}), 503)
+
+    def _resolve_learning_questions_collections():
         nonlocal learning_q_coll, learning_att_coll
         if learning_q_coll is not None and learning_att_coll is not None:
             return None
@@ -194,72 +213,10 @@ def create_app(
         if role in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_admin"))
 
-        modules = {
-            "devops-intro": {
-                "title": "DevOps fundamentals",
-                "description": "Pipelines, environments, and delivery basics.",
-                "sections": [
-                    {
-                        "id": "devops-overview",
-                        "title": "Overview",
-                        "content": "Understand DevOps goals, shared ownership, and rapid feedback loops.",
-                    },
-                    {
-                        "id": "devops-pipeline",
-                        "title": "Pipeline flow",
-                        "content": "Follow source, build, test, and deploy stages as one continuous workflow.",
-                    },
-                    {
-                        "id": "devops-release",
-                        "title": "Release readiness",
-                        "content": "Review quality gates and release criteria before production delivery.",
-                    },
-                ],
-            },
-            "git-collab": {
-                "title": "Git collaboration",
-                "description": "Branches, reviews, and team workflows.",
-                "sections": [
-                    {
-                        "id": "git-branches",
-                        "title": "Branch strategy",
-                        "content": "Use short-lived branches and meaningful naming conventions.",
-                    },
-                    {
-                        "id": "git-pr",
-                        "title": "Pull request flow",
-                        "content": "Open PRs with clear descriptions and focused review scope.",
-                    },
-                    {
-                        "id": "git-merge",
-                        "title": "Merge policies",
-                        "content": "Apply checks and review approvals before merge to protected branches.",
-                    },
-                ],
-            },
-            "cicd-lab": {
-                "title": "CI/CD lab",
-                "description": "Build, test, and deploy automation.",
-                "sections": [
-                    {
-                        "id": "cicd-build",
-                        "title": "Build stage",
-                        "content": "Prepare dependencies and compile artifacts in a repeatable way.",
-                    },
-                    {
-                        "id": "cicd-test",
-                        "title": "Test stage",
-                        "content": "Run automated tests and quality checks before packaging.",
-                    },
-                    {
-                        "id": "cicd-release",
-                        "title": "Deployment stage",
-                        "content": "Promote validated artifacts to target environments safely.",
-                    },
-                ],
-            },
-        }
-        module = modules.get(module_id)
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        module = get_published_module(learning_modules_coll, module_id)
         if not module:
             return _html_no_cache("dashboard_student.html")
 
@@ -268,8 +225,9 @@ def create_app(
                 "module_learning.html",
                 module_title=module["title"],
                 module_description=module["description"],
-                module_id=module_id,
+                module_id=module["id"],
                 module_sections=module["sections"],
+                module_details_api_url=url_for("api_student_module_details", module_id=module_id),
                 questions_api_url=url_for("api_student_module_questions", module_id=module_id),
                 answers_api_url=url_for("api_student_module_answers", module_id=module_id),
             )
@@ -278,12 +236,73 @@ def create_app(
         response.headers["Pragma"] = "no-cache"
         return response
 
+    @app.route("/api/student/modules", methods=["GET"])
+    def api_student_modules():
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        modules = list_published_modules(learning_modules_coll)
+        for module in modules:
+            module["href"] = (
+                url_for("student_module_page", module_id=module["id"])
+                if (module.get("status") or "").lower() != "soon"
+                else "#"
+            )
+        return jsonify({"learningModules": modules}), 200
+
+    @app.route("/api/student/modules/<module_id>", methods=["GET"])
+    def api_student_module_details(module_id: str):
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        module = get_published_module(learning_modules_coll, module_id)
+        if not module:
+            return jsonify({"error": "module not found."}), 404
+        return jsonify(module), 200
+
+    @app.route("/api/admin/modules", methods=["GET"])
+    def api_admin_modules():
+        denied = _privileged_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        modules = list_all_modules_for_admin(learning_modules_coll)
+        return jsonify({"modules": modules}), 200
+
+    @app.route("/api/admin/modules/<module_id>", methods=["PUT"])
+    def api_admin_update_module(module_id: str):
+        denied = _privileged_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        payload = request.get_json(silent=True) or {}
+        result = update_module_content(
+            learning_modules_coll,
+            module_id=module_id,
+            payload=payload,
+            actor_email=_session_email(),
+        )
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        logger.info("AUDIT module_update actor=%s module_id=%s", session.get("email"), module_id)
+        return jsonify(result["data"]), result["status"]
+
     @app.route("/api/student/modules/<module_id>/questions", methods=["GET"])
     def api_student_module_questions(module_id: str):
         denied = _learner_session_error()
         if denied:
             return denied
-        err = _resolve_learning_collections()
+        err = _resolve_learning_questions_collections()
         if err:
             return err
         result = list_questions_for_module(learning_q_coll, module_id)
@@ -296,7 +315,7 @@ def create_app(
         denied = _learner_session_error()
         if denied:
             return denied
-        err = _resolve_learning_collections()
+        err = _resolve_learning_questions_collections()
         if err:
             return err
         payload = request.get_json(silent=True) or {}
@@ -471,30 +490,16 @@ def create_app(
         display_name = user_name or (email.split("@")[0] if "@" in email else email) or "User"
         welcome_text = f"Welcome back, {display_name}"
 
-        # Placeholder learning modules until course content is wired to persistence.
-        learning_modules = [
-            {
-                "id": "devops-intro",
-                "title": "DevOps fundamentals",
-                "description": "Pipelines, environments, and delivery basics.",
-                "status": "active",
-                "href": url_for("student_module_page", module_id="devops-intro"),
-            },
-            {
-                "id": "git-collab",
-                "title": "Git collaboration",
-                "description": "Branches, reviews, and team workflows.",
-                "status": "soon",
-                "href": "#",
-            },
-            {
-                "id": "cicd-lab",
-                "title": "CI/CD lab",
-                "description": "Build, test, and deploy automation.",
-                "status": "soon",
-                "href": "#",
-            },
-        ]
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        learning_modules = list_published_modules(learning_modules_coll)
+        for module in learning_modules:
+            module["href"] = (
+                url_for("student_module_page", module_id=module["id"])
+                if (module.get("status") or "").lower() != "soon"
+                else "#"
+            )
 
         return jsonify(
             {
@@ -581,6 +586,7 @@ def create_app(
             "collection": USERS_COLLECTION,
             "collections": {
                 "users": USERS_COLLECTION,
+                    "learning_modules": LEARNING_MODULES_COLLECTION,
                 "learning_questions": LEARNING_QUESTIONS_COLLECTION,
                 "learning_question_attempts": LEARNING_QUESTION_ATTEMPTS_COLLECTION,
             },

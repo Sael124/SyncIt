@@ -170,3 +170,92 @@ class FakeLearningQuestionAttemptsCollection:
             self._docs.append(nd)
             ids.append(nd["_id"])
         return SimpleNamespace(inserted_ids=ids)
+
+
+class _FakeLearningModulesCursor:
+    def __init__(self, docs):
+        self._docs = list(docs)
+
+    def sort(self, key_list):
+        def sort_key(doc):
+            keys = []
+            for field, _direction in key_list or []:
+                keys.append(doc.get(field, ""))
+            return tuple(keys)
+
+        self._docs = sorted(self._docs, key=sort_key)
+        return self
+
+    def __iter__(self):
+        return iter(self._docs)
+
+
+class FakeLearningModulesCollection:
+    """In-memory stand-in for `learning_modules` used in API tests."""
+
+    def __init__(self, docs: Optional[List[Dict[str, Any]]] = None):
+        self._docs: List[Dict] = []
+        for doc in docs or []:
+            row = dict(doc)
+            row.setdefault("_id", ObjectId())
+            self._docs.append(row)
+
+    def find(self, filter_dict: Optional[Dict[str, Any]] = None, projection: Optional[Dict[str, Any]] = None):
+        filter_dict = filter_dict or {}
+        matched: List[Dict] = []
+        for doc in self._docs:
+            include = True
+            for key, value in filter_dict.items():
+                if isinstance(value, dict) and "$ne" in value:
+                    if doc.get(key) == value["$ne"]:
+                        include = False
+                        break
+                elif doc.get(key) != value:
+                    include = False
+                    break
+            if not include:
+                continue
+            row = dict(doc)
+            if projection:
+                kept = {}
+                for field, should_include in projection.items():
+                    if should_include and field in row:
+                        kept[field] = row[field]
+                row = kept
+            matched.append(row)
+        return _FakeLearningModulesCursor(matched)
+
+    def find_one(self, filter_dict: Dict[str, Any], projection: Optional[Dict[str, Any]] = None):
+        for doc in self._docs:
+            include = True
+            for key, value in filter_dict.items():
+                if isinstance(value, dict) and "$ne" in value:
+                    if doc.get(key) == value["$ne"]:
+                        include = False
+                        break
+                elif doc.get(key) != value:
+                    include = False
+                    break
+            if not include:
+                continue
+            row = dict(doc)
+            if projection:
+                kept = {}
+                for field, should_include in projection.items():
+                    if should_include and field in row:
+                        kept[field] = row[field]
+                row = kept
+            return row
+        return None
+
+    def replace_one(self, query: Dict[str, Any], replacement: Dict[str, Any]):
+        for idx, doc in enumerate(self._docs):
+            matched = True
+            for key, value in query.items():
+                if doc.get(key) != value:
+                    matched = False
+                    break
+            if matched:
+                self._docs[idx] = dict(replacement)
+                return SimpleNamespace(matched_count=1, modified_count=1)
+        return SimpleNamespace(matched_count=0, modified_count=0)

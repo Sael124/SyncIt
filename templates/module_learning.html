@@ -81,6 +81,7 @@
     </main>
     <script>
       (function () {
+        var moduleDetailsUrl = {{ module_details_api_url | tojson }};
         var questionsUrl = {{ questions_api_url | tojson }};
         var answersUrl = {{ answers_api_url | tojson }};
         var sections = {{ module_sections | tojson }};
@@ -97,7 +98,10 @@
         var textEl = document.getElementById("module-progress-text");
         var fillEl = document.getElementById("module-progress-fill");
         var barEl = document.getElementById("module-progress-bar-wrap");
-        var sectionButtons = Array.prototype.slice.call(document.querySelectorAll(".syncit-module-section-btn"));
+        var sectionButtons = [];
+        var sectionList = document.getElementById("module-section-list");
+        var moduleHeading = document.querySelector(".syncit-student-h1");
+        var moduleLead = document.querySelector(".syncit-student-tagline");
 
         function updateProgress() {
           var done = Object.keys(completed).length;
@@ -124,6 +128,40 @@
           });
         }
 
+        function bindSectionButtons() {
+          sectionButtons = Array.prototype.slice.call(document.querySelectorAll(".syncit-module-section-btn"));
+          sectionButtons.forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var idx = parseInt(btn.getAttribute("data-section-index"), 10);
+              if (!isNaN(idx)) {
+                goTo(idx);
+              }
+            });
+          });
+        }
+
+        function renderSectionList() {
+          sectionList.innerHTML = "";
+          (sections || []).forEach(function (section, idx) {
+            var li = document.createElement("li");
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "syncit-module-section-btn" + (idx === 0 ? " is-active" : "");
+            btn.setAttribute("data-section-index", String(idx));
+            var dot = document.createElement("span");
+            dot.className = "syncit-module-section-state";
+            dot.setAttribute("aria-hidden", "true");
+            dot.textContent = "●";
+            var label = document.createElement("span");
+            label.textContent = section.title || "Section";
+            btn.appendChild(dot);
+            btn.appendChild(label);
+            li.appendChild(btn);
+            sectionList.appendChild(li);
+          });
+          bindSectionButtons();
+        }
+
         function showBoundaryMessage(message) {
           boundaryEl.textContent = message || "";
         }
@@ -138,6 +176,9 @@
         }
 
         function goTo(index) {
+          if (!total) {
+            return;
+          }
           if (index < 0) {
             showBoundaryMessage("You are already at the first section.");
             return;
@@ -159,16 +200,40 @@
           goTo(current + 1);
         });
 
-        sectionButtons.forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            var idx = parseInt(btn.getAttribute("data-section-index"), 10);
-            if (!isNaN(idx)) {
-              goTo(idx);
-            }
-          });
-        });
+        function loadModuleDetails() {
+          fetch(moduleDetailsUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                return;
+              }
+              var mod = o.body || {};
+              if (moduleHeading) {
+                moduleHeading.textContent = mod.title || moduleHeading.textContent;
+              }
+              if (moduleLead) {
+                moduleLead.textContent = mod.description || moduleLead.textContent;
+              }
+              sections = mod.sections || [];
+              total = sections.length;
+              current = 0;
+              completed = {};
+              renderSectionList();
+              if (!total) {
+                titleEl.textContent = "No sections available";
+                bodyEl.textContent = "This module has no published section content yet.";
+              }
+              render();
+            })
+            .catch(function () {
+              renderSectionList();
+              render();
+            });
+        }
 
+        bindSectionButtons();
         render();
+        loadModuleDetails();
 
         /* Module quiz: load questions, collect answers, show graded feedback */
         var quizStatus = document.getElementById("module-quiz-status");

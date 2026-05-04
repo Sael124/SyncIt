@@ -3,7 +3,8 @@ from datetime import timedelta
 from typing import Optional
 
 from app import create_app
-from tests.fake_collection import FakeUsersCollection
+from learning_modules_defaults import BUILTIN_LEARNING_MODULES
+from tests.fake_collection import FakeLearningModulesCollection, FakeUsersCollection
 
 
 def _u(name: str, email: str, pwd: str = "StrongPass123", user_name: Optional[str] = None) -> dict:
@@ -16,7 +17,11 @@ def _u(name: str, email: str, pwd: str = "StrongPass123", user_name: Optional[st
 class ApiTests(unittest.TestCase):
     def setUp(self):
         self.collection = FakeUsersCollection()
-        self.app = create_app(users_collection=self.collection)
+        self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        self.app = create_app(
+            users_collection=self.collection,
+            learning_modules_collection=self.modules,
+        )
         self.client = self.app.test_client()
 
     def test_create_user_endpoint(self):
@@ -391,6 +396,142 @@ class ApiTests(unittest.TestCase):
         )
         response = self.client.get("/api/student/home")
         self.assertEqual(response.status_code, 403)
+
+    def test_api_student_modules_returns_dynamic_db_modules(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "dynmodstu",
+                "email": "dynmodstu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "dynmodstu@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/api/student/modules")
+        self.assertEqual(response.status_code, 200)
+        modules = (response.get_json() or {}).get("learningModules") or []
+        self.assertGreaterEqual(len(modules), 1)
+        self.assertTrue(any(m.get("id") == "devops-intro" for m in modules))
+
+    def test_api_student_module_details_returns_sections(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "dynmoddetail",
+                "email": "dynmoddetail@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "dynmoddetail@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/api/student/modules/devops-intro")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json() or {}
+        self.assertEqual(body.get("id"), "devops-intro")
+        self.assertGreaterEqual(len(body.get("sections") or []), 1)
+
+    def test_admin_can_update_module_content(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "modeditadmin",
+                "email": "modeditadmin@example.com",
+                "passwordHash": hash_password("ModEdit999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modeditadmin@example.com", "password": "ModEdit999!"},
+        )
+        update_response = self.client.put(
+            "/api/admin/modules/devops-intro",
+            json={
+                "title": "DevOps fundamentals edited",
+                "description": "Edited module description.",
+                "status": "active",
+                "isPublished": True,
+                "order": 0,
+                "sections": [
+                    {
+                        "sectionId": "devops-overview",
+                        "title": "Overview edited",
+                        "content": "Edited section content.",
+                        "order": 0,
+                    }
+                ],
+            },
+        )
+        self.assertEqual(update_response.status_code, 200)
+        body = update_response.get_json() or {}
+        self.assertEqual(body.get("title"), "DevOps fundamentals edited")
+        sections = body.get("sections") or []
+        self.assertEqual(sections[0].get("content"), "Edited section content.")
+
+        self.client.post("/api/session/logout")
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "modviewer",
+                "email": "modviewer@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modviewer@example.com", "password": "StrongPass123"},
+        )
+        student_details = self.client.get("/api/student/modules/devops-intro")
+        self.assertEqual(student_details.status_code, 200)
+        student_body = student_details.get_json() or {}
+        self.assertEqual(student_body.get("title"), "DevOps fundamentals edited")
+
+    def test_student_cannot_update_modules(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "modstudent",
+                "email": "modstudent@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modstudent@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.put(
+            "/api/admin/modules/devops-intro",
+            json={"title": "Forbidden edit"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_module_update_rejects_invalid_sections(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "modvalidadmin",
+                "email": "modvalidadmin@example.com",
+                "passwordHash": hash_password("ModValid999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modvalidadmin@example.com", "password": "ModValid999!"},
+        )
+        response = self.client.put(
+            "/api/admin/modules/devops-intro",
+            json={"sections": [{"title": "Missing id/content/order"}]},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("sections", (response.get_json() or {}).get("error", "").lower())
 
     def test_learning_module_page_requires_authentication(self):
         response = self.client.get("/learn/devops-intro", follow_redirects=False)
@@ -901,6 +1042,9 @@ class ApiTests(unittest.TestCase):
 
 class FakeDbManager:
     def get_users_collection(self):
+        raise ConnectionError("db unavailable")
+
+    def get_learning_modules_collection(self):
         raise ConnectionError("db unavailable")
 
     def get_learning_questions_collection(self):

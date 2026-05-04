@@ -8,10 +8,12 @@ from learning_questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
 
 from db import (
     DATABASE_NAME,
+    LEARNING_MODULES_COLLECTION,
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     USERS_COLLECTION,
 )
+from learning_modules_defaults import BUILTIN_LEARNING_MODULES
 
 DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@sincit.local")
 DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "ChangeMe123!")
@@ -70,6 +72,60 @@ def main() -> None:
     db[USERS_COLLECTION].create_index([("userName", ASCENDING)], unique=True, sparse=True)
 
     _ensure_initial_admin(db)
+
+    learning_modules_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": [
+                "moduleId",
+                "title",
+                "description",
+                "status",
+                "order",
+                "isPublished",
+                "sections",
+            ],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "moduleId": {"bsonType": "string", "minLength": 1},
+                "title": {"bsonType": "string", "minLength": 1},
+                "description": {"bsonType": "string", "minLength": 1},
+                "status": {"enum": ["active", "soon", "draft", "archived"]},
+                "order": {"bsonType": "int"},
+                "isPublished": {"bsonType": "bool"},
+                "updatedBy": {"bsonType": "string"},
+                "updatedAt": {"bsonType": "date"},
+                "sections": {
+                    "bsonType": "array",
+                    "minItems": 1,
+                    "items": {
+                        "bsonType": "object",
+                        "required": ["sectionId", "title", "content", "order"],
+                        "properties": {
+                            "sectionId": {"bsonType": "string", "minLength": 1},
+                            "title": {"bsonType": "string", "minLength": 1},
+                            "content": {"bsonType": "string", "minLength": 1},
+                            "order": {"bsonType": "int"},
+                            "updatedBy": {"bsonType": "string"},
+                            "updatedAt": {"bsonType": "date"},
+                        },
+                    },
+                },
+            },
+        }
+    }
+
+    if LEARNING_MODULES_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": LEARNING_MODULES_COLLECTION,
+                "validator": learning_modules_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(LEARNING_MODULES_COLLECTION, validator=learning_modules_validator)
 
     questions_validator = {
         "$jsonSchema": {
@@ -141,6 +197,9 @@ def main() -> None:
         db.create_collection(LEARNING_QUESTION_ATTEMPTS_COLLECTION, validator=attempts_validator)
 
     db[LEARNING_QUESTIONS_COLLECTION].create_index([("moduleId", ASCENDING), ("order", ASCENDING)])
+    db[LEARNING_MODULES_COLLECTION].create_index([("moduleId", ASCENDING)], unique=True)
+    db[LEARNING_MODULES_COLLECTION].create_index([("order", ASCENDING), ("moduleId", ASCENDING)])
+    db[LEARNING_MODULES_COLLECTION].create_index([("isPublished", ASCENDING), ("order", ASCENDING)])
     db[LEARNING_QUESTION_ATTEMPTS_COLLECTION].create_index(
         [("userEmail", ASCENDING), ("moduleId", ASCENDING), ("submittedAt", ASCENDING)]
     )
@@ -150,6 +209,15 @@ def main() -> None:
     if _devops_seed and qcoll.count_documents({"moduleId": "devops-intro"}) == 0:
         qcoll.insert_many([dict(row) for row in _devops_seed])
         print("[OK] Seeded sample questions for module 'devops-intro'.")
+
+    mcoll = db[LEARNING_MODULES_COLLECTION]
+    for module in BUILTIN_LEARNING_MODULES:
+        module_id = module.get("moduleId")
+        if not module_id:
+            continue
+        if mcoll.count_documents({"moduleId": module_id}) == 0:
+            mcoll.insert_one(dict(module))
+            print(f"[OK] Seeded learning module '{module_id}'.")
 
     print(f"\nDatabase '{DATABASE_NAME}' is ready.")
     client.close()

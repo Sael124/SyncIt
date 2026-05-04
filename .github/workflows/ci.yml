@@ -62,7 +62,7 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          python -m compileall -q app.py db.py learning_questions_defaults.py learning_questions_service.py main.py user_service.py wsgi.py setup_sincit_db.py tests
+          python -m compileall -q app.py db.py learning_modules_defaults.py learning_modules_service.py learning_questions_defaults.py learning_questions_service.py main.py user_service.py wsgi.py setup_sincit_db.py tests
 
       - name: Build summary
         if: success()
@@ -159,8 +159,9 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/login")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/session/me")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/modules")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/health/db")" = "200"
-          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert "learning_questions" in (d.get("collections") or {}), d'
+          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d'
 
       - name: Show server log on failure
         if: failure()
@@ -253,6 +254,8 @@ jobs:
           zip -r "dist/syncit-${{ github.sha }}.zip" \
             app.py \
             db.py \
+            learning_modules_defaults.py \
+            learning_modules_service.py \
             learning_questions_defaults.py \
             learning_questions_service.py \
             main.py \
