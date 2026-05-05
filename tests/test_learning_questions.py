@@ -149,8 +149,6 @@ class LearningQuestionsApiTests(unittest.TestCase):
         self.assertEqual(qr.get("moduleId"), "devops-intro")
         self.assertEqual(qr.get("userEmail"), "quizstu@example.com")
 
-    def test_submit_wrong_answer_feedback(self):
-        
     def test_submit_wrong_answer_feedback_includes_suggestion(self):
         _login_student(self.client, self.users)
         qid = _seed_devops_question(self.questions)
@@ -164,19 +162,13 @@ class LearningQuestionsApiTests(unittest.TestCase):
         body = res.get_json()
         results = body.get("results") or []
         self.assertFalse(results[0].get("correct"))
-        self.assertEqual(results[0].get("feedback"), "Try again.")
-        sm = body.get("summary") or {}
-        self.assertEqual(sm.get("scorePercent"), 0)
-        self.assertEqual(sm.get("incorrect"), 1)
-        results = res.get_json().get("results") or []
-
-        self.assertEqual(len(results), 1)
-        self.assertFalse(results[0].get("correct"))
-
         feedback = results[0].get("feedback") or ""
         self.assertIn("Try again.", feedback)
         self.assertIn("Suggestion:", feedback)
         self.assertIn("Sample?", feedback)
+        sm = body.get("summary") or {}
+        self.assertEqual(sm.get("scorePercent"), 0)
+        self.assertEqual(sm.get("incorrect"), 1)
 
     def test_submit_rejects_empty_answers(self):
         _login_student(self.client, self.users)

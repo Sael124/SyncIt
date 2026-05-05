@@ -62,8 +62,7 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          # Top-level modules + tests/ (includes test_quiz_score_qa.py and other test_*.py).
-          python -m compileall -q app.py db.py learning_questions_defaults.py learning_questions_service.py main.py user_service.py wsgi.py setup_sincit_db.py tests
+          # Top-level modules + tests/ (includes learning modules + quiz tests).
           python -m compileall -q app.py db.py learning_modules_defaults.py learning_modules_service.py learning_questions_defaults.py learning_questions_service.py main.py user_service.py wsgi.py setup_sincit_db.py tests
 
       - name: Build summary

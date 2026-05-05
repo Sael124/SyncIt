@@ -33,7 +33,7 @@ from learning_questions_service import (
     get_quiz_result_detail,
     list_questions_for_module,
     list_quiz_results_for_user,
-from learning_questions_service import evaluate_submission, list_questions_for_module
+)
 from learning_modules_service import (
     get_published_module,
     list_all_modules_for_admin,
@@ -109,19 +109,6 @@ def create_app(
     def _resolve_learning_collections():
         nonlocal learning_q_coll, learning_att_coll, learning_results_coll
         if learning_q_coll is not None and learning_att_coll is not None and learning_results_coll is not None:
-    def _resolve_learning_modules_collection():
-        nonlocal learning_modules_coll
-        if learning_modules_coll is not None:
-            return None
-        try:
-            learning_modules_coll = manager.get_learning_modules_collection()
-            return None
-        except ConnectionError:
-            return (jsonify({"error": "database connection unavailable."}), 503)
-
-    def _resolve_learning_questions_collections():
-        nonlocal learning_q_coll, learning_att_coll
-        if learning_q_coll is not None and learning_att_coll is not None:
             return None
         try:
             if learning_q_coll is None:
@@ -133,6 +120,19 @@ def create_app(
             return None
         except ConnectionError:
             return (jsonify({"error": "database connection unavailable."}), 503)
+
+    def _resolve_learning_modules_collection():
+        nonlocal learning_modules_coll
+        if learning_modules_coll is not None:
+            return None
+        try:
+            learning_modules_coll = manager.get_learning_modules_collection()
+            return None
+        except ConnectionError:
+            return (jsonify({"error": "database connection unavailable."}), 503)
+
+    def _resolve_learning_questions_collections():
+        return _resolve_learning_collections()
 
     def _get_collection_or_error():
         nonlocal collection
