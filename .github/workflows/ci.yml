@@ -62,6 +62,7 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
+          # Top-level modules + tests/ (includes test_quiz_score_qa.py and other test_*.py).
           python -m compileall -q app.py db.py learning_questions_defaults.py learning_questions_service.py main.py user_service.py wsgi.py setup_sincit_db.py tests
 
       - name: Build summary
@@ -161,6 +162,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/session/me")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/health/db")" = "200"
           curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert "learning_questions" in (d.get("collections") or {}), d'
+          # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/learn/devops-intro")" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/quiz-results")" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/quiz-results")" = "401"
 
       - name: Show server log on failure
         if: failure()
@@ -181,7 +186,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "Server startup, MongoDB health (\`/api/health/db\`), and core route checks passed on port **${PORT}**."
+            echo "Server startup, MongoDB health (\`/api/health/db\`), learner HTML redirects, quiz-results API 401, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

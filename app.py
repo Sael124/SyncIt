@@ -20,13 +20,19 @@ from db import (
     DATABASE_NAME,
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
+    LEARNING_QUIZ_RESULTS_COLLECTION,
     USERS_COLLECTION,
     MongoConnectionManager,
 )
 from bson import ObjectId
 from bson.errors import InvalidId
 
-from learning_questions_service import evaluate_submission, list_questions_for_module
+from learning_questions_service import (
+    evaluate_submission,
+    get_quiz_result_detail,
+    list_questions_for_module,
+    list_quiz_results_for_user,
+)
 from user_service import (
     DEFAULT_REGISTRATION_ROLE,
     PRIVILEGED_ROLES,
@@ -42,12 +48,20 @@ from user_service import (
 
 logger = logging.getLogger(__name__)
 
+# Display titles for learning module ids (aligned with `/learn/<module_id>`).
+LEARNING_MODULE_TITLES = {
+    "devops-intro": "DevOps fundamentals",
+    "git-collab": "Git collaboration",
+    "cicd-lab": "CI/CD lab",
+}
+
 
 def create_app(
     users_collection: Any = None,
     db_manager: Any = None,
     learning_questions_collection: Any = None,
     learning_question_attempts_collection: Any = None,
+    learning_quiz_results_collection: Any = None,
 ) -> Flask:
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.url_map.strict_slashes = False
@@ -81,16 +95,19 @@ def create_app(
 
     learning_q_coll = learning_questions_collection
     learning_att_coll = learning_question_attempts_collection
+    learning_results_coll = learning_quiz_results_collection
 
     def _resolve_learning_collections():
-        nonlocal learning_q_coll, learning_att_coll
-        if learning_q_coll is not None and learning_att_coll is not None:
+        nonlocal learning_q_coll, learning_att_coll, learning_results_coll
+        if learning_q_coll is not None and learning_att_coll is not None and learning_results_coll is not None:
             return None
         try:
             if learning_q_coll is None:
                 learning_q_coll = manager.get_learning_questions_collection()
             if learning_att_coll is None:
                 learning_att_coll = manager.get_learning_question_attempts_collection()
+            if learning_results_coll is None:
+                learning_results_coll = manager.get_learning_quiz_results_collection()
             return None
         except ConnectionError:
             return (jsonify({"error": "database connection unavailable."}), 503)
@@ -263,6 +280,10 @@ def create_app(
         if not module:
             return _html_no_cache("dashboard_student.html")
 
+        _ph = "0" * 24
+        _detail_url = url_for("student_quiz_result_page", submission_id=_ph)
+        quiz_result_url_prefix = _detail_url[: -len(_ph)] if len(_detail_url) >= len(_ph) else _detail_url
+
         response = make_response(
             render_template(
                 "module_learning.html",
@@ -272,6 +293,55 @@ def create_app(
                 module_sections=module["sections"],
                 questions_api_url=url_for("api_student_module_questions", module_id=module_id),
                 answers_api_url=url_for("api_student_module_answers", module_id=module_id),
+                quiz_result_url_prefix=quiz_result_url_prefix,
+            )
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return response
+
+    @app.route("/quiz-results", methods=["GET"])
+    def student_quiz_results_list_page():
+        if not _session_email():
+            return _redirect_to_login()
+        role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        if role in PRIVILEGED_ROLES:
+            return redirect(url_for("dashboard_admin"))
+        _ph = "0" * 24
+        _detail_full = url_for("student_quiz_result_page", submission_id=_ph)
+        quiz_detail_url_prefix = _detail_full[: -len(_ph)] if len(_detail_full) >= len(_ph) else _detail_full
+        response = make_response(
+            render_template(
+                "quiz_results.html",
+                module_titles=LEARNING_MODULE_TITLES,
+                quiz_results_api_url=url_for("api_student_quiz_results_list"),
+                dashboard_url=url_for("dashboard_student"),
+                quiz_detail_url_prefix=quiz_detail_url_prefix,
+            )
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return response
+
+    @app.route("/quiz-results/<submission_id>", methods=["GET"])
+    def student_quiz_result_page(submission_id: str):
+        if not _session_email():
+            return _redirect_to_login()
+        role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        if role in PRIVILEGED_ROLES:
+            return redirect(url_for("dashboard_admin"))
+        response = make_response(
+            render_template(
+                "quiz_result.html",
+                submission_id=submission_id,
+                module_titles=LEARNING_MODULE_TITLES,
+                detail_api_url=url_for("api_student_quiz_result_detail", submission_id=submission_id),
+                questions_url_template=url_for(
+                    "api_student_module_questions", module_id="__MODULE_ID__"
+                ),
+                learn_url_template=url_for("student_module_page", module_id="__MODULE_ID__"),
+                quiz_results_list_url=url_for("student_quiz_results_list_page"),
+                dashboard_url=url_for("dashboard_student"),
             )
         )
         response.headers["Cache-Control"] = "no-store, max-age=0"
@@ -304,6 +374,7 @@ def create_app(
             result = evaluate_submission(
                 learning_q_coll,
                 learning_att_coll,
+                learning_results_coll,
                 user_email=_session_email(),
                 module_id=module_id,
                 payload=payload,
@@ -311,6 +382,64 @@ def create_app(
         except Exception as exc:
             logger.exception("api_student_module_answers failed")
             body: dict = {"error": "Unexpected server error while grading answers."}
+            if current_app.debug:
+                body["detail"] = str(exc)
+            return jsonify(body), 500
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
+    @app.route("/api/student/quiz-results/<submission_id>", methods=["GET"])
+    def api_student_quiz_result_detail(submission_id: str):
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_collections()
+        if err:
+            return err
+        try:
+            result = get_quiz_result_detail(
+                learning_results_coll,
+                learning_att_coll,
+                user_email=_session_email(),
+                submission_id=submission_id,
+            )
+        except Exception as exc:
+            logger.exception("api_student_quiz_result_detail failed")
+            body: dict = {"error": "Unexpected server error while loading quiz result."}
+            if current_app.debug:
+                body["detail"] = str(exc)
+            return jsonify(body), 500
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
+    @app.route("/api/student/quiz-results", methods=["GET"])
+    def api_student_quiz_results_list():
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_collections()
+        if err:
+            return err
+        module_filter = request.args.get("module_id") or request.args.get("moduleId") or ""
+        limit_raw = request.args.get("limit")
+        limit_val = 50
+        if limit_raw is not None and str(limit_raw).strip() != "":
+            try:
+                limit_val = int(limit_raw)
+            except ValueError:
+                return jsonify({"error": "limit must be an integer."}), 400
+        try:
+            result = list_quiz_results_for_user(
+                learning_results_coll,
+                user_email=_session_email(),
+                module_id=module_filter or None,
+                limit=limit_val,
+            )
+        except Exception as exc:
+            logger.exception("api_student_quiz_results_list failed")
+            body: dict = {"error": "Unexpected server error while loading quiz results."}
             if current_app.debug:
                 body["detail"] = str(exc)
             return jsonify(body), 500
@@ -583,6 +712,7 @@ def create_app(
                 "users": USERS_COLLECTION,
                 "learning_questions": LEARNING_QUESTIONS_COLLECTION,
                 "learning_question_attempts": LEARNING_QUESTION_ATTEMPTS_COLLECTION,
+                "learning_quiz_results": LEARNING_QUIZ_RESULTS_COLLECTION,
             },
         }
         if not ok:

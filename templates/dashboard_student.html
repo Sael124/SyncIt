@@ -11,7 +11,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>My dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=18" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=21" />
   </head>
   <body class="syncit syncit-student-body">
     <div class="syncit-student-shell">
@@ -51,6 +51,14 @@
           <h2 class="syncit-student-section-title" id="modules-heading">Learning modules</h2>
           <p class="syncit-student-section-lead">Jump into a module. More content will connect here as the course grows.</p>
           <div class="syncit-student-modules" id="dash-modules"></div>
+        </section>
+
+        <section class="syncit-student-section" aria-labelledby="quiz-results-heading">
+          <h2 class="syncit-student-section-title" id="quiz-results-heading">Quiz results</h2>
+          <p class="syncit-student-section-lead">
+            Review scores and answer summaries from module quizzes.
+            <a class="syncit-quiz-results-dash-link" href="{{ url_for('student_quiz_results_list_page') }}">View quiz results</a>
+          </p>
         </section>
 
         <section class="syncit-student-section" aria-labelledby="history-heading">

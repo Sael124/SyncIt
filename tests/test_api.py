@@ -438,6 +438,64 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/dashboard/admin", response.headers.get("Location", ""))
 
+    def test_quiz_results_list_page_requires_authentication(self):
+        response = self.client.get("/quiz-results", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers.get("Location", ""))
+
+    def test_quiz_results_list_page_loads_for_student(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "qrlistu",
+                "email": "qrlist@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "qrlist@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/quiz-results")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Quiz results", response.data)
+
+    def test_quiz_result_detail_page_loads_for_student(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "qrdetu",
+                "email": "qrdet@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "qrdet@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/quiz-results/507f1f77bcf86cd799439011")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Quiz result", response.data)
+
+    def test_quiz_results_list_page_redirects_admin_to_admin_dashboard(self):
+        from user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "qradminx",
+                "email": "qradminx@example.com",
+                "passwordHash": hash_password("QrAdminx999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "qradminx@example.com", "password": "QrAdminx999!"},
+        )
+        response = self.client.get("/quiz-results", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/dashboard/admin", response.headers.get("Location", ""))
+
     def test_api_dashboard_requires_login(self):
         response = self.client.get("/api/dashboard")
         self.assertEqual(response.status_code, 401)
@@ -907,6 +965,9 @@ class FakeDbManager:
         raise ConnectionError("db unavailable")
 
     def get_learning_question_attempts_collection(self):
+        raise ConnectionError("db unavailable")
+
+    def get_learning_quiz_results_collection(self):
         raise ConnectionError("db unavailable")
 
     def check_connection(self):

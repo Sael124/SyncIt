@@ -10,6 +10,7 @@ from db import (
     DATABASE_NAME,
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
+    LEARNING_QUIZ_RESULTS_COLLECTION,
     USERS_COLLECTION,
 )
 
@@ -124,6 +125,36 @@ def main() -> None:
                 "selectedOptionId": {"bsonType": "string"},
                 "correct": {"bsonType": "bool"},
                 "submittedAt": {"bsonType": "date"},
+                "quizSubmissionId": {"bsonType": "objectId"},
+            },
+        }
+    }
+
+    quiz_results_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": [
+                "userEmail",
+                "moduleId",
+                "submittedAt",
+                "graded",
+                "correct",
+                "incorrect",
+                "scorePercent",
+                "totalInModule",
+                "answerCount",
+            ],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "userEmail": {"bsonType": "string", "minLength": 3},
+                "moduleId": {"bsonType": "string", "minLength": 1},
+                "submittedAt": {"bsonType": "date"},
+                "graded": {"bsonType": "int", "minimum": 0},
+                "correct": {"bsonType": "int", "minimum": 0},
+                "incorrect": {"bsonType": "int", "minimum": 0},
+                "scorePercent": {"bsonType": "int", "minimum": 0, "maximum": 100},
+                "totalInModule": {"bsonType": "int", "minimum": 0},
+                "answerCount": {"bsonType": "int", "minimum": 0},
             },
         }
     }
@@ -140,8 +171,24 @@ def main() -> None:
     else:
         db.create_collection(LEARNING_QUESTION_ATTEMPTS_COLLECTION, validator=attempts_validator)
 
+    if LEARNING_QUIZ_RESULTS_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": LEARNING_QUIZ_RESULTS_COLLECTION,
+                "validator": quiz_results_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(LEARNING_QUIZ_RESULTS_COLLECTION, validator=quiz_results_validator)
+
     db[LEARNING_QUESTIONS_COLLECTION].create_index([("moduleId", ASCENDING), ("order", ASCENDING)])
     db[LEARNING_QUESTION_ATTEMPTS_COLLECTION].create_index(
+        [("userEmail", ASCENDING), ("moduleId", ASCENDING), ("submittedAt", ASCENDING)]
+    )
+    db[LEARNING_QUESTION_ATTEMPTS_COLLECTION].create_index([("quizSubmissionId", ASCENDING)])
+    db[LEARNING_QUIZ_RESULTS_COLLECTION].create_index(
         [("userEmail", ASCENDING), ("moduleId", ASCENDING), ("submittedAt", ASCENDING)]
     )
 

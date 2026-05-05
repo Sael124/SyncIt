@@ -7,6 +7,7 @@ from bson import ObjectId
 from tests.fake_collection import (
     FakeLearningQuestionAttemptsCollection,
     FakeLearningQuestionsCollection,
+    FakeLearningQuizResultsCollection,
     FakeUsersCollection,
 )
 
@@ -49,10 +50,12 @@ class LearningQuestionsApiTests(unittest.TestCase):
         self.users = FakeUsersCollection()
         self.questions = FakeLearningQuestionsCollection()
         self.attempts = FakeLearningQuestionAttemptsCollection()
+        self.quiz_results = FakeLearningQuizResultsCollection()
         self.app = create_app(
             users_collection=self.users,
             learning_questions_collection=self.questions,
             learning_question_attempts_collection=self.attempts,
+            learning_quiz_results_collection=self.quiz_results,
         )
         self.client = self.app.test_client()
 
@@ -118,9 +121,12 @@ class LearningQuestionsApiTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         body = res.get_json()
         self.assertEqual(body.get("moduleId"), "devops-intro")
+        self.assertIn("submissionId", body)
         summary = body.get("summary") or {}
         self.assertEqual(summary.get("correct"), 1)
         self.assertEqual(summary.get("graded"), 1)
+        self.assertEqual(summary.get("incorrect"), 0)
+        self.assertEqual(summary.get("scorePercent"), 100)
         self.assertEqual(summary.get("totalInModule"), 1)
         results = body.get("results") or []
         self.assertEqual(len(results), 1)
@@ -133,6 +139,15 @@ class LearningQuestionsApiTests(unittest.TestCase):
         self.assertEqual(att.get("selectedOptionId"), "r")
         self.assertEqual(att.get("moduleId"), "devops-intro")
         self.assertEqual(att.get("userEmail"), "quizstu@example.com")
+        self.assertEqual(att.get("quizSubmissionId"), self.quiz_results._docs[0].get("_id"))
+
+        self.assertEqual(len(self.quiz_results._docs), 1)
+        qr = self.quiz_results._docs[0]
+        self.assertEqual(qr.get("graded"), 1)
+        self.assertEqual(qr.get("correct"), 1)
+        self.assertEqual(qr.get("scorePercent"), 100)
+        self.assertEqual(qr.get("moduleId"), "devops-intro")
+        self.assertEqual(qr.get("userEmail"), "quizstu@example.com")
 
     def test_submit_wrong_answer_feedback(self):
         _login_student(self.client, self.users)
@@ -142,9 +157,13 @@ class LearningQuestionsApiTests(unittest.TestCase):
             json={"answers": [{"questionId": qid, "selectedOptionId": "w"}]},
         )
         self.assertEqual(res.status_code, 200)
-        results = res.get_json().get("results") or []
+        body = res.get_json()
+        results = body.get("results") or []
         self.assertFalse(results[0].get("correct"))
         self.assertEqual(results[0].get("feedback"), "Try again.")
+        sm = body.get("summary") or {}
+        self.assertEqual(sm.get("scorePercent"), 0)
+        self.assertEqual(sm.get("incorrect"), 1)
 
     def test_submit_rejects_empty_answers(self):
         _login_student(self.client, self.users)
@@ -168,6 +187,78 @@ class LearningQuestionsApiTests(unittest.TestCase):
         results = res.get_json().get("results") or []
         self.assertFalse(results[0].get("correct"))
         self.assertIn("not found", results[0].get("feedback", "").lower())
+
+    def test_get_quiz_results_list_requires_login(self):
+        res = self.client.get("/api/student/quiz-results")
+        self.assertEqual(res.status_code, 401)
+
+    def test_get_quiz_results_list_and_detail(self):
+        _login_student(self.client, self.users)
+        list_empty = self.client.get("/api/student/quiz-results")
+        self.assertEqual(list_empty.status_code, 200)
+        self.assertEqual((list_empty.get_json() or {}).get("results"), [])
+
+        qid = _seed_devops_question(self.questions)
+        sub = self.client.post(
+            "/api/student/modules/devops-intro/answers",
+            json={"answers": [{"questionId": qid, "selectedOptionId": "r"}]},
+        )
+        self.assertEqual(sub.status_code, 200)
+        sid = sub.get_json().get("submissionId")
+        self.assertTrue(sid)
+
+        listed = self.client.get("/api/student/quiz-results")
+        self.assertEqual(listed.status_code, 200)
+        body = listed.get_json() or {}
+        results = body.get("results") or []
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].get("submissionId"), sid)
+        self.assertEqual(results[0].get("moduleId"), "devops-intro")
+        self.assertEqual(results[0].get("scorePercent"), 100)
+
+        filtered = self.client.get("/api/student/quiz-results?module_id=devops-intro")
+        self.assertEqual(len((filtered.get_json() or {}).get("results") or []), 1)
+        other_mod = self.client.get("/api/student/quiz-results?module_id=other-module")
+        self.assertEqual((other_mod.get_json() or {}).get("results"), [])
+
+        detail = self.client.get(f"/api/student/quiz-results/{sid}")
+        self.assertEqual(detail.status_code, 200)
+        djson = detail.get_json() or {}
+        summ = djson.get("summary") or {}
+        self.assertEqual(summ.get("submissionId"), sid)
+        self.assertEqual(summ.get("correct"), 1)
+        attempts = djson.get("attempts") or []
+        self.assertEqual(len(attempts), 1)
+        self.assertTrue(attempts[0].get("correct"))
+        self.assertEqual(attempts[0].get("questionId"), qid)
+
+    def test_get_quiz_result_detail_invalid_id(self):
+        _login_student(self.client, self.users)
+        res = self.client.get("/api/student/quiz-results/not-an-object-id")
+        self.assertEqual(res.status_code, 400)
+
+    def test_get_quiz_result_detail_not_found(self):
+        _login_student(self.client, self.users)
+        res = self.client.get(f"/api/student/quiz-results/{ObjectId()}")
+        self.assertEqual(res.status_code, 404)
+
+    def test_get_quiz_results_forbidden_for_admin(self):
+        from user_service import hash_password
+
+        self.users.insert_one(
+            {
+                "userName": "qradmin",
+                "email": "qradmin@example.com",
+                "passwordHash": hash_password("QrAdmin999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "qradmin@example.com", "password": "QrAdmin999!"},
+        )
+        res = self.client.get("/api/student/quiz-results")
+        self.assertEqual(res.status_code, 403)
 
 
 if __name__ == "__main__":
