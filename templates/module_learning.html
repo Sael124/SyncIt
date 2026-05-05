@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{{ module_title }} — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=19" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=21" />
   </head>
   <body class="syncit syncit-student-body">
     <main class="syncit-student-shell">
@@ -74,7 +74,12 @@
                 </button>
               </div>
             </form>
-            <div class="syncit-module-quiz-feedback" id="module-quiz-feedback" hidden></div>
+            <div
+              class="syncit-module-quiz-feedback"
+              id="module-quiz-feedback"
+              hidden
+              aria-live="polite"
+            ></div>
           </section>
         </div>
       </section>
@@ -84,6 +89,7 @@
         var moduleDetailsUrl = {{ module_details_api_url | tojson }};
         var questionsUrl = {{ questions_api_url | tojson }};
         var answersUrl = {{ answers_api_url | tojson }};
+        var quizResultUrlPrefix = {{ quiz_result_url_prefix | tojson }};
         var sections = {{ module_sections | tojson }};
         var total = sections.length;
         var current = 0;
@@ -381,11 +387,39 @@
               }
               var summary = (o.body && o.body.summary) || {};
               var results = (o.body && o.body.results) || [];
-              var head = document.createElement("p");
-              head.className = "syncit-module-quiz-summary";
               var graded = summary.graded != null ? summary.graded : results.length;
               var correct = summary.correct != null ? summary.correct : 0;
+              var pct =
+                summary.scorePercent != null && summary.scorePercent !== undefined
+                  ? Number(summary.scorePercent)
+                  : graded > 0
+                    ? Math.round((100 * correct) / graded)
+                    : 0;
               var totalMod = summary.totalInModule != null ? summary.totalInModule : graded;
+
+              var scoreWrap = document.createElement("div");
+              scoreWrap.className = "syncit-module-quiz-score";
+              var scorePctEl = document.createElement("p");
+              scorePctEl.className = "syncit-module-quiz-score-value";
+              scorePctEl.textContent = String(pct) + "%";
+              var scoreLbl = document.createElement("p");
+              scoreLbl.className = "syncit-module-quiz-score-label";
+              scoreLbl.textContent = "Your score";
+              var scoreSub = document.createElement("p");
+              scoreSub.className = "syncit-module-quiz-score-sub";
+              scoreSub.textContent =
+                String(correct) + " of " + String(graded) + " answered correctly";
+              if (totalMod > graded) {
+                scoreSub.textContent +=
+                  " · " + String(totalMod) + " questions in this module";
+              }
+              scoreWrap.appendChild(scoreLbl);
+              scoreWrap.appendChild(scorePctEl);
+              scoreWrap.appendChild(scoreSub);
+              quizFeedback.appendChild(scoreWrap);
+
+              var head = document.createElement("p");
+              head.className = "syncit-module-quiz-summary";
               var extra =
                 totalMod > graded
                   ? " This module has " + String(totalMod) + " questions in total."
@@ -411,6 +445,17 @@
                 ul.appendChild(li);
               });
               quizFeedback.appendChild(ul);
+              var sid = o.body && o.body.submissionId;
+              if (sid && quizResultUrlPrefix) {
+                var nav = document.createElement("p");
+                nav.className = "syncit-module-quiz-results-link-wrap";
+                var link = document.createElement("a");
+                link.className = "syncit-module-quiz-results-page-link";
+                link.href = quizResultUrlPrefix + encodeURIComponent(sid);
+                link.textContent = "Open full results page";
+                nav.appendChild(link);
+                quizFeedback.appendChild(nav);
+              }
               quizFeedback.hidden = false;
             })
             .catch(function () {

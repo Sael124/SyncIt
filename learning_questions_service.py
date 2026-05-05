@@ -14,6 +14,130 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _isoformat_submitted(value: Any) -> Optional[str]:
+    """UTC-ish ISO string for JSON APIs."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        dt = value
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.isoformat().replace("+00:00", "Z")
+    return str(value)
+
+
+def list_quiz_results_for_user(
+    quiz_results_collection: Any,
+    *,
+    user_email: str,
+    module_id: Optional[str] = None,
+    limit: int = 50,
+) -> Dict[str, Any]:
+    """Return stored quiz submission summaries for one learner, newest first."""
+    email = (user_email or "").strip().lower()
+    if not email:
+        return {"ok": False, "error": "user_email is required.", "status": 400}
+
+    query: Dict[str, Any] = {"userEmail": email}
+    mid = (module_id or "").strip()
+    if mid:
+        query["moduleId"] = mid
+
+    try:
+        lim = max(1, min(int(limit), 200))
+    except (TypeError, ValueError):
+        lim = 50
+
+    try:
+        cur = quiz_results_collection.find(query).sort([("submittedAt", -1)]).limit(lim)
+        raw = list(cur)
+    except Exception as exc:
+        logger.exception("list_quiz_results_for_user failed")
+        return {"ok": False, "error": "could not load quiz results.", "status": 500, "detail": str(exc)}
+
+    items: List[Dict[str, Any]] = []
+    for doc in raw:
+        oid = doc.get("_id")
+        items.append(
+            {
+                "submissionId": str(oid) if oid is not None else "",
+                "moduleId": str(doc.get("moduleId", "")),
+                "submittedAt": _isoformat_submitted(doc.get("submittedAt")),
+                "graded": int(doc.get("graded") or 0),
+                "correct": int(doc.get("correct") or 0),
+                "incorrect": int(doc.get("incorrect") or 0),
+                "scorePercent": int(doc.get("scorePercent") or 0),
+                "totalInModule": int(doc.get("totalInModule") or 0),
+                "answerCount": int(doc.get("answerCount") or 0),
+            }
+        )
+
+    return {"ok": True, "data": {"results": items}, "status": 200}
+
+
+def get_quiz_result_detail(
+    quiz_results_collection: Any,
+    attempts_collection: Any,
+    *,
+    user_email: str,
+    submission_id: str,
+) -> Dict[str, Any]:
+    """Return one quiz submission summary plus per-question rows for the owning learner only."""
+    email = (user_email or "").strip().lower()
+    sid = (submission_id or "").strip()
+    if not email:
+        return {"ok": False, "error": "user_email is required.", "status": 400}
+    if not sid:
+        return {"ok": False, "error": "submission_id is required.", "status": 400}
+
+    try:
+        oid = ObjectId(sid)
+    except InvalidId:
+        return {"ok": False, "error": "submission_id is invalid.", "status": 400}
+
+    try:
+        doc = quiz_results_collection.find_one({"_id": oid, "userEmail": email})
+    except Exception as exc:
+        logger.exception("get_quiz_result_detail find_one failed")
+        return {"ok": False, "error": "could not load quiz result.", "status": 500, "detail": str(exc)}
+
+    if not doc:
+        return {"ok": False, "error": "quiz result not found.", "status": 404}
+
+    summary = {
+        "submissionId": str(doc.get("_id", "")),
+        "moduleId": str(doc.get("moduleId", "")),
+        "submittedAt": _isoformat_submitted(doc.get("submittedAt")),
+        "graded": int(doc.get("graded") or 0),
+        "correct": int(doc.get("correct") or 0),
+        "incorrect": int(doc.get("incorrect") or 0),
+        "scorePercent": int(doc.get("scorePercent") or 0),
+        "totalInModule": int(doc.get("totalInModule") or 0),
+        "answerCount": int(doc.get("answerCount") or 0),
+    }
+
+    attempts_out: List[Dict[str, Any]] = []
+    try:
+        ac = attempts_collection.find({"quizSubmissionId": oid, "userEmail": email}).sort(
+            [("questionId", 1)]
+        )
+        for a in ac:
+            qoid = a.get("questionId")
+            attempts_out.append(
+                {
+                    "questionId": str(qoid) if qoid is not None else "",
+                    "selectedOptionId": str(a.get("selectedOptionId", "")),
+                    "correct": bool(a.get("correct")),
+                    "submittedAt": _isoformat_submitted(a.get("submittedAt")),
+                }
+            )
+    except Exception as exc:
+        logger.exception("get_quiz_result_detail attempts find failed")
+        return {"ok": False, "error": "could not load attempt details.", "status": 500, "detail": str(exc)}
+
+    return {"ok": True, "data": {"summary": summary, "attempts": attempts_out}, "status": 200}
+
+
 def sanitize_question(doc: Dict[str, Any]) -> Dict[str, Any]:
     """Shape for clients: no correct answer or staff-only fields."""
     oid = doc.get("_id")
@@ -75,6 +199,7 @@ def _feedback_with_suggestion(feedback: str, prompt: str) -> str:
 def evaluate_submission(
     questions_collection: Any,
     attempts_collection: Any,
+    quiz_results_collection: Any,
     *,
     user_email: str,
     module_id: str,
@@ -154,11 +279,21 @@ def evaluate_submission(
                 "questionId": oid,
                 "selectedOptionId": selected,
                 "correct": is_correct,
-                "submittedAt": _utcnow(),
             }
         )
 
+    graded_n = len(attempt_docs)
+    incorrect_n = graded_n - correct_count
+    score_percent = round(100 * correct_count / graded_n) if graded_n > 0 else 0
+
+    submission_id: Optional[ObjectId] = None
+    batch_time = _utcnow()
+
     if attempt_docs:
+        submission_id = ObjectId()
+        for doc in attempt_docs:
+            doc["submittedAt"] = batch_time
+            doc["quizSubmissionId"] = submission_id
         try:
             attempts_collection.insert_many(attempt_docs)
         except Exception as exc:
@@ -170,14 +305,41 @@ def evaluate_submission(
                 "detail": str(exc),
             }
 
-    data = {
+        summary_doc = {
+            "_id": submission_id,
+            "userEmail": email,
+            "moduleId": mid,
+            "submittedAt": batch_time,
+            "graded": graded_n,
+            "correct": correct_count,
+            "incorrect": incorrect_n,
+            "scorePercent": score_percent,
+            "totalInModule": len(by_id),
+            "answerCount": len(answers),
+        }
+        try:
+            quiz_results_collection.insert_one(summary_doc)
+        except Exception as exc:
+            logger.exception("evaluate_submission quiz_results insert_one failed")
+            return {
+                "ok": False,
+                "error": "could not save quiz results.",
+                "status": 500,
+                "detail": str(exc),
+            }
+
+    data: Dict[str, Any] = {
         "moduleId": mid,
         "summary": {
             "answerCount": len(answers),
-            "graded": len(attempt_docs),
+            "graded": graded_n,
             "correct": correct_count,
+            "incorrect": incorrect_n,
             "totalInModule": len(by_id),
+            "scorePercent": score_percent,
         },
         "results": results,
     }
+    if submission_id is not None:
+        data["submissionId"] = str(submission_id)
     return {"ok": True, "data": data, "status": 200}

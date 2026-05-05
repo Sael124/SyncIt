@@ -158,6 +158,33 @@ class FakeLearningQuestionsCollection:
         return _FakeLearningQuestionsCursor(matched)
 
 
+class _FakeMongoSortCursor:
+    """Minimal PyMongo-like cursor with sort() and limit() for tests."""
+
+    def __init__(self, docs: List[Dict]):
+        self._docs = list(docs)
+
+    def sort(self, key_list):
+        for field, direction in key_list or []:
+            reverse = direction < 0
+
+            def sort_key(d):
+                v = d.get(field)
+                if isinstance(v, ObjectId):
+                    return str(v)
+                return v if v is not None else ""
+
+            self._docs = sorted(self._docs, key=sort_key, reverse=reverse)
+        return self
+
+    def limit(self, n: int):
+        self._docs = self._docs[: int(n)]
+        return self
+
+    def __iter__(self):
+        return iter(self._docs)
+
+
 class FakeLearningQuestionAttemptsCollection:
     def __init__(self):
         self._docs: List[Dict] = []
@@ -171,6 +198,42 @@ class FakeLearningQuestionAttemptsCollection:
             ids.append(nd["_id"])
         return SimpleNamespace(inserted_ids=ids)
 
+    def find(self, filter_dict: Optional[Dict[str, Any]] = None):
+        filter_dict = filter_dict or {}
+        matched = [dict(d) for d in self._docs if all(d.get(k) == v for k, v in filter_dict.items())]
+        return _FakeMongoSortCursor(matched)
+
+
+class FakeLearningQuizResultsCollection:
+    """In-memory stand-in for `learning_quiz_results` (one summary row per quiz submission)."""
+
+    def __init__(self):
+        self._docs: List[Dict] = []
+
+    def insert_one(self, doc: Dict):
+        nd = dict(doc)
+        oid = nd.get("_id")
+        if oid is None:
+            oid = ObjectId()
+            nd["_id"] = oid
+        self._docs.append(nd)
+        return SimpleNamespace(inserted_id=oid)
+
+    def find(self, filter_dict: Optional[Dict[str, Any]] = None):
+        filter_dict = filter_dict or {}
+        matched = [dict(d) for d in self._docs if all(d.get(k) == v for k, v in filter_dict.items())]
+        return _FakeMongoSortCursor(matched)
+
+    def find_one(self, query: Dict[str, Any]):
+        for doc in self._docs:
+            matched = True
+            for k, v in query.items():
+                if doc.get(k) != v:
+                    matched = False
+                    break
+            if matched:
+                return dict(doc)
+        return None
 
 class _FakeLearningModulesCursor:
     def __init__(self, docs):
