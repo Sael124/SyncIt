@@ -96,6 +96,7 @@
     <script>
       (function () {
         var homeUrl = {{ url_for("api_student_home") | tojson }};
+        var modulesUrl = {{ url_for("api_student_modules") | tojson }};
         var adminDashUrl = {{ url_for("dashboard_admin") | tojson }};
         var logoutUrl = {{ url_for("session_logout") | tojson }};
         var indexUrl = {{ url_for("index") | tojson }};
@@ -219,6 +220,21 @@
           elMain.hidden = true;
         }
 
+        function loadModulesWithFallback(homeBody) {
+          return fetch(modulesUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (o.ok) {
+                var payload = o.body || {};
+                return payload.learningModules || [];
+              }
+              return homeBody.learningModules || [];
+            })
+            .catch(function () {
+              return homeBody.learningModules || [];
+            });
+        }
+
         function loadHome() {
           elLoading.hidden = false;
           elError.hidden = true;
@@ -251,15 +267,17 @@
               var bar = document.getElementById("dash-progress-bar-wrap");
               bar.setAttribute("aria-valuenow", String(pct));
 
-              renderModules(b.learningModules);
-              renderHistory(b.history);
+              loadModulesWithFallback(b).then(function (mods) {
+                renderModules(mods);
+                renderHistory(b.history);
 
-              var prof = b.profile || {};
-              document.getElementById("profile-email").textContent = prof.email || "—";
-              document.getElementById("profile-username").textContent = prof.userName || "—";
-              document.getElementById("profile-role").textContent = (prof.role || "—").toLowerCase();
+                var prof = b.profile || {};
+                document.getElementById("profile-email").textContent = prof.email || "—";
+                document.getElementById("profile-username").textContent = prof.userName || "—";
+                document.getElementById("profile-role").textContent = (prof.role || "—").toLowerCase();
 
-              elMain.hidden = false;
+                elMain.hidden = false;
+              });
             })
             .catch(function () {
               elLoading.hidden = true;

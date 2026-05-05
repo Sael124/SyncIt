@@ -8,6 +8,7 @@ from pymongo.errors import PyMongoError
 
 DATABASE_NAME = "SincIt"
 USERS_COLLECTION = "users"
+LEARNING_MODULES_COLLECTION = "learning_modules"
 LEARNING_QUESTIONS_COLLECTION = "learning_questions"
 LEARNING_QUESTION_ATTEMPTS_COLLECTION = "learning_question_attempts"
 LEARNING_QUIZ_RESULTS_COLLECTION = "learning_quiz_results"
@@ -60,6 +61,10 @@ class MongoConnectionManager:
     def get_learning_questions_collection(self) -> Any:
         client = self.connect()
         return client[self.db_name][LEARNING_QUESTIONS_COLLECTION]
+
+    def get_learning_modules_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][LEARNING_MODULES_COLLECTION]
 
     def get_learning_question_attempts_collection(self) -> Any:
         client = self.connect()
