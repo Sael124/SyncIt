@@ -20,7 +20,7 @@ BUILTIN_QUESTIONS_BY_MODULE: Dict[str, List[Dict[str, Any]]] = {
             ],
             "correctOptionId": "b",
             "feedbackCorrect": "Correct — shared ownership and feedback loops are central to DevOps.",
-            "feedbackIncorrect": "Not quite — DevOps emphasizes collaboration and safe, rapid delivery, not skipping quality.",
+            "feedbackIncorrect": "Not quite — DevOps emphasizes collaboration and safe, rapid delivery, not skipping quality. Suggestion: Review the DevOps culture idea of shared ownership and continuous feedback.",
         },
         {
             "moduleId": "devops-intro",
@@ -34,7 +34,7 @@ BUILTIN_QUESTIONS_BY_MODULE: Dict[str, List[Dict[str, Any]]] = {
             ],
             "correctOptionId": "b",
             "feedbackCorrect": "Correct — tests usually run automatically before promotion.",
-            "feedbackIncorrect": "Not quite — automated tests are part of the pipeline before release.",
+            "feedbackIncorrect": "Not quite — automated tests are part of the pipeline before release. Suggestion: Review the CI/CD pipeline stages and focus on where testing happens before promotion.",
         },
         {
             "moduleId": "devops-intro",
@@ -48,7 +48,7 @@ BUILTIN_QUESTIONS_BY_MODULE: Dict[str, List[Dict[str, Any]]] = {
             ],
             "correctOptionId": "a",
             "feedbackCorrect": "Correct — quality gates block progression until checks pass.",
-            "feedbackIncorrect": "Not quite — quality gates are about release criteria and automated checks.",
+            "feedbackIncorrect": "Not quite — quality gates are about release criteria and automated checks. Suggestion: Review how quality gates stop a build or release until required checks pass.",
         },
     ],
 }

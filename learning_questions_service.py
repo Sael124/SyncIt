@@ -62,6 +62,15 @@ def _load_question_map(questions_collection: Any, module_id: str) -> Dict[str, D
             out[str(oid)] = doc
     return out
 
+def _feedback_with_suggestion(feedback: str, prompt: str) -> str:
+    """Ensure incorrect feedback includes a clear improvement suggestion."""
+    text = (feedback or "").strip()
+
+    if "suggestion:" in text.lower():
+        return text
+
+    topic = (prompt or "this topic").strip()
+    return f"{text} Suggestion: Review {topic} and try again."
 
 def evaluate_submission(
     questions_collection: Any,
@@ -131,7 +140,11 @@ def evaluate_submission(
             correct_count += 1
         fb_ok = (doc.get("feedbackCorrect") or "").strip() or "Correct — nice work."
         fb_bad = (doc.get("feedbackIncorrect") or "").strip() or "Not quite — review this topic and try again."
-        feedback = fb_ok if is_correct else fb_bad
+
+        if is_correct:
+            feedback = fb_ok
+        else:
+            feedback = _feedback_with_suggestion(fb_bad, doc.get("prompt") or "")
 
         results.append({"questionId": key, "correct": is_correct, "feedback": feedback})
         attempt_docs.append(
