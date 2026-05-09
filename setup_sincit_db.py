@@ -1,8 +1,9 @@
 import os
+from datetime import datetime, timezone
 
 from pymongo import ASCENDING, MongoClient
 
-from user_service import hash_password
+from user_service import DEFAULT_REGISTRATION_ROLE, hash_password, normalize_role
 
 from learning_questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
 
@@ -12,12 +13,84 @@ from db import (
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
+    PERMISSIONS_COLLECTION,
+    ROLE_PERMISSIONS_COLLECTION,
+    ROLES_COLLECTION,
+    USER_ROLES_COLLECTION,
     USERS_COLLECTION,
 )
 from learning_modules_defaults import BUILTIN_LEARNING_MODULES
 
 DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@sincit.local")
 DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "ChangeMe123!")
+
+BUILTIN_ROLES = [
+    {
+        "roleKey": "admin",
+        "name": "Administrator",
+        "description": "System administrators with full user-management access.",
+        "isSystem": True,
+    },
+    {
+        "roleKey": "student",
+        "name": "Student",
+        "description": "Regular learner access to student dashboard and modules.",
+        "isSystem": True,
+    },
+]
+
+BUILTIN_PERMISSIONS = [
+    {
+        "permissionKey": "dashboard.view_student",
+        "resource": "dashboard",
+        "action": "view_student",
+        "description": "View the student dashboard.",
+    },
+    {
+        "permissionKey": "dashboard.view_admin",
+        "resource": "dashboard",
+        "action": "view_admin",
+        "description": "View the admin dashboard.",
+    },
+    {
+        "permissionKey": "users.read",
+        "resource": "users",
+        "action": "read",
+        "description": "View user records.",
+    },
+    {
+        "permissionKey": "users.write",
+        "resource": "users",
+        "action": "write",
+        "description": "Create, update, and delete user records.",
+    },
+    {
+        "permissionKey": "modules.view",
+        "resource": "modules",
+        "action": "view",
+        "description": "View learning modules.",
+    },
+    {
+        "permissionKey": "modules.navigate",
+        "resource": "modules",
+        "action": "navigate",
+        "description": "Navigate sections inside a learning module.",
+    },
+]
+
+BUILTIN_ROLE_PERMISSIONS = {
+    "student": ["dashboard.view_student", "modules.view", "modules.navigate"],
+    "admin": [
+        "dashboard.view_admin",
+        "dashboard.view_student",
+        "users.read",
+        "users.write",
+        "modules.view",
+        "modules.navigate",
+    ],
+}
+_BUILTIN_ROLE_KEYS = [role["roleKey"] for role in BUILTIN_ROLES]
+_BUILTIN_PERMISSION_KEYS = [perm["permissionKey"] for perm in BUILTIN_PERMISSIONS]
 
 
 def _ensure_initial_admin(db) -> None:
@@ -39,10 +112,70 @@ def _ensure_initial_admin(db) -> None:
     print(f"[OK] Inserted initial admin '{DEFAULT_ADMIN_EMAIL}'.")
 
 
+def _utc_now():
+    return datetime.now(timezone.utc)
+
+
+def _upsert_seed_documents(collection, unique_key: str, docs) -> None:
+    now = _utc_now()
+    for doc in docs:
+        key_val = doc[unique_key]
+        payload = dict(doc)
+        payload["updatedAt"] = now
+        created_at = payload.pop("createdAt", now)
+        collection.update_one(
+            {unique_key: key_val},
+            {"$set": payload, "$setOnInsert": {"createdAt": created_at}},
+            upsert=True,
+        )
+
+
+def _seed_role_permissions(db) -> None:
+    role_permissions = db[ROLE_PERMISSIONS_COLLECTION]
+    now = _utc_now()
+    for role_key, perm_keys in BUILTIN_ROLE_PERMISSIONS.items():
+        for permission_key in perm_keys:
+            role_permissions.update_one(
+                {"roleKey": role_key, "permissionKey": permission_key},
+                {
+                    "$set": {
+                        "roleKey": role_key,
+                        "permissionKey": permission_key,
+                        "updatedAt": now,
+                    },
+                    "$setOnInsert": {"createdAt": now},
+                },
+                upsert=True,
+            )
+
+
+def _seed_user_roles_from_existing_users(db) -> None:
+    users = db[USERS_COLLECTION]
+    user_roles = db[USER_ROLES_COLLECTION]
+    now = _utc_now()
+    for user in users.find({}, {"_id": 1, "role": 1}):
+        role_key = normalize_role(user.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        if role_key not in {"admin", "student"}:
+            role_key = DEFAULT_REGISTRATION_ROLE
+        user_roles.update_one(
+            {"userId": user["_id"], "roleKey": role_key},
+            {
+                "$set": {
+                    "userId": user["_id"],
+                    "roleKey": role_key,
+                    "updatedAt": now,
+                },
+                "$setOnInsert": {"createdAt": now, "assignedBy": "system-seed"},
+            },
+            upsert=True,
+        )
+
+
 def main() -> None:
     mongo_uri = os.getenv("MONGO_URI", "mongodb://localhost:27017")
+    db_name = os.getenv("DATABASE_NAME", DATABASE_NAME)
     client = MongoClient(mongo_uri)
-    db = client[DATABASE_NAME]
+    db = client[db_name]
 
     users_schema_validator = {
         "$jsonSchema": {
@@ -72,7 +205,124 @@ def main() -> None:
     db[USERS_COLLECTION].create_index([("email", ASCENDING)], unique=True)
     db[USERS_COLLECTION].create_index([("userName", ASCENDING)], unique=True, sparse=True)
 
+    roles_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["roleKey", "name", "isSystem"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "roleKey": {"bsonType": "string", "minLength": 1},
+                "name": {"bsonType": "string", "minLength": 1},
+                "description": {"bsonType": "string"},
+                "isSystem": {"bsonType": "bool"},
+                "createdAt": {"bsonType": "date"},
+                "updatedAt": {"bsonType": "date"},
+            },
+        }
+    }
+    if ROLES_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": ROLES_COLLECTION,
+                "validator": roles_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(ROLES_COLLECTION, validator=roles_validator)
+    db[ROLES_COLLECTION].create_index([("roleKey", ASCENDING)], unique=True)
+
+    permissions_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["permissionKey", "resource", "action"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "permissionKey": {"bsonType": "string", "minLength": 1},
+                "resource": {"bsonType": "string", "minLength": 1},
+                "action": {"bsonType": "string", "minLength": 1},
+                "description": {"bsonType": "string"},
+                "createdAt": {"bsonType": "date"},
+                "updatedAt": {"bsonType": "date"},
+            },
+        }
+    }
+    if PERMISSIONS_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": PERMISSIONS_COLLECTION,
+                "validator": permissions_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(PERMISSIONS_COLLECTION, validator=permissions_validator)
+    db[PERMISSIONS_COLLECTION].create_index([("permissionKey", ASCENDING)], unique=True)
+
+    user_roles_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["userId", "roleKey"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "userId": {"bsonType": "objectId"},
+                "roleKey": {"enum": _BUILTIN_ROLE_KEYS},
+                "assignedBy": {"bsonType": "string"},
+                "createdAt": {"bsonType": "date"},
+                "updatedAt": {"bsonType": "date"},
+            },
+        }
+    }
+    if USER_ROLES_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": USER_ROLES_COLLECTION,
+                "validator": user_roles_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(USER_ROLES_COLLECTION, validator=user_roles_validator)
+    db[USER_ROLES_COLLECTION].create_index([("userId", ASCENDING), ("roleKey", ASCENDING)], unique=True)
+    db[USER_ROLES_COLLECTION].create_index([("roleKey", ASCENDING), ("userId", ASCENDING)])
+
+    role_permissions_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["roleKey", "permissionKey"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "roleKey": {"enum": _BUILTIN_ROLE_KEYS},
+                "permissionKey": {"enum": _BUILTIN_PERMISSION_KEYS},
+                "createdAt": {"bsonType": "date"},
+                "updatedAt": {"bsonType": "date"},
+            },
+        }
+    }
+    if ROLE_PERMISSIONS_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": ROLE_PERMISSIONS_COLLECTION,
+                "validator": role_permissions_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(ROLE_PERMISSIONS_COLLECTION, validator=role_permissions_validator)
+    db[ROLE_PERMISSIONS_COLLECTION].create_index(
+        [("roleKey", ASCENDING), ("permissionKey", ASCENDING)],
+        unique=True,
+    )
+
     _ensure_initial_admin(db)
+    _upsert_seed_documents(db[ROLES_COLLECTION], "roleKey", BUILTIN_ROLES)
+    _upsert_seed_documents(db[PERMISSIONS_COLLECTION], "permissionKey", BUILTIN_PERMISSIONS)
+    _seed_role_permissions(db)
+    _seed_user_roles_from_existing_users(db)
 
     learning_modules_validator = {
         "$jsonSchema": {
@@ -266,7 +516,7 @@ def main() -> None:
             mcoll.insert_one(dict(module))
             print(f"[OK] Seeded learning module '{module_id}'.")
 
-    print(f"\nDatabase '{DATABASE_NAME}' is ready.")
+    print(f"\nDatabase '{db_name}' is ready.")
     client.close()
 
 

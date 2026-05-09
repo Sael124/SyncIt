@@ -15,6 +15,28 @@ from user_service import (
 from tests.fake_collection import FakeUsersCollection
 
 
+class FakeUserRolesCollection:
+    def __init__(self):
+        self.deleted_queries = []
+        self.updated_calls = []
+
+    def delete_many(self, query):
+        self.deleted_queries.append(dict(query))
+
+    def update_one(self, query, update, upsert=False):
+        self.updated_calls.append(
+            {
+                "query": dict(query),
+                "update_keys": sorted(list(update.keys())),
+                "upsert": bool(upsert),
+            }
+        )
+
+    def reset(self):
+        self.deleted_queries = []
+        self.updated_calls = []
+
+
 def _new_user_payload(**overrides):
     base = {
         "userName": "danacohen",
@@ -273,6 +295,7 @@ class UserServiceTests(unittest.TestCase):
         self.assertEqual(s["students"], 1)
 
     def test_admin_create_user(self):
+        user_roles = FakeUserRolesCollection()
         result = admin_create_user(
             self.users_collection,
             {
@@ -281,12 +304,15 @@ class UserServiceTests(unittest.TestCase):
                 "role": "lecturer",
                 "password": "StaffPass123",
             },
+            user_roles_collection=user_roles,
         )
         self.assertTrue(result["ok"])
         self.assertEqual(result["status"], 201)
         self.assertIn("id", result["data"])
         self.assertEqual(result["data"]["email"], "staff@example.com")
         self.assertEqual(result["data"]["role"], "admin")
+        self.assertEqual(len(user_roles.updated_calls), 1)
+        self.assertTrue(user_roles.updated_calls[0]["upsert"])
 
     def test_admin_create_rejects_missing_role(self):
         result = admin_create_user(
@@ -313,6 +339,37 @@ class UserServiceTests(unittest.TestCase):
         )
         self.assertTrue(result["ok"])
         self.assertEqual(result["data"]["email"], "newmail@example.com")
+
+    def test_create_user_syncs_user_roles_mapping_when_collection_provided(self):
+        user_roles = FakeUserRolesCollection()
+        result = create_user(
+            self.users_collection,
+            _new_user_payload(email="mapcreate@example.com", userName="mapcreate"),
+            user_roles_collection=user_roles,
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["role"], "student")
+        self.assertEqual(len(user_roles.updated_calls), 1)
+        self.assertTrue(user_roles.updated_calls[0]["upsert"])
+
+    def test_delete_user_cleans_user_roles_mapping_when_collection_provided(self):
+        user_roles = FakeUserRolesCollection()
+        created = create_user(
+            self.users_collection,
+            _new_user_payload(email="mapdelete@example.com", userName="mapdelete"),
+            user_roles_collection=user_roles,
+        )
+        self.assertTrue(created["ok"])
+        user_id = created["data"]["id"]
+        user_roles.reset()
+
+        deleted = delete_user(
+            self.users_collection,
+            user_id,
+            user_roles_collection=user_roles,
+        )
+        self.assertTrue(deleted["ok"])
+        self.assertEqual(len(user_roles.deleted_queries), 1)
 
     def test_update_user_rejects_duplicate_email(self):
         create_user(

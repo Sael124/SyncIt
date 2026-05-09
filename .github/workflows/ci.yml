@@ -228,8 +228,26 @@ jobs:
           pip install --progress-bar off -r requirements.txt
           pip check
 
-      - name: Run unit tests
-        run: python -m unittest discover -s tests -p "test_*.py" -v -b
+      - name: Run unit tests (exclude integration suites)
+        run: |
+          python - <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+
+          tests_dir = pathlib.Path("tests")
+          modules = []
+          for path in sorted(tests_dir.glob("test_*.py")):
+              if path.name.endswith("_integration.py"):
+                  continue
+              modules.append(f"tests.{path.stem}")
+
+          if not modules:
+              raise SystemExit("No unit test modules found.")
+
+          cmd = [sys.executable, "-m", "unittest", "-v", "-b", *modules]
+          raise SystemExit(subprocess.call(cmd))
+          PY
 
       - name: Job summary
         if: success()
@@ -237,7 +255,95 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **3.12** — passed."
+            echo "Python **3.12** — passed (integration suites excluded)."
+            echo ""
+            echo "Commit: \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  integration:
+    name: Integration tests (Mongo-backed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: build
+
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+
+    env:
+      CI: "true"
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      SESSION_LIFETIME_HOURS: "24"
+      MONGO_URI: mongodb://127.0.0.1:27017
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: "3.12"
+          allow-prereleases: false
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python --version
+          python -m pip install --upgrade pip
+          pip install --progress-bar off -r requirements.txt
+          pip check
+
+      - name: Wait for MongoDB
+        run: |
+          python - <<'PY'
+          import os, time
+          from pymongo import MongoClient
+          uri = os.environ["MONGO_URI"]
+          for i in range(45):
+              try:
+                  MongoClient(uri, serverSelectionTimeoutMS=1500).admin.command("ping")
+                  print("MongoDB is ready.")
+                  break
+              except Exception:
+                  time.sleep(1)
+          else:
+              raise SystemExit("MongoDB did not become ready in time.")
+          PY
+
+      - name: Run integration tests
+        run: |
+          python - <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+
+          tests_dir = pathlib.Path("tests")
+          modules = []
+          for path in sorted(tests_dir.glob("test_*_integration.py")):
+              modules.append(f"tests.{path.stem}")
+
+          if not modules:
+              raise SystemExit("No integration test modules found.")
+
+          cmd = [sys.executable, "-m", "unittest", "-v", "-b", *modules]
+          raise SystemExit(subprocess.call(cmd))
+          PY
+
+      - name: Job summary
+        if: success()
+        run: |
+          {
+            echo "### Integration tests"
+            echo ""
+            echo "Python **3.12** + MongoDB **7** — all \`test_*_integration.py\` suites passed."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -246,7 +352,7 @@ jobs:
     name: Package artifact
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    needs: [build, smoke, test]
+    needs: [build, smoke, test, integration]
 
     steps:
       - name: Checkout repository
@@ -292,3 +398,68 @@ jobs:
             echo ""
             echo "Artifact name: \`syncit-bundle-${{ github.run_number }}-${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  ci-timing-summary:
+    name: CI timing summary
+    runs-on: ubuntu-24.04
+    needs: [build, smoke, test, integration, package]
+    if: always()
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Publish job durations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          repo = os.environ["REPO"]
+          run_id = os.environ["RUN_ID"]
+          token = os.environ["GH_TOKEN"]
+          url = f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"
+
+          req = urllib.request.Request(url)
+          req.add_header("Authorization", f"Bearer {token}")
+          req.add_header("Accept", "application/vnd.github+json")
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              payload = json.load(resp)
+
+          jobs = payload.get("jobs", [])
+          rows = []
+          for job in jobs:
+              name = job.get("name", "unknown")
+              if name == "CI timing summary":
+                  continue
+              started = job.get("started_at")
+              completed = job.get("completed_at")
+              status = job.get("conclusion") or job.get("status") or "unknown"
+              seconds = None
+              if started and completed:
+                  from datetime import datetime
+                  fmt = "%Y-%m-%dT%H:%M:%SZ"
+                  try:
+                      t0 = datetime.strptime(started, fmt)
+                      t1 = datetime.strptime(completed, fmt)
+                      seconds = int((t1 - t0).total_seconds())
+                  except ValueError:
+                      seconds = None
+              rows.append((name, status, seconds))
+
+          rows.sort(key=lambda x: (x[2] is None, -(x[2] or 0)))
+
+          out = os.environ.get("GITHUB_STEP_SUMMARY")
+          with open(out, "a", encoding="utf-8") as fh:
+              fh.write("### CI job timings\n\n")
+              fh.write("| Job | Status | Duration |\n")
+              fh.write("|---|---|---|\n")
+              for name, status, seconds in rows:
+                  duration = f"{seconds}s" if seconds is not None else "n/a"
+                  fh.write(f"| {name} | {status} | {duration} |\n")
+          PY

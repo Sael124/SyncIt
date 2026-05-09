@@ -8,6 +8,10 @@ from pymongo.errors import PyMongoError
 
 DATABASE_NAME = "SincIt"
 USERS_COLLECTION = "users"
+ROLES_COLLECTION = "roles"
+PERMISSIONS_COLLECTION = "permissions"
+USER_ROLES_COLLECTION = "user_roles"
+ROLE_PERMISSIONS_COLLECTION = "role_permissions"
 LEARNING_MODULES_COLLECTION = "learning_modules"
 LEARNING_QUESTIONS_COLLECTION = "learning_questions"
 LEARNING_QUESTION_ATTEMPTS_COLLECTION = "learning_question_attempts"
@@ -61,6 +65,22 @@ class MongoConnectionManager:
     def get_learning_questions_collection(self) -> Any:
         client = self.connect()
         return client[self.db_name][LEARNING_QUESTIONS_COLLECTION]
+
+    def get_roles_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][ROLES_COLLECTION]
+
+    def get_permissions_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][PERMISSIONS_COLLECTION]
+
+    def get_user_roles_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][USER_ROLES_COLLECTION]
+
+    def get_role_permissions_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][ROLE_PERMISSIONS_COLLECTION]
 
     def get_learning_modules_collection(self) -> Any:
         client = self.connect()

@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import logging
 import re
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from bson import ObjectId
@@ -185,7 +186,52 @@ def validate_admin_create_payload(payload: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-def admin_create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
+def _utc_now():
+    return datetime.now(timezone.utc)
+
+
+def _sync_user_role_mapping(user_roles_collection: Any, user_id: Any, role: str) -> None:
+    """Best-effort sync from users.role to user_roles relationship table."""
+    if user_roles_collection is None or user_id is None:
+        return
+    role_key = normalize_role(role)
+    if role_key not in ALLOWED_ROLES:
+        role_key = DEFAULT_REGISTRATION_ROLE
+    now = _utc_now()
+    try:
+        if hasattr(user_roles_collection, "delete_many"):
+            user_roles_collection.delete_many({"userId": user_id})
+        user_roles_collection.update_one(
+            {"userId": user_id, "roleKey": role_key},
+            {
+                "$set": {
+                    "userId": user_id,
+                    "roleKey": role_key,
+                    "updatedAt": now,
+                },
+                "$setOnInsert": {"createdAt": now, "assignedBy": "system-sync"},
+            },
+            upsert=True,
+        )
+    except Exception as exc:
+        logger.warning("user_roles sync failed for user_id=%s: %s", user_id, exc)
+
+
+def _cleanup_user_role_mappings(user_roles_collection: Any, user_id: Any) -> None:
+    """Best-effort cleanup for RBAC relationship rows after user deletion."""
+    if user_roles_collection is None or user_id is None:
+        return
+    try:
+        user_roles_collection.delete_many({"userId": user_id})
+    except Exception as exc:
+        logger.warning("user_roles cleanup failed for user_id=%s: %s", user_id, exc)
+
+
+def admin_create_user(
+    users_collection: Any,
+    payload: Dict[str, Any],
+    user_roles_collection: Any = None,
+) -> Dict[str, Any]:
     """Create a user with any allowed role (admin UI only)."""
     validation_error = validate_admin_create_payload(payload)
     if validation_error:
@@ -228,6 +274,8 @@ def admin_create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[st
         logger.exception("serialize_user failed: %s", exc)
         return {"ok": False, "status": 500, "error": "User saved but response could not be built."}
 
+    _sync_user_role_mapping(user_roles_collection, created_user.get("_id"), data.get("role", ""))
+
     return {"ok": True, "status": 201, "data": data}
 
 
@@ -253,7 +301,11 @@ def validate_new_user_payload(payload: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-def create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
+def create_user(
+    users_collection: Any,
+    payload: Dict[str, Any],
+    user_roles_collection: Any = None,
+) -> Dict[str, Any]:
     """Public self-registration: always creates a student. Staff roles use admin flows only."""
     validation_error = validate_new_user_payload(payload)
     if validation_error:
@@ -294,6 +346,8 @@ def create_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any
     except (KeyError, TypeError) as exc:
         logger.exception("serialize_user failed: %s", exc)
         return {"ok": False, "status": 500, "error": "Registration saved but response could not be built."}
+
+    _sync_user_role_mapping(user_roles_collection, created_user.get("_id"), data.get("role", ""))
 
     return {"ok": True, "status": 201, "data": data}
 
@@ -384,7 +438,12 @@ def list_registered_users(users_collection: Any) -> Dict[str, Any]:
     return {"ok": True, "status": 200, "data": {"users": users, "summary": summary}}
 
 
-def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+def update_user(
+    users_collection: Any,
+    user_id: str,
+    payload: Dict[str, Any],
+    user_roles_collection: Any = None,
+) -> Dict[str, Any]:
     try:
         object_id = ObjectId(user_id)
     except InvalidId:
@@ -432,10 +491,15 @@ def update_user(users_collection: Any, user_id: str, payload: Dict[str, Any]) ->
         return {"ok": False, "status": 404, "error": "user not found."}
 
     user = users_collection.find_one({"_id": object_id})
+    _sync_user_role_mapping(user_roles_collection, object_id, (user or {}).get("role", ""))
     return {"ok": True, "status": 200, "data": serialize_user(user)}
 
 
-def delete_user(users_collection: Any, user_id: str) -> Dict[str, Any]:
+def delete_user(
+    users_collection: Any,
+    user_id: str,
+    user_roles_collection: Any = None,
+) -> Dict[str, Any]:
     try:
         object_id = ObjectId(user_id)
     except InvalidId:
@@ -444,6 +508,8 @@ def delete_user(users_collection: Any, user_id: str) -> Dict[str, Any]:
     result = users_collection.delete_one({"_id": object_id})
     if result.deleted_count == 0:
         return {"ok": False, "status": 404, "error": "user not found."}
+
+    _cleanup_user_role_mappings(user_roles_collection, object_id)
 
     return {"ok": True, "status": 200, "data": {"deleted": True}}
 

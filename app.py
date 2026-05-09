@@ -55,6 +55,18 @@ from user_service import (
 
 logger = logging.getLogger(__name__)
 
+ROLE_FALLBACK_PERMISSIONS = {
+    "student": {"dashboard.view_student", "modules.view", "modules.navigate"},
+    "admin": {
+        "dashboard.view_admin",
+        "dashboard.view_student",
+        "users.read",
+        "users.write",
+        "modules.view",
+        "modules.navigate",
+    },
+}
+
 # Display titles for learning module ids (aligned with `/learn/<module_id>`).
 LEARNING_MODULE_TITLES = {
     "devops-intro": "DevOps fundamentals",
@@ -94,6 +106,7 @@ def create_app(
 
     manager = db_manager or MongoConnectionManager()
     collection = users_collection
+    using_injected_users_collection = users_collection is not None
 
     if collection is None:
         try:
@@ -105,6 +118,8 @@ def create_app(
     learning_q_coll = learning_questions_collection
     learning_att_coll = learning_question_attempts_collection
     learning_results_coll = learning_quiz_results_collection
+    user_roles_coll = None
+    role_permissions_coll = None
 
     def _resolve_learning_collections():
         nonlocal learning_q_coll, learning_att_coll, learning_results_coll
@@ -144,6 +159,71 @@ def create_app(
         except ConnectionError:
             return None, (jsonify({"error": "database connection unavailable."}), 503)
 
+    def _resolve_user_roles_collection_optional():
+        nonlocal user_roles_coll
+        if using_injected_users_collection:
+            return None
+        if not hasattr(manager, "get_user_roles_collection"):
+            return None
+        if user_roles_coll is not None:
+            return user_roles_coll
+        try:
+            user_roles_coll = manager.get_user_roles_collection()
+            return user_roles_coll
+        except ConnectionError:
+            return None
+
+    def _resolve_role_permissions_collection_optional():
+        nonlocal role_permissions_coll
+        if using_injected_users_collection:
+            return None
+        if not hasattr(manager, "get_role_permissions_collection"):
+            return None
+        if role_permissions_coll is not None:
+            return role_permissions_coll
+        try:
+            role_permissions_coll = manager.get_role_permissions_collection()
+            return role_permissions_coll
+        except ConnectionError:
+            return None
+
+    def _current_role() -> str:
+        email = _session_email()
+        fallback_role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        if not email:
+            return fallback_role
+        if fallback_role in PRIVILEGED_ROLES:
+            # Keep session-level privileged role authoritative until explicit role switch.
+            return fallback_role
+        active_collection, _ = _get_collection_or_error()
+        if active_collection is None:
+            return fallback_role
+        user_roles_collection = _resolve_user_roles_collection_optional()
+        if user_roles_collection is None:
+            return fallback_role
+        user = active_collection.find_one({"email": email}, {"_id": 1})
+        if not user or not user.get("_id"):
+            return fallback_role
+        mapping = user_roles_collection.find_one({"userId": user["_id"]}, {"roleKey": 1})
+        if not mapping:
+            return fallback_role
+        mapped_role = normalize_role(mapping.get("roleKey"), fallback=fallback_role)
+        return mapped_role if mapped_role else fallback_role
+
+    def _has_permission(permission_key: str) -> bool:
+        role = _current_role()
+        fallback_allowed = permission_key in ROLE_FALLBACK_PERMISSIONS.get(role, set())
+        role_permissions_collection = _resolve_role_permissions_collection_optional()
+        if role_permissions_collection is None:
+            return fallback_allowed
+        found = role_permissions_collection.find_one(
+            {"roleKey": role, "permissionKey": permission_key},
+            {"_id": 1},
+        )
+        if found:
+            return True
+        return fallback_allowed
+
     def _html_no_cache(template: str):
         """Send HTML with cache disabled so template edits show up immediately."""
         response = make_response(render_template(template))
@@ -166,14 +246,14 @@ def create_app(
     def _privileged_session_error():
         if not _session_email():
             return jsonify({"error": "authentication required."}), 401
-        if normalize_role(session.get("role")) not in PRIVILEGED_ROLES:
+        if not _has_permission("dashboard.view_admin"):
             return jsonify({"error": "forbidden."}), 403
         return None
 
     def _learner_session_error():
         if not _session_email():
             return jsonify({"error": "authentication required."}), 401
-        if normalize_role(session.get("role")) in PRIVILEGED_ROLES:
+        if _has_permission("dashboard.view_admin"):
             return jsonify({"error": "staff users do not use learner content APIs."}), 403
         return None
 
@@ -200,7 +280,7 @@ def create_app(
     def dashboard_student():
         if not _session_email():
             return _redirect_to_login()
-        role = normalize_role(session.get("role"))
+        role = _current_role()
         if role in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_admin"))
         return _html_no_cache("dashboard_student.html")
@@ -210,7 +290,7 @@ def create_app(
         """Legacy URL; lecturers use the admin dashboard."""
         if not _session_email():
             return _redirect_to_login()
-        role = normalize_role(session.get("role"))
+        role = _current_role()
         if role not in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_student"))
         return redirect(url_for("dashboard_admin"))
@@ -219,7 +299,7 @@ def create_app(
     def dashboard_admin():
         if not _session_email():
             return _redirect_to_login()
-        role = normalize_role(session.get("role"))
+        role = _current_role()
         if role not in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_student"))
         return _html_no_cache("dashboard_admin.html")
@@ -229,7 +309,7 @@ def create_app(
         """Authenticated learner module page with section navigation."""
         if not _session_email():
             return _redirect_to_login()
-        role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        role = _current_role()
         if role in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_admin"))
 
@@ -265,7 +345,7 @@ def create_app(
     def student_quiz_results_list_page():
         if not _session_email():
             return _redirect_to_login()
-        role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        role = _current_role()
         if role in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_admin"))
         _ph = "0" * 24
@@ -288,7 +368,7 @@ def create_app(
     def student_quiz_result_page(submission_id: str):
         if not _session_email():
             return _redirect_to_login()
-        role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        role = _current_role()
         if role in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_admin"))
         response = make_response(
@@ -344,6 +424,8 @@ def create_app(
         denied = _privileged_session_error()
         if denied:
             return denied
+        if not _has_permission("users.read"):
+            return jsonify({"error": "forbidden."}), 403
         err = _resolve_learning_modules_collection()
         if err:
             return err
@@ -355,6 +437,8 @@ def create_app(
         denied = _privileged_session_error()
         if denied:
             return denied
+        if not _has_permission("users.write"):
+            return jsonify({"error": "forbidden."}), 403
         err = _resolve_learning_modules_collection()
         if err:
             return err
@@ -476,7 +560,11 @@ def create_app(
             return error_response
         payload = request.get_json(silent=True) or {}
         try:
-            result = create_user(active_collection, payload)
+            result = create_user(
+                active_collection,
+                payload,
+                user_roles_collection=_resolve_user_roles_collection_optional(),
+            )
         except Exception as exc:
             logger.exception("create_user_endpoint failed")
             body: dict = {"error": "Unexpected server error during registration."}
@@ -504,11 +592,18 @@ def create_app(
         denied = _privileged_session_error()
         if denied:
             return denied
+        if not _has_permission("users.write"):
+            return jsonify({"error": "forbidden."}), 403
         active_collection, error_response = _get_collection_or_error()
         if error_response:
             return error_response
         payload = request.get_json(silent=True) or {}
-        result = update_user(active_collection, user_id=user_id, payload=payload)
+        result = update_user(
+            active_collection,
+            user_id=user_id,
+            payload=payload,
+            user_roles_collection=_resolve_user_roles_collection_optional(),
+        )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         logger.info(
@@ -535,7 +630,11 @@ def create_app(
             return jsonify({"error": "user not found."}), 404
         if (target.get("email") or "").lower() == (session.get("email") or "").lower():
             return jsonify({"error": "cannot delete your own account."}), 403
-        result = delete_user(active_collection, user_id=user_id)
+        result = delete_user(
+            active_collection,
+            user_id=user_id,
+            user_roles_collection=_resolve_user_roles_collection_optional(),
+        )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         logger.info(
@@ -585,7 +684,7 @@ def create_app(
         if not email:
             return jsonify({"error": "authentication required."}), 401
         user_name = (session.get("userName") or "").strip()
-        role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        role = _current_role()
 
         display_name = user_name or (email.split("@")[0] if "@" in email else email) or "User"
         welcome_text = f"Welcome back, {display_name}"
@@ -614,7 +713,7 @@ def create_app(
         email = _session_email()
         if not email:
             return jsonify({"error": "authentication required."}), 401
-        role = normalize_role(session.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
+        role = _current_role()
         if role in PRIVILEGED_ROLES:
             return jsonify({"error": "staff users should use the admin dashboard."}), 403
 
@@ -667,7 +766,7 @@ def create_app(
                     "authenticated": True,
                     "email": session["email"],
                     "userName": session.get("userName", ""),
-                    "role": normalize_role(session.get("role", "")),
+                    "role": _current_role(),
                 }
             ),
             200,
@@ -677,7 +776,7 @@ def create_app(
     def admin_list_registered_users():
         if not _session_email():
             return jsonify({"error": "authentication required."}), 401
-        if normalize_role(session.get("role")) not in PRIVILEGED_ROLES:
+        if not _has_permission("users.read"):
             return jsonify({"error": "forbidden."}), 403
         active_collection, error_response = _get_collection_or_error()
         if error_response:
@@ -685,7 +784,13 @@ def create_app(
         if request.method == "POST":
             payload = request.get_json(silent=True) or {}
             try:
-                result = admin_create_user(active_collection, payload)
+                if not _has_permission("users.write"):
+                    return jsonify({"error": "forbidden."}), 403
+                result = admin_create_user(
+                    active_collection,
+                    payload,
+                    user_roles_collection=_resolve_user_roles_collection_optional(),
+                )
             except Exception as exc:
                 logger.exception("admin_create_user failed")
                 body: dict = {"error": "Unexpected server error while creating user."}
