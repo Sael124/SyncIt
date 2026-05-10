@@ -233,7 +233,6 @@ jobs:
           pip install --progress-bar off -r requirements.txt
           pip check
 
-<<<<<<< Updated upstream
       - name: Run unit tests (exclude integration suites)
         run: |
           python - <<'PY'
@@ -254,10 +253,6 @@ jobs:
           cmd = [sys.executable, "-m", "unittest", "-v", "-b", *modules]
           raise SystemExit(subprocess.call(cmd))
           PY
-=======
-      - name: Run tests (unit + in-memory entity QA)
-        run: python -m unittest discover -s tests -p "test_*.py" -v -b
->>>>>>> Stashed changes
 
       - name: Job summary
         if: success()
@@ -265,8 +260,7 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-<<<<<<< Updated upstream
-            echo "Python **3.12** — passed (integration suites excluded)."
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory entity/relationship QA (\`InMemoryEntityIntegrityQATests\`, etc.). Mongo-backed entity QA runs in **smoke**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -355,9 +349,6 @@ jobs:
             echo "### Integration tests"
             echo ""
             echo "Python **3.12** + MongoDB **7** — all \`test_*_integration.py\` suites passed."
-=======
-            echo "Python **3.12** — \`unittest\` discover (\`tests/test_*.py\`), including **in-memory** entity/relationship checks (\`InMemoryEntityIntegrityQATests\`). Mongo-backed QA runs in the **smoke** job."
->>>>>>> Stashed changes
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
