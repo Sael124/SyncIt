@@ -191,7 +191,6 @@ def validate_admin_create_payload(payload: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-<<<<<<< Updated upstream
 def _utc_now():
     return datetime.now(timezone.utc)
 
@@ -236,17 +235,12 @@ def _cleanup_user_role_mappings(user_roles_collection: Any, user_id: Any) -> Non
 def admin_create_user(
     users_collection: Any,
     payload: Dict[str, Any],
-    user_roles_collection: Any = None,
-=======
-def admin_create_user(
-    users_collection: Any,
-    payload: Dict[str, Any],
     *,
+    user_roles_collection: Any = None,
     profiles_collection: Any = None,
     audit_logs_collection: Any = None,
     audit_context: Optional[Dict[str, Any]] = None,
     roles_collection: Any = None,
->>>>>>> Stashed changes
 ) -> Dict[str, Any]:
     """Create a user with any allowed role (admin UI only)."""
     validation_error = validate_admin_create_payload(payload)
@@ -344,15 +338,12 @@ def validate_new_user_payload(payload: Dict[str, Any]) -> Optional[str]:
 def create_user(
     users_collection: Any,
     payload: Dict[str, Any],
-<<<<<<< Updated upstream
-    user_roles_collection: Any = None,
-=======
     *,
+    user_roles_collection: Any = None,
     profiles_collection: Any = None,
     audit_logs_collection: Any = None,
     request_audit: Optional[Dict[str, Any]] = None,
     roles_collection: Any = None,
->>>>>>> Stashed changes
 ) -> Dict[str, Any]:
     """Public self-registration: always creates a student. Staff roles use admin flows only."""
     validation_error = validate_new_user_payload(payload)
@@ -512,14 +503,11 @@ def update_user(
     users_collection: Any,
     user_id: str,
     payload: Dict[str, Any],
-<<<<<<< Updated upstream
-    user_roles_collection: Any = None,
-=======
     *,
+    user_roles_collection: Any = None,
     audit_logs_collection: Any = None,
     audit_context: Optional[Dict[str, Any]] = None,
     roles_collection: Any = None,
->>>>>>> Stashed changes
 ) -> Dict[str, Any]:
     try:
         object_id = ObjectId(user_id)
@@ -592,14 +580,11 @@ def update_user(
 def delete_user(
     users_collection: Any,
     user_id: str,
-<<<<<<< Updated upstream
-    user_roles_collection: Any = None,
-=======
     *,
+    user_roles_collection: Any = None,
     profiles_collection: Any = None,
     audit_logs_collection: Any = None,
     audit_context: Optional[Dict[str, Any]] = None,
->>>>>>> Stashed changes
 ) -> Dict[str, Any]:
     try:
         object_id = ObjectId(user_id)

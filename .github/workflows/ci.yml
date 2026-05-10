@@ -167,12 +167,12 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/session/me")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/modules")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/health/db")" = "200"
-          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert "learning_questions" in (d.get("collections") or {}), d'
+          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_questions" in c, d; assert "user_roles" in c and "role_permissions" in c, d'
           # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/learn/devops-intro")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/quiz-results")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/quiz-results")" = "401"
-          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "roles" in c and "user_profiles" in c and "audit_logs" in c, d'
+          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "roles" in c and "user_roles" in c and "role_permissions" in c and "user_profiles" in c and "audit_logs" in c, d'
 
       - name: Show server log on failure
         if: failure()
@@ -193,7 +193,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "DB bootstrap, **Mongo entity/relationship QA** (\`MongoEntityIntegrityQATests\`), server startup, MongoDB health (\`/api/health/db\`), learner HTML redirects, quiz-results API 401, and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap, **Mongo entity/relationship QA** (\`MongoEntityIntegrityQATests\`), server startup, MongoDB health (\`/api/health/db\` incl. RBAC collection names), learner HTML redirects, quiz-results API 401, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
