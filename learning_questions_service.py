@@ -196,6 +196,51 @@ def _feedback_with_suggestion(feedback: str, prompt: str) -> str:
     topic = (prompt or "this topic").strip()
     return f"{text} Suggestion: Review {topic} and try again."
 
+def _valid_option_ids(doc: Dict[str, Any]) -> set[str]:
+    """Return the valid option ids for a question document."""
+    options = doc.get("options") or []
+    valid_ids: set[str] = set()
+
+    for opt in options:
+        if not isinstance(opt, dict):
+            continue
+
+        opt_id = (opt.get("id") or "").strip()
+        if opt_id:
+            valid_ids.add(opt_id)
+
+    return valid_ids
+
+
+def _validate_answer(doc: Dict[str, Any], selected: str) -> Tuple[bool, str]:
+    """
+    Validate a submitted answer.
+
+    Returns:
+        tuple:
+            bool: whether the submitted answer is correct.
+            str: validation error message, empty when validation is normal.
+    """
+    question_type = (doc.get("type") or "single_choice").strip()
+
+    if question_type != "single_choice":
+        return False, "Unsupported question type for validation."
+
+    if not selected:
+        return False, "No answer was selected."
+
+    valid_ids = _valid_option_ids(doc)
+    if valid_ids and selected not in valid_ids:
+        return False, "Selected option is not valid for this question."
+
+    expected = (doc.get("correctOptionId") or "").strip()
+    if not expected:
+        return False, "Question is missing a configured correct answer."
+
+    return selected == expected, ""
+
+
+
 def evaluate_submission(
     questions_collection: Any,
     attempts_collection: Any,
@@ -259,17 +304,19 @@ def evaluate_submission(
             )
             continue
 
-        expected = (doc.get("correctOptionId") or "").strip()
-        is_correct = bool(selected and expected and selected == expected)
+        is_correct, validation_error = _validate_answer(doc, selected)
+
         if is_correct:
             correct_count += 1
+
         fb_ok = (doc.get("feedbackCorrect") or "").strip() or "Correct — nice work."
         fb_bad = (doc.get("feedbackIncorrect") or "").strip() or "Not quite — review this topic and try again."
 
         if is_correct:
             feedback = fb_ok
         else:
-            feedback = _feedback_with_suggestion(fb_bad, doc.get("prompt") or "")
+            base_feedback = validation_error or fb_bad
+            feedback = _feedback_with_suggestion(base_feedback, doc.get("prompt") or "")
 
         results.append({"questionId": key, "correct": is_correct, "feedback": feedback})
         attempt_docs.append(
