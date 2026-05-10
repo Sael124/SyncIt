@@ -9,9 +9,14 @@ from pymongo.errors import PyMongoError
 DATABASE_NAME = "SincIt"
 USERS_COLLECTION = "users"
 ROLES_COLLECTION = "roles"
+<<<<<<< Updated upstream
 PERMISSIONS_COLLECTION = "permissions"
 USER_ROLES_COLLECTION = "user_roles"
 ROLE_PERMISSIONS_COLLECTION = "role_permissions"
+=======
+USER_PROFILES_COLLECTION = "user_profiles"
+AUDIT_LOGS_COLLECTION = "audit_logs"
+>>>>>>> Stashed changes
 LEARNING_MODULES_COLLECTION = "learning_modules"
 LEARNING_QUESTIONS_COLLECTION = "learning_questions"
 LEARNING_QUESTION_ATTEMPTS_COLLECTION = "learning_question_attempts"
@@ -61,6 +66,18 @@ class MongoConnectionManager:
     def get_users_collection(self) -> Any:
         client = self.connect()
         return client[self.db_name][USERS_COLLECTION]
+
+    def get_roles_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][ROLES_COLLECTION]
+
+    def get_user_profiles_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][USER_PROFILES_COLLECTION]
+
+    def get_audit_logs_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][AUDIT_LOGS_COLLECTION]
 
     def get_learning_questions_collection(self) -> Any:
         client = self.connect()

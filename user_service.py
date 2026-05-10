@@ -10,6 +10,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from bson.errors import InvalidId
 from pymongo.errors import DuplicateKeyError, OperationFailure, PyMongoError
 
+from integrity_rules import EMAIL_MAX_LEN, role_assignment_catalog_error
+from system_entities import append_audit_log, new_user_profile_document
+
 logger = logging.getLogger(__name__)
 
 USERNAME_MIN_LEN = 2
@@ -142,6 +145,8 @@ def _email_format_valid(email_raw: str) -> bool:
     e = email_raw.strip()
     if not e or " " in e:
         return False
+    if len(e) > EMAIL_MAX_LEN:
+        return False
     return bool(_EMAIL_RE.fullmatch(e))
 
 
@@ -186,6 +191,7 @@ def validate_admin_create_payload(payload: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+<<<<<<< Updated upstream
 def _utc_now():
     return datetime.now(timezone.utc)
 
@@ -231,6 +237,16 @@ def admin_create_user(
     users_collection: Any,
     payload: Dict[str, Any],
     user_roles_collection: Any = None,
+=======
+def admin_create_user(
+    users_collection: Any,
+    payload: Dict[str, Any],
+    *,
+    profiles_collection: Any = None,
+    audit_logs_collection: Any = None,
+    audit_context: Optional[Dict[str, Any]] = None,
+    roles_collection: Any = None,
+>>>>>>> Stashed changes
 ) -> Dict[str, Any]:
     """Create a user with any allowed role (admin UI only)."""
     validation_error = validate_admin_create_payload(payload)
@@ -240,6 +256,11 @@ def admin_create_user(
     username = _effective_username(payload)
     plain_password = _password_from_payload(payload)
     role = normalize_role(payload.get("role", ""))
+
+    if roles_collection is not None:
+        cerr = role_assignment_catalog_error(roles_collection, role)
+        if cerr:
+            return {"ok": False, "status": 400, "error": cerr}
 
     new_user = {
         "userName": username,
@@ -262,6 +283,25 @@ def admin_create_user(
     except PyMongoError as exc:
         logger.exception("Mongo insert failed: %s", exc)
         return {"ok": False, "status": 503, "error": "Database error. Please try again in a moment."}
+
+    if profiles_collection is not None:
+        try:
+            profiles_collection.insert_one(new_user_profile_document(inserted.inserted_id, payload))
+        except PyMongoError as exc:
+            logger.warning("user_profiles insert failed after admin create: %s", exc)
+
+    if audit_logs_collection is not None:
+        ctx = audit_context or {}
+        append_audit_log(
+            audit_logs_collection,
+            action="user.admin_create",
+            resource_type="user",
+            resource_id=str(inserted.inserted_id),
+            actor_user_id=ctx.get("actor_user_id"),
+            actor_email=ctx.get("actor_email"),
+            ip_address=ctx.get("ip_address"),
+            details={"assigned_role": role},
+        )
 
     created_user = users_collection.find_one({"_id": inserted.inserted_id})
     if not created_user:
@@ -304,12 +344,25 @@ def validate_new_user_payload(payload: Dict[str, Any]) -> Optional[str]:
 def create_user(
     users_collection: Any,
     payload: Dict[str, Any],
+<<<<<<< Updated upstream
     user_roles_collection: Any = None,
+=======
+    *,
+    profiles_collection: Any = None,
+    audit_logs_collection: Any = None,
+    request_audit: Optional[Dict[str, Any]] = None,
+    roles_collection: Any = None,
+>>>>>>> Stashed changes
 ) -> Dict[str, Any]:
     """Public self-registration: always creates a student. Staff roles use admin flows only."""
     validation_error = validate_new_user_payload(payload)
     if validation_error:
         return {"ok": False, "status": 400, "error": validation_error}
+
+    if roles_collection is not None:
+        cerr = role_assignment_catalog_error(roles_collection, DEFAULT_REGISTRATION_ROLE)
+        if cerr:
+            return {"ok": False, "status": 400, "error": cerr}
 
     username = _payload_username(payload)
     plain_password = _password_from_payload(payload)
@@ -335,6 +388,22 @@ def create_user(
     except PyMongoError as exc:
         logger.exception("Mongo insert failed: %s", exc)
         return {"ok": False, "status": 503, "error": "Database error. Please try again in a moment."}
+
+    if profiles_collection is not None:
+        try:
+            profiles_collection.insert_one(new_user_profile_document(inserted.inserted_id, payload))
+        except PyMongoError as exc:
+            logger.warning("user_profiles insert failed after register: %s", exc)
+
+    if audit_logs_collection is not None:
+        ra = request_audit or {}
+        append_audit_log(
+            audit_logs_collection,
+            action="user.register",
+            resource_type="user",
+            resource_id=str(inserted.inserted_id),
+            ip_address=ra.get("ip_address"),
+        )
 
     created_user = users_collection.find_one({"_id": inserted.inserted_id})
     if not created_user:
@@ -400,6 +469,7 @@ def authenticate_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[st
         "userName": user.get("userName", ""),
         "role": role,
         "redirect": dashboard_path_for_role(role),
+        "id": str(user["_id"]),
     }
     return {"ok": True, "status": 200, "data": data}
 
@@ -442,7 +512,14 @@ def update_user(
     users_collection: Any,
     user_id: str,
     payload: Dict[str, Any],
+<<<<<<< Updated upstream
     user_roles_collection: Any = None,
+=======
+    *,
+    audit_logs_collection: Any = None,
+    audit_context: Optional[Dict[str, Any]] = None,
+    roles_collection: Any = None,
+>>>>>>> Stashed changes
 ) -> Dict[str, Any]:
     try:
         object_id = ObjectId(user_id)
@@ -475,6 +552,10 @@ def update_user(
         role = normalize_role(payload.get("role", ""), fallback="")
         if role not in ALLOWED_ROLES:
             return {"ok": False, "status": 400, "error": "role must be admin or student."}
+        if roles_collection is not None:
+            cerr = role_assignment_catalog_error(roles_collection, role)
+            if cerr:
+                return {"ok": False, "status": 400, "error": cerr}
         updates["role"] = role
 
     if "password" in payload:
@@ -490,6 +571,19 @@ def update_user(
     if result.matched_count == 0:
         return {"ok": False, "status": 404, "error": "user not found."}
 
+    if audit_logs_collection is not None:
+        ctx = audit_context or {}
+        append_audit_log(
+            audit_logs_collection,
+            action="user.update",
+            resource_type="user",
+            resource_id=user_id,
+            actor_user_id=ctx.get("actor_user_id"),
+            actor_email=ctx.get("actor_email"),
+            ip_address=ctx.get("ip_address"),
+            details={"updated_fields": sorted(updates.keys())},
+        )
+
     user = users_collection.find_one({"_id": object_id})
     _sync_user_role_mapping(user_roles_collection, object_id, (user or {}).get("role", ""))
     return {"ok": True, "status": 200, "data": serialize_user(user)}
@@ -498,12 +592,37 @@ def update_user(
 def delete_user(
     users_collection: Any,
     user_id: str,
+<<<<<<< Updated upstream
     user_roles_collection: Any = None,
+=======
+    *,
+    profiles_collection: Any = None,
+    audit_logs_collection: Any = None,
+    audit_context: Optional[Dict[str, Any]] = None,
+>>>>>>> Stashed changes
 ) -> Dict[str, Any]:
     try:
         object_id = ObjectId(user_id)
     except InvalidId:
         return {"ok": False, "status": 400, "error": "user_id is invalid."}
+
+    if audit_logs_collection is not None:
+        ctx = audit_context or {}
+        append_audit_log(
+            audit_logs_collection,
+            action="user.delete",
+            resource_type="user",
+            resource_id=user_id,
+            actor_user_id=ctx.get("actor_user_id"),
+            actor_email=ctx.get("actor_email"),
+            ip_address=ctx.get("ip_address"),
+        )
+
+    if profiles_collection is not None:
+        try:
+            profiles_collection.delete_one({"userId": object_id})
+        except PyMongoError as exc:
+            logger.warning("user_profiles delete failed: %s", exc)
 
     result = users_collection.delete_one({"_id": object_id})
     if result.deleted_count == 0:

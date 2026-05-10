@@ -63,7 +63,7 @@ jobs:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
           # Top-level modules + tests/ (includes learning modules + quiz tests).
-          python -m compileall -q app.py db.py learning_modules_defaults.py learning_modules_service.py learning_questions_defaults.py learning_questions_service.py main.py user_service.py wsgi.py setup_sincit_db.py tests
+          python -m compileall -q app.py db.py integrity_rules.py learning_modules_defaults.py learning_modules_service.py learning_questions_defaults.py learning_questions_service.py main.py system_entities.py user_service.py wsgi.py setup_sincit_db.py tests
 
       - name: Build summary
         if: success()
@@ -138,6 +138,11 @@ jobs:
       - name: Initialize SincIt database (collections + seed)
         run: python setup_sincit_db.py
 
+      - name: QA — entity creation & relationship integrity (Mongo)
+        env:
+          RUN_ENTITY_QA: "1"
+        run: python -m unittest tests.test_entity_integrity_qa.MongoEntityIntegrityQATests -v -b
+
       - name: Start server in background
         run: |
           nohup python main.py > server.log 2>&1 &
@@ -167,7 +172,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/learn/devops-intro")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/quiz-results")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/quiz-results")" = "401"
-          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d'
+          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "roles" in c and "user_profiles" in c and "audit_logs" in c, d'
 
       - name: Show server log on failure
         if: failure()
@@ -188,7 +193,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "Server startup, MongoDB health (\`/api/health/db\`), learner HTML redirects, quiz-results API 401, and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap, **Mongo entity/relationship QA** (\`MongoEntityIntegrityQATests\`), server startup, MongoDB health (\`/api/health/db\`), learner HTML redirects, quiz-results API 401, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -228,6 +233,7 @@ jobs:
           pip install --progress-bar off -r requirements.txt
           pip check
 
+<<<<<<< Updated upstream
       - name: Run unit tests (exclude integration suites)
         run: |
           python - <<'PY'
@@ -248,6 +254,10 @@ jobs:
           cmd = [sys.executable, "-m", "unittest", "-v", "-b", *modules]
           raise SystemExit(subprocess.call(cmd))
           PY
+=======
+      - name: Run tests (unit + in-memory entity QA)
+        run: python -m unittest discover -s tests -p "test_*.py" -v -b
+>>>>>>> Stashed changes
 
       - name: Job summary
         if: success()
@@ -255,6 +265,7 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
+<<<<<<< Updated upstream
             echo "Python **3.12** — passed (integration suites excluded)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
@@ -344,6 +355,9 @@ jobs:
             echo "### Integration tests"
             echo ""
             echo "Python **3.12** + MongoDB **7** — all \`test_*_integration.py\` suites passed."
+=======
+            echo "Python **3.12** — \`unittest\` discover (\`tests/test_*.py\`), including **in-memory** entity/relationship checks (\`InMemoryEntityIntegrityQATests\`). Mongo-backed QA runs in the **smoke** job."
+>>>>>>> Stashed changes
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -366,6 +380,8 @@ jobs:
           zip -r "dist/syncit-${{ github.sha }}.zip" \
             app.py \
             db.py \
+            integrity_rules.py \
+            system_entities.py \
             learning_modules_defaults.py \
             learning_modules_service.py \
             learning_questions_defaults.py \
