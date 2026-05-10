@@ -8,15 +8,21 @@ from user_service import DEFAULT_REGISTRATION_ROLE, hash_password, normalize_rol
 from learning_questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
 
 from db import (
+    AUDIT_LOGS_COLLECTION,
     DATABASE_NAME,
     LEARNING_MODULES_COLLECTION,
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
+<<<<<<< Updated upstream
     PERMISSIONS_COLLECTION,
     ROLE_PERMISSIONS_COLLECTION,
     ROLES_COLLECTION,
     USER_ROLES_COLLECTION,
+=======
+    ROLES_COLLECTION,
+    USER_PROFILES_COLLECTION,
+>>>>>>> Stashed changes
     USERS_COLLECTION,
 )
 from learning_modules_defaults import BUILTIN_LEARNING_MODULES
@@ -91,6 +97,162 @@ BUILTIN_ROLE_PERMISSIONS = {
 }
 _BUILTIN_ROLE_KEYS = [role["roleKey"] for role in BUILTIN_ROLES]
 _BUILTIN_PERMISSION_KEYS = [perm["permissionKey"] for perm in BUILTIN_PERMISSIONS]
+
+
+def _utcnow():
+    return datetime.now(timezone.utc)
+
+
+def _ensure_roles_catalog(db) -> None:
+    """Seed canonical roles; ``users.role`` matches ``roles.slug``."""
+    roles_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["slug", "label", "description", "isSystem", "sortOrder", "createdAt"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "slug": {"bsonType": "string", "minLength": 1, "maxLength": 64},
+                "label": {"bsonType": "string", "minLength": 1},
+                "description": {"bsonType": "string", "minLength": 1},
+                "isSystem": {"bsonType": "bool"},
+                "sortOrder": {"bsonType": "int"},
+                "createdAt": {"bsonType": "date"},
+            },
+        }
+    }
+
+    if ROLES_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": ROLES_COLLECTION,
+                "validator": roles_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(ROLES_COLLECTION, validator=roles_validator)
+
+    rcoll = db[ROLES_COLLECTION]
+    rcoll.create_index([("slug", ASCENDING)], unique=True)
+
+    now = _utcnow()
+    seed = [
+        {
+            "slug": "admin",
+            "label": "Administrator",
+            "description": "Staff: manage users, modules, and platform content.",
+            "isSystem": True,
+            "sortOrder": 1,
+            "createdAt": now,
+        },
+        {
+            "slug": "student",
+            "label": "Student",
+            "description": "Learner: access published modules and quizzes.",
+            "isSystem": True,
+            "sortOrder": 2,
+            "createdAt": now,
+        },
+    ]
+    for row in seed:
+        if rcoll.count_documents({"slug": row["slug"]}) == 0:
+            rcoll.insert_one(dict(row))
+            print(f"[OK] Seeded role '{row['slug']}'.")
+
+
+def _ensure_user_profiles_collection(db) -> None:
+    profiles_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["userId", "preferredLanguage", "createdAt", "updatedAt"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "userId": {"bsonType": "objectId"},
+                "displayName": {"bsonType": "string", "maxLength": 200},
+                "preferredLanguage": {"bsonType": "string", "minLength": 2, "maxLength": 32},
+                "createdAt": {"bsonType": "date"},
+                "updatedAt": {"bsonType": "date"},
+            },
+        }
+    }
+
+    if USER_PROFILES_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": USER_PROFILES_COLLECTION,
+                "validator": profiles_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(USER_PROFILES_COLLECTION, validator=profiles_validator)
+
+    db[USER_PROFILES_COLLECTION].create_index([("userId", ASCENDING)], unique=True)
+
+
+def _ensure_audit_logs_collection(db) -> None:
+    audit_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["action", "resourceType", "createdAt"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "action": {"bsonType": "string", "minLength": 1, "maxLength": 128},
+                "resourceType": {"bsonType": "string", "minLength": 1, "maxLength": 64},
+                "resourceId": {"bsonType": "string", "maxLength": 64},
+                "actorUserId": {"bsonType": "objectId"},
+                "actorEmail": {"bsonType": "string", "maxLength": 254},
+                "details": {"bsonType": "object"},
+                "ipAddress": {"bsonType": "string", "maxLength": 45},
+                "createdAt": {"bsonType": "date"},
+            },
+        }
+    }
+
+    if AUDIT_LOGS_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": AUDIT_LOGS_COLLECTION,
+                "validator": audit_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(AUDIT_LOGS_COLLECTION, validator=audit_validator)
+
+    acoll = db[AUDIT_LOGS_COLLECTION]
+    acoll.create_index([("createdAt", ASCENDING)])
+    acoll.create_index([("action", ASCENDING), ("createdAt", ASCENDING)])
+    acoll.create_index([("resourceType", ASCENDING), ("resourceId", ASCENDING), ("createdAt", ASCENDING)])
+    acoll.create_index([("actorUserId", ASCENDING), ("createdAt", ASCENDING)])
+
+
+def _backfill_user_profiles(db) -> None:
+    """One profile row per existing user (idempotent)."""
+    users = db[USERS_COLLECTION]
+    profiles = db[USER_PROFILES_COLLECTION]
+    now = _utcnow()
+    added = 0
+    for doc in users.find({}, {"_id": 1}):
+        uid = doc.get("_id")
+        if uid is None:
+            continue
+        if profiles.count_documents({"userId": uid}) > 0:
+            continue
+        profiles.insert_one(
+            {
+                "userId": uid,
+                "preferredLanguage": "en",
+                "createdAt": now,
+                "updatedAt": now,
+            }
+        )
+        added += 1
+    if added:
+        print(f"[OK] Backfilled {added} user_profiles row(s).")
 
 
 def _ensure_initial_admin(db) -> None:
@@ -183,9 +345,9 @@ def main() -> None:
             "required": ["email", "passwordHash", "role", "userName"],
             "properties": {
                 "_id": {"bsonType": "objectId"},
-                "userName": {"bsonType": "string", "minLength": 2},
-                "email": {"bsonType": "string", "pattern": "^.+@.+\\..+$"},
-                "passwordHash": {"bsonType": "string", "minLength": 8},
+                "userName": {"bsonType": "string", "minLength": 2, "maxLength": 50},
+                "email": {"bsonType": "string", "maxLength": 254, "pattern": "^.+@.+\\..+$"},
+                "passwordHash": {"bsonType": "string", "minLength": 8, "maxLength": 512},
                 "role": {"enum": ["admin", "student"]},
             },
         }
@@ -323,6 +485,11 @@ def main() -> None:
     _upsert_seed_documents(db[PERMISSIONS_COLLECTION], "permissionKey", BUILTIN_PERMISSIONS)
     _seed_role_permissions(db)
     _seed_user_roles_from_existing_users(db)
+
+    _ensure_roles_catalog(db)
+    _ensure_user_profiles_collection(db)
+    _ensure_audit_logs_collection(db)
+    _backfill_user_profiles(db)
 
     learning_modules_validator = {
         "$jsonSchema": {

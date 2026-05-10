@@ -236,6 +236,8 @@ class UserServiceTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["data"]["role"], "student")
         self.assertEqual(result["data"]["redirect"], "/dashboard/student")
+        self.assertIn("id", result["data"])
+        self.assertEqual(len(result["data"]["id"]), 24)
 
     def test_authenticate_lecturer_is_normalized_to_admin(self):
         from user_service import hash_password

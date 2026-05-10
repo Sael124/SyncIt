@@ -17,12 +17,15 @@ from flask import (
 )
 
 from db import (
+    AUDIT_LOGS_COLLECTION,
     DATABASE_NAME,
     LEARNING_MODULES_COLLECTION,
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
+    ROLES_COLLECTION,
     USERS_COLLECTION,
+    USER_PROFILES_COLLECTION,
     MongoConnectionManager,
 )
 from bson import ObjectId
@@ -40,6 +43,7 @@ from learning_modules_service import (
     list_published_modules,
     update_module_content,
 )
+from system_entities import append_audit_log
 from user_service import (
     DEFAULT_REGISTRATION_ROLE,
     PRIVILEGED_ROLES,
@@ -78,6 +82,9 @@ LEARNING_MODULE_TITLES = {
 def create_app(
     users_collection: Any = None,
     db_manager: Any = None,
+    user_profiles_collection: Any = None,
+    audit_logs_collection: Any = None,
+    roles_collection: Any = None,
     learning_modules_collection: Any = None,
     learning_questions_collection: Any = None,
     learning_question_attempts_collection: Any = None,
@@ -106,7 +113,12 @@ def create_app(
 
     manager = db_manager or MongoConnectionManager()
     collection = users_collection
+<<<<<<< Updated upstream
     using_injected_users_collection = users_collection is not None
+=======
+    # Unit tests inject FakeUsersCollection; do not open MongoDB for profiles/audit in that mode.
+    using_injected_users_store = users_collection is not None
+>>>>>>> Stashed changes
 
     if collection is None:
         try:
@@ -118,8 +130,41 @@ def create_app(
     learning_q_coll = learning_questions_collection
     learning_att_coll = learning_question_attempts_collection
     learning_results_coll = learning_quiz_results_collection
+<<<<<<< Updated upstream
     user_roles_coll = None
     role_permissions_coll = None
+=======
+    profiles_coll = user_profiles_collection
+    audit_logs_coll = audit_logs_collection
+    roles_coll = roles_collection
+
+    def _ensure_profiles_audit():
+        nonlocal profiles_coll, audit_logs_coll, roles_coll
+        if using_injected_users_store:
+            return
+        if profiles_coll is not None and audit_logs_coll is not None and roles_coll is not None:
+            return
+        try:
+            profiles_coll = manager.get_user_profiles_collection()
+            audit_logs_coll = manager.get_audit_logs_collection()
+            roles_coll = manager.get_roles_collection()
+        except ConnectionError:
+            pass
+
+    def _client_ip() -> str:
+        fwd = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        if fwd:
+            return fwd[:256]
+        return (request.remote_addr or "")[:256]
+
+    def _session_audit_context() -> dict:
+        _ensure_profiles_audit()
+        return {
+            "actor_email": (session.get("email") or "").strip().lower(),
+            "actor_user_id": session.get("userId"),
+            "ip_address": _client_ip(),
+        }
+>>>>>>> Stashed changes
 
     def _resolve_learning_collections():
         nonlocal learning_q_coll, learning_att_coll, learning_results_coll
@@ -560,10 +605,21 @@ def create_app(
             return error_response
         payload = request.get_json(silent=True) or {}
         try:
+<<<<<<< Updated upstream
             result = create_user(
                 active_collection,
                 payload,
                 user_roles_collection=_resolve_user_roles_collection_optional(),
+=======
+            _ensure_profiles_audit()
+            result = create_user(
+                active_collection,
+                payload,
+                profiles_collection=profiles_coll,
+                audit_logs_collection=audit_logs_coll,
+                request_audit={"ip_address": _client_ip()},
+                roles_collection=roles_coll,
+>>>>>>> Stashed changes
             )
         except Exception as exc:
             logger.exception("create_user_endpoint failed")
@@ -598,11 +654,21 @@ def create_app(
         if error_response:
             return error_response
         payload = request.get_json(silent=True) or {}
+<<<<<<< Updated upstream
+=======
+        _ensure_profiles_audit()
+>>>>>>> Stashed changes
         result = update_user(
             active_collection,
             user_id=user_id,
             payload=payload,
+<<<<<<< Updated upstream
             user_roles_collection=_resolve_user_roles_collection_optional(),
+=======
+            audit_logs_collection=audit_logs_coll,
+            audit_context=_session_audit_context(),
+            roles_collection=roles_coll,
+>>>>>>> Stashed changes
         )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
@@ -630,10 +696,20 @@ def create_app(
             return jsonify({"error": "user not found."}), 404
         if (target.get("email") or "").lower() == (session.get("email") or "").lower():
             return jsonify({"error": "cannot delete your own account."}), 403
+<<<<<<< Updated upstream
         result = delete_user(
             active_collection,
             user_id=user_id,
             user_roles_collection=_resolve_user_roles_collection_optional(),
+=======
+        _ensure_profiles_audit()
+        result = delete_user(
+            active_collection,
+            user_id=user_id,
+            profiles_collection=profiles_coll,
+            audit_logs_collection=audit_logs_coll,
+            audit_context=_session_audit_context(),
+>>>>>>> Stashed changes
         )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
@@ -659,7 +735,19 @@ def create_app(
         session["email"] = data["email"]
         session["userName"] = data.get("userName", "")
         session["role"] = data["role"]
+        session["userId"] = data.get("id", "")
         session["session_epoch"] = app.config.get("SESSION_EPOCH")
+        _ensure_profiles_audit()
+        if audit_logs_coll is not None:
+            append_audit_log(
+                audit_logs_coll,
+                action="session.login",
+                resource_type="user",
+                resource_id=data.get("id"),
+                actor_user_id=data.get("id"),
+                actor_email=data.get("email"),
+                ip_address=_client_ip(),
+            )
         return (
             jsonify(
                 {
@@ -667,6 +755,7 @@ def create_app(
                     "userName": data.get("userName", ""),
                     "role": data["role"],
                     "redirect": data["redirect"],
+                    "id": data.get("id", ""),
                 }
             ),
             200,
@@ -766,7 +855,12 @@ def create_app(
                     "authenticated": True,
                     "email": session["email"],
                     "userName": session.get("userName", ""),
+<<<<<<< Updated upstream
                     "role": _current_role(),
+=======
+                    "userId": session.get("userId", ""),
+                    "role": normalize_role(session.get("role", "")),
+>>>>>>> Stashed changes
                 }
             ),
             200,
@@ -784,12 +878,23 @@ def create_app(
         if request.method == "POST":
             payload = request.get_json(silent=True) or {}
             try:
+<<<<<<< Updated upstream
                 if not _has_permission("users.write"):
                     return jsonify({"error": "forbidden."}), 403
                 result = admin_create_user(
                     active_collection,
                     payload,
                     user_roles_collection=_resolve_user_roles_collection_optional(),
+=======
+                _ensure_profiles_audit()
+                result = admin_create_user(
+                    active_collection,
+                    payload,
+                    profiles_collection=profiles_coll,
+                    audit_logs_collection=audit_logs_coll,
+                    audit_context=_session_audit_context(),
+                    roles_collection=roles_coll,
+>>>>>>> Stashed changes
                 )
             except Exception as exc:
                 logger.exception("admin_create_user failed")
@@ -823,7 +928,10 @@ def create_app(
             "collection": USERS_COLLECTION,
             "collections": {
                 "users": USERS_COLLECTION,
-                    "learning_modules": LEARNING_MODULES_COLLECTION,
+                "roles": ROLES_COLLECTION,
+                "user_profiles": USER_PROFILES_COLLECTION,
+                "audit_logs": AUDIT_LOGS_COLLECTION,
+                "learning_modules": LEARNING_MODULES_COLLECTION,
                 "learning_questions": LEARNING_QUESTIONS_COLLECTION,
                 "learning_question_attempts": LEARNING_QUESTION_ATTEMPTS_COLLECTION,
                 "learning_quiz_results": LEARNING_QUIZ_RESULTS_COLLECTION,
