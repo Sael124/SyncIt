@@ -1,10 +1,11 @@
 import unittest
 from datetime import timedelta
+from io import BytesIO
 from typing import Optional
 
 from app import create_app
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
-from tests.fake_collection import FakeLearningModulesCollection, FakeUsersCollection
+from tests.fake_collection import FakeLearningModulesCollection, FakeUserProfilesCollection, FakeUsersCollection
 
 
 def _u(name: str, email: str, pwd: str = "StrongPass123", user_name: Optional[str] = None) -> dict:
@@ -23,6 +24,101 @@ class ApiTests(unittest.TestCase):
             learning_modules_collection=self.modules,
         )
         self.client = self.app.test_client()
+
+    def test_profile_photo_update_and_read(self):
+        users = FakeUsersCollection()
+        profiles = FakeUserProfilesCollection()
+        app = create_app(
+            users_collection=users,
+            user_profiles_collection=profiles,
+            learning_modules_collection=FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES),
+        )
+        client = app.test_client()
+        client.post(
+            "/api/users",
+            json={
+                "userName": "photostu",
+                "email": "photo@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        client.post("/api/session/login", json={"email": "photo@example.com", "password": "StrongPass123"})
+        put_resp = client.put("/api/profile", json={"photoUrl": "https://example.com/photo.jpg"})
+        self.assertEqual(put_resp.status_code, 200)
+        self.assertEqual((put_resp.get_json() or {}).get("photoUrl"), "https://example.com/photo.jpg")
+
+        home_resp = client.get("/api/student/home")
+        self.assertEqual(home_resp.status_code, 200)
+        profile = (home_resp.get_json() or {}).get("profile") or {}
+        self.assertEqual(profile.get("photoUrl"), "https://example.com/photo.jpg")
+
+    def test_profile_photo_rejects_invalid_url(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "badphoto",
+                "email": "badphoto@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post("/api/session/login", json={"email": "badphoto@example.com", "password": "StrongPass123"})
+        response = self.client.put("/api/profile", json={"photoUrl": "not-a-url"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("photoUrl", (response.get_json() or {}).get("error", ""))
+
+    def test_profile_photo_upload_from_file(self):
+        users = FakeUsersCollection()
+        profiles = FakeUserProfilesCollection()
+        app = create_app(
+            users_collection=users,
+            user_profiles_collection=profiles,
+            learning_modules_collection=FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES),
+        )
+        client = app.test_client()
+        client.post(
+            "/api/users",
+            json={
+                "userName": "filestu",
+                "email": "filephoto@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        client.post("/api/session/login", json={"email": "filephoto@example.com", "password": "StrongPass123"})
+        response = client.post(
+            "/api/profile/photo",
+            data={"photo": (BytesIO(b"\x89PNG\r\n\x1a\nfake"), "avatar.png")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 200)
+        photo_url = (response.get_json() or {}).get("photoUrl") or ""
+        self.assertTrue(photo_url.startswith("/static/uploads/profile_photos/"))
+        self.assertTrue(photo_url.endswith(".png"))
+
+    def test_profile_photo_upload_rejects_unsupported_extension(self):
+        users = FakeUsersCollection()
+        profiles = FakeUserProfilesCollection()
+        app = create_app(
+            users_collection=users,
+            user_profiles_collection=profiles,
+            learning_modules_collection=FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES),
+        )
+        client = app.test_client()
+        client.post(
+            "/api/users",
+            json={
+                "userName": "badfile",
+                "email": "badfilephoto@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        client.post("/api/session/login", json={"email": "badfilephoto@example.com", "password": "StrongPass123"})
+        response = client.post(
+            "/api/profile/photo",
+            data={"photo": (BytesIO(b"hello"), "avatar.txt")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("photo", ((response.get_json() or {}).get("error") or "").lower())
 
     def test_create_user_endpoint(self):
         response = self.client.post(
@@ -951,7 +1047,44 @@ class ApiTests(unittest.TestCase):
             self.assertIn("email", u)
             self.assertIn("userName", u)
             self.assertIn("role", u)
+            self.assertIn("photoUrl", u)
             self.assertNotIn("passwordHash", u)
+
+    def test_admin_users_list_includes_profile_photo_url_when_available(self):
+        users = FakeUsersCollection()
+        profiles = FakeUserProfilesCollection()
+        modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        app = create_app(
+            users_collection=users,
+            user_profiles_collection=profiles,
+            learning_modules_collection=modules,
+        )
+        client = app.test_client()
+
+        from app_core.user_service import hash_password
+
+        inserted = users.insert_one(
+            {
+                "userName": "photoadmin",
+                "email": "photoadmin@example.com",
+                "passwordHash": hash_password("PhotoAdmin999!"),
+                "role": "admin",
+            }
+        )
+        profiles.insert_one(
+            {
+                "userId": inserted.inserted_id,
+                "displayName": "Photo Admin",
+                "photoUrl": "https://example.com/admin-photo.png",
+                "preferredLanguage": "en",
+            }
+        )
+        client.post("/api/session/login", json={"email": "photoadmin@example.com", "password": "PhotoAdmin999!"})
+        response = client.get("/api/admin/users")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json() or {}
+        listed = (body.get("users") or [])[0]
+        self.assertEqual(listed.get("photoUrl"), "https://example.com/admin-photo.png")
 
     def test_student_cannot_put_or_delete_users(self):
         from app_core.user_service import hash_password

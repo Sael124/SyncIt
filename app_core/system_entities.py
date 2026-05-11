@@ -51,6 +51,9 @@ def new_user_profile_document(user_id: ObjectId, payload: Dict[str, Any]) -> Dic
     display = clip_display_name(display_name_from_registration_payload(payload))
     if display:
         doc["displayName"] = display
+    photo_url = str(payload.get("photoUrl", "")).strip()
+    if photo_url:
+        doc["photoUrl"] = photo_url[:2048]
     return doc
 
 

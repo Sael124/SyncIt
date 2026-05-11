@@ -216,6 +216,7 @@ def _ensure_user_profiles_collection(db) -> None:
                 "_id": {"bsonType": "objectId"},
                 "userId": {"bsonType": "objectId"},
                 "displayName": {"bsonType": "string", "maxLength": 200},
+                "photoUrl": {"bsonType": "string", "maxLength": 2048},
                 "preferredLanguage": {"bsonType": "string", "minLength": 2, "maxLength": 32},
                 "createdAt": {"bsonType": "date"},
                 "updatedAt": {"bsonType": "date"},

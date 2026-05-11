@@ -1069,6 +1069,19 @@ body.syncit.syncit-student-body {
   line-height: 1.4;
 }
 
+.syncit-admin-col-photo {
+  width: 72px;
+}
+
+.syncit-admin-user-photo {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+}
+
 .syncit-student-profile-dl {
   margin: 0;
 }
@@ -1091,6 +1104,21 @@ body.syncit.syncit-student-body {
   font-size: 0.95rem;
   color: var(--syncit-text);
   word-break: break-word;
+}
+
+.syncit-profile-photo-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 0.95rem;
+}
+
+.syncit-profile-photo {
+  width: 96px;
+  height: 96px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 2px solid var(--syncit-border);
+  background: var(--syncit-surface);
 }
 
 /* Admin: add-user panel + future placeholders */

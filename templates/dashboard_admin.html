@@ -110,6 +110,7 @@
               <table class="syncit-admin-users-table">
                 <thead>
                   <tr>
+                    <th scope="col">Photo</th>
                     <th scope="col">Email</th>
                     <th scope="col">Username</th>
                     <th scope="col">Role</th>
@@ -127,7 +128,10 @@
     <dialog class="syncit-admin-dialog syncit-student-profile-dialog" id="admin-profile-dialog" aria-labelledby="admin-profile-title">
       <div class="syncit-admin-dialog-inner">
         <h2 class="syncit-admin-dialog-title" id="admin-profile-title">Your profile</h2>
-        <p class="syncit-student-profile-hint">View only — password is not shown; use user management below to change other accounts.</p>
+        <p class="syncit-student-profile-hint">Add a photo URL for your profile picture. Password is never shown here.</p>
+        <div class="syncit-profile-photo-wrap">
+          <img id="admin-profile-photo-preview" class="syncit-profile-photo" alt="Profile photo" />
+        </div>
         <dl class="syncit-student-profile-dl">
           <div>
             <dt>Email</dt>
@@ -142,7 +146,18 @@
             <dd id="admin-profile-role"></dd>
           </div>
         </dl>
+        <label class="syncit-admin-field">
+          <span class="syncit-admin-field-label">Photo URL (http/https)</span>
+          <input id="admin-profile-photo-url" type="url" placeholder="https://example.com/my-photo.jpg" />
+        </label>
+        <label class="syncit-admin-field">
+          <span class="syncit-admin-field-label">Or upload from files</span>
+          <input id="admin-profile-photo-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" />
+        </label>
+        <p class="syncit-admin-field-error" id="admin-profile-photo-error" role="alert" hidden></p>
         <div class="syncit-admin-dialog-actions">
+          <button type="button" class="syncit-admin-btn-secondary" id="admin-profile-photo-upload">Upload file</button>
+          <button type="button" class="syncit-admin-btn-secondary" id="admin-profile-photo-save">Save photo</button>
           <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="admin-profile-close">Close</button>
         </div>
       </div>
@@ -184,6 +199,8 @@
         var dashboardUrl = {{ url_for("api_dashboard") | tojson }};
         var studentDashUrl = {{ url_for("dashboard_student") | tojson }};
         var usersUrl = {{ url_for("admin_list_registered_users") | tojson }};
+        var profileUrl = {{ url_for("api_profile") | tojson }};
+        var profilePhotoUploadUrl = {{ url_for("api_profile_photo_upload") | tojson }};
         var logoutUrl = {{ url_for("session_logout") | tojson }};
         var homeUrl = {{ url_for("index") | tojson }};
         var loginUrl = {{ url_for("login_page") | tojson }};
@@ -195,6 +212,7 @@
         var adminDashLoaded = document.getElementById("admin-dash-loaded");
         var adminWorkArea = document.getElementById("admin-work-area");
         var profileDialog = document.getElementById("admin-profile-dialog");
+        var profilePhotoError = document.getElementById("admin-profile-photo-error");
 
         var loadingEl = document.getElementById("admin-users-loading");
         var errorEl = document.getElementById("admin-users-error");
@@ -253,10 +271,83 @@
           return r || "—";
         }
 
+        function setProfilePhoto(url) {
+          var img = document.getElementById("admin-profile-photo-preview");
+          var safe = (url || "").trim();
+          if (!safe) {
+            img.src =
+              "data:image/svg+xml;utf8," +
+              encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#1f2937"/><circle cx="60" cy="46" r="22" fill="#9ca3af"/><rect x="25" y="77" width="70" height="28" rx="14" fill="#9ca3af"/></svg>');
+            return;
+          }
+          img.src = safe;
+        }
+
+        function saveProfilePhoto() {
+          profilePhotoError.hidden = true;
+          var url = (document.getElementById("admin-profile-photo-url").value || "").trim();
+          fetch(profileUrl, {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ photoUrl: url }),
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                profilePhotoError.textContent = (o.body && o.body.error) || "Could not save photo.";
+                profilePhotoError.hidden = false;
+                return;
+              }
+              setProfilePhoto((o.body || {}).photoUrl || "");
+            })
+            .catch(function () {
+              profilePhotoError.textContent = "Network error while saving photo.";
+              profilePhotoError.hidden = false;
+            });
+        }
+
+        function uploadProfilePhoto() {
+          profilePhotoError.hidden = true;
+          var fileInput = document.getElementById("admin-profile-photo-file");
+          var file = fileInput.files && fileInput.files[0];
+          if (!file) {
+            profilePhotoError.textContent = "Please choose an image file first.";
+            profilePhotoError.hidden = false;
+            return;
+          }
+          var fd = new FormData();
+          fd.append("photo", file);
+          fetch(profilePhotoUploadUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            body: fd,
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                profilePhotoError.textContent = (o.body && o.body.error) || "Could not upload photo.";
+                profilePhotoError.hidden = false;
+                return;
+              }
+              var next = (o.body || {}).photoUrl || "";
+              document.getElementById("admin-profile-photo-url").value = next;
+              setProfilePhoto(next);
+              fileInput.value = "";
+            })
+            .catch(function () {
+              profilePhotoError.textContent = "Network error while uploading photo.";
+              profilePhotoError.hidden = false;
+            });
+        }
+
         function applyProfileToDialog(b) {
+          var profile = (b && b.profile) || {};
           document.getElementById("admin-profile-email").textContent = (b && b.email) || "—";
           document.getElementById("admin-profile-username").textContent = (b && b.userName) || "—";
           document.getElementById("admin-profile-role").textContent = formatProfileRole((b && b.role) || "");
+          document.getElementById("admin-profile-photo-url").value = profile.photoUrl || "";
+          setProfilePhoto(profile.photoUrl || "");
         }
 
         function applySummary(summary) {
@@ -356,10 +447,21 @@
               users.forEach(function (u) {
                 var tr = document.createElement("tr");
                 var id = u.id || "";
+                var photoUrl = (u.photoUrl || "").trim();
                 var email = u.email || "";
                 var un = u.userName || "";
                 var role = normalizeRole(u.role || "");
 
+                var tdPhoto = document.createElement("td");
+                tdPhoto.className = "syncit-admin-col-photo";
+                var img = document.createElement("img");
+                img.className = "syncit-admin-user-photo";
+                img.alt = "User photo";
+                img.src =
+                  photoUrl ||
+                  "data:image/svg+xml;utf8," +
+                    encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" fill="#1f2937"/><circle cx="28" cy="21" r="10" fill="#9ca3af"/><rect x="12" y="36" width="32" height="14" rx="7" fill="#9ca3af"/></svg>');
+                tdPhoto.appendChild(img);
                 var tdEmail = document.createElement("td");
                 tdEmail.textContent = email;
                 var tdUn = document.createElement("td");
@@ -415,6 +517,7 @@
 
                 tdAct.appendChild(btnEdit);
                 tdAct.appendChild(btnDel);
+                tr.appendChild(tdPhoto);
                 tr.appendChild(tdEmail);
                 tr.appendChild(tdUn);
                 tr.appendChild(tdRole);
@@ -551,6 +654,8 @@
         document.getElementById("admin-profile-close").addEventListener("click", function () {
           profileDialog.close();
         });
+        document.getElementById("admin-profile-photo-upload").addEventListener("click", uploadProfilePhoto);
+        document.getElementById("admin-profile-photo-save").addEventListener("click", saveProfilePhoto);
 
         loadDashboard();
 

@@ -72,7 +72,10 @@
     <dialog class="syncit-admin-dialog syncit-student-profile-dialog" id="profile-dialog" aria-labelledby="profile-dialog-title">
       <div class="syncit-admin-dialog-inner">
         <h2 class="syncit-admin-dialog-title" id="profile-dialog-title">Your profile</h2>
-        <p class="syncit-student-profile-hint">View only — password and editing are not shown here yet.</p>
+        <p class="syncit-student-profile-hint">Add a photo URL for your profile picture.</p>
+        <div class="syncit-profile-photo-wrap">
+          <img id="profile-photo-preview" class="syncit-profile-photo" alt="Profile photo" />
+        </div>
         <dl class="syncit-student-profile-dl">
           <div>
             <dt>Email</dt>
@@ -87,7 +90,18 @@
             <dd id="profile-role"></dd>
           </div>
         </dl>
+        <label class="syncit-admin-field">
+          <span class="syncit-admin-field-label">Photo URL (http/https)</span>
+          <input id="profile-photo-url" type="url" placeholder="https://example.com/my-photo.jpg" />
+        </label>
+        <label class="syncit-admin-field">
+          <span class="syncit-admin-field-label">Or upload from files</span>
+          <input id="profile-photo-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" />
+        </label>
+        <p class="syncit-admin-field-error" id="profile-photo-error" role="alert" hidden></p>
         <div class="syncit-admin-dialog-actions">
+          <button type="button" class="syncit-admin-btn-secondary" id="profile-photo-upload">Upload file</button>
+          <button type="button" class="syncit-admin-btn-secondary" id="profile-photo-save">Save photo</button>
           <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="profile-close">Close</button>
         </div>
       </div>
@@ -99,6 +113,8 @@
         var modulesUrl = {{ url_for("api_student_modules") | tojson }};
         var adminDashUrl = {{ url_for("dashboard_admin") | tojson }};
         var logoutUrl = {{ url_for("session_logout") | tojson }};
+        var profileUrl = {{ url_for("api_profile") | tojson }};
+        var profilePhotoUploadUrl = {{ url_for("api_profile_photo_upload") | tojson }};
         var indexUrl = {{ url_for("index") | tojson }};
         var loginPageUrl = {{ url_for("login_page") | tojson }};
 
@@ -107,6 +123,7 @@
         var elErrorMsg = document.getElementById("dash-error-msg");
         var elMain = document.getElementById("dash-main");
         var profileDialog = document.getElementById("profile-dialog");
+        var profilePhotoError = document.getElementById("profile-photo-error");
 
         function parseJsonResponse(r) {
           return r.text().then(function (text) {
@@ -235,6 +252,76 @@
             });
         }
 
+        function setProfilePhoto(url) {
+          var img = document.getElementById("profile-photo-preview");
+          var safe = (url || "").trim();
+          if (!safe) {
+            img.src =
+              "data:image/svg+xml;utf8," +
+              encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#1f2937"/><circle cx="60" cy="46" r="22" fill="#9ca3af"/><rect x="25" y="77" width="70" height="28" rx="14" fill="#9ca3af"/></svg>');
+            return;
+          }
+          img.src = safe;
+        }
+
+        function savePhotoUrl() {
+          profilePhotoError.hidden = true;
+          var url = (document.getElementById("profile-photo-url").value || "").trim();
+          fetch(profileUrl, {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ photoUrl: url }),
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                profilePhotoError.textContent = (o.body && o.body.error) || "Could not save photo.";
+                profilePhotoError.hidden = false;
+                return;
+              }
+              setProfilePhoto((o.body || {}).photoUrl || "");
+            })
+            .catch(function () {
+              profilePhotoError.textContent = "Network error while saving photo.";
+              profilePhotoError.hidden = false;
+            });
+        }
+
+        function uploadPhotoFile() {
+          profilePhotoError.hidden = true;
+          var fileInput = document.getElementById("profile-photo-file");
+          var file = fileInput.files && fileInput.files[0];
+          if (!file) {
+            profilePhotoError.textContent = "Please choose an image file first.";
+            profilePhotoError.hidden = false;
+            return;
+          }
+          var fd = new FormData();
+          fd.append("photo", file);
+          fetch(profilePhotoUploadUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            body: fd,
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                profilePhotoError.textContent = (o.body && o.body.error) || "Could not upload photo.";
+                profilePhotoError.hidden = false;
+                return;
+              }
+              var next = (o.body || {}).photoUrl || "";
+              document.getElementById("profile-photo-url").value = next;
+              setProfilePhoto(next);
+              fileInput.value = "";
+            })
+            .catch(function () {
+              profilePhotoError.textContent = "Network error while uploading photo.";
+              profilePhotoError.hidden = false;
+            });
+        }
+
         function loadHome() {
           elLoading.hidden = false;
           elError.hidden = true;
@@ -275,6 +362,8 @@
                 document.getElementById("profile-email").textContent = prof.email || "—";
                 document.getElementById("profile-username").textContent = prof.userName || "—";
                 document.getElementById("profile-role").textContent = (prof.role || "—").toLowerCase();
+                document.getElementById("profile-photo-url").value = prof.photoUrl || "";
+                setProfilePhoto(prof.photoUrl || "");
 
                 elMain.hidden = false;
               });
@@ -300,6 +389,8 @@
         document.getElementById("profile-close").addEventListener("click", function () {
           profileDialog.close();
         });
+        document.getElementById("profile-photo-upload").addEventListener("click", uploadPhotoFile);
+        document.getElementById("profile-photo-save").addEventListener("click", savePhotoUrl);
 
         loadHome();
       })();

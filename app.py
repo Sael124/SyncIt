@@ -1,8 +1,9 @@
 import logging
 import os
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import urlparse
 
 from flask import (
     Flask,
@@ -15,6 +16,7 @@ from flask import (
     session,
     url_for,
 )
+from werkzeug.utils import secure_filename
 
 from app_core.db import (
     AUDIT_LOGS_COLLECTION,
@@ -160,6 +162,58 @@ def create_app(
             "actor_user_id": session.get("userId"),
             "ip_address": _client_ip(),
         }
+
+    def _load_current_user_and_profile():
+        active_collection, _ = _get_collection_or_error()
+        if active_collection is None:
+            return None, None
+        email = _session_email()
+        if not email:
+            return None, None
+        user = active_collection.find_one({"email": email})
+        if not user:
+            return None, None
+        profile = None
+        if profiles_coll is not None:
+            try:
+                profile = profiles_coll.find_one({"userId": user.get("_id")}) or None
+            except Exception:
+                profile = None
+        return user, profile
+
+    def _normalize_photo_url(value: Any):
+        raw = str(value or "").strip()
+        if not raw:
+            return None, None
+        if len(raw) > 2048:
+            return None, "photoUrl must be at most 2048 characters."
+        parsed = urlparse(raw)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return None, "photoUrl must be an absolute http/https URL."
+        return raw, None
+
+    def _profile_upload_dir() -> str:
+        base_static = app.static_folder or os.path.join(app.root_path, "static")
+        upload_dir = os.path.join(base_static, "uploads", "profile_photos")
+        os.makedirs(upload_dir, exist_ok=True)
+        return upload_dir
+
+    def _save_profile_photo_file(user_id: Any, file_storage):
+        if file_storage is None or not getattr(file_storage, "filename", ""):
+            return None, "photo file is required."
+
+        original = secure_filename(file_storage.filename or "")
+        if not original:
+            return None, "photo file name is invalid."
+        ext = os.path.splitext(original)[1].lower()
+        if ext not in {".jpg", ".jpeg", ".png", ".gif", ".webp"}:
+            return None, "photo must be one of: .jpg, .jpeg, .png, .gif, .webp"
+
+        upload_dir = _profile_upload_dir()
+        file_name = f"user_{str(user_id)}{ext}"
+        full_path = os.path.join(upload_dir, file_name)
+        file_storage.save(full_path)
+        return f"/static/uploads/profile_photos/{file_name}", None
 
     def _resolve_learning_collections():
         nonlocal learning_q_coll, learning_att_coll, learning_results_coll
@@ -753,6 +807,9 @@ def create_app(
         role = _current_role()
 
         display_name = user_name or (email.split("@")[0] if "@" in email else email) or "User"
+        _user, profile = _load_current_user_and_profile()
+        if profile and profile.get("displayName"):
+            display_name = str(profile.get("displayName") or "").strip() or display_name
         welcome_text = f"Welcome back, {display_name}"
 
         if role in PRIVILEGED_ROLES:
@@ -769,6 +826,9 @@ def create_app(
                 "email": email,
                 "userName": user_name,
                 "role": role,
+                "profile": {
+                    "photoUrl": (profile or {}).get("photoUrl"),
+                },
                 "modules": modules,
             }
         )
@@ -785,6 +845,9 @@ def create_app(
 
         user_name = (session.get("userName") or "").strip()
         display_name = user_name or (email.split("@")[0] if "@" in email else email) or "User"
+        _user, profile = _load_current_user_and_profile()
+        if profile and profile.get("displayName"):
+            display_name = str(profile.get("displayName") or "").strip() or display_name
         welcome_text = f"Welcome back, {display_name}"
 
         err = _resolve_learning_modules_collection()
@@ -806,6 +869,7 @@ def create_app(
                     "email": email,
                     "userName": user_name,
                     "role": role,
+                    "photoUrl": (profile or {}).get("photoUrl"),
                 },
                 "stats": {
                     "lessonsCompleted": 0,
@@ -818,6 +882,96 @@ def create_app(
                 "learningModules": learning_modules,
             }
         )
+
+    @app.route("/api/profile", methods=["GET", "PUT"])
+    def api_profile():
+        email = _session_email()
+        if not email:
+            return jsonify({"error": "authentication required."}), 401
+
+        user, profile = _load_current_user_and_profile()
+        if user is None:
+            return jsonify({"error": "user not found."}), 404
+
+        if request.method == "GET":
+            return (
+                jsonify(
+                    {
+                        "email": email,
+                        "userName": session.get("userName", ""),
+                        "role": _current_role(),
+                        "displayName": (profile or {}).get("displayName") or session.get("userName", ""),
+                        "photoUrl": (profile or {}).get("photoUrl"),
+                    }
+                ),
+                200,
+            )
+
+        payload = request.get_json(silent=True) or {}
+        if "photoUrl" not in payload:
+            return jsonify({"error": "photoUrl is required."}), 400
+        normalized_photo_url, err = _normalize_photo_url(payload.get("photoUrl"))
+        if err:
+            return jsonify({"error": err}), 400
+
+        if profiles_coll is None:
+            return jsonify({"error": "profile store unavailable."}), 503
+
+        existing = profiles_coll.find_one({"userId": user["_id"]})
+        now = datetime.now(timezone.utc)
+        if existing:
+            updates = {"updatedAt": now}
+            if normalized_photo_url is None:
+                updates["photoUrl"] = None
+            else:
+                updates["photoUrl"] = normalized_photo_url
+            profiles_coll.update_one({"_id": existing["_id"]}, {"$set": updates})
+        else:
+            new_doc = {
+                "userId": user["_id"],
+                "preferredLanguage": "en",
+                "createdAt": now,
+                "updatedAt": now,
+            }
+            if normalized_photo_url is not None:
+                new_doc["photoUrl"] = normalized_photo_url
+            profiles_coll.insert_one(new_doc)
+
+        return jsonify({"ok": True, "photoUrl": normalized_photo_url}), 200
+
+    @app.route("/api/profile/photo", methods=["POST"])
+    def api_profile_photo_upload():
+        email = _session_email()
+        if not email:
+            return jsonify({"error": "authentication required."}), 401
+        user, _profile = _load_current_user_and_profile()
+        if user is None:
+            return jsonify({"error": "user not found."}), 404
+        if profiles_coll is None:
+            return jsonify({"error": "profile store unavailable."}), 503
+
+        photo_url, err = _save_profile_photo_file(user.get("_id"), request.files.get("photo"))
+        if err:
+            return jsonify({"error": err}), 400
+
+        existing = profiles_coll.find_one({"userId": user["_id"]})
+        now = datetime.now(timezone.utc)
+        if existing:
+            profiles_coll.update_one(
+                {"_id": existing["_id"]},
+                {"$set": {"photoUrl": photo_url, "updatedAt": now}},
+            )
+        else:
+            profiles_coll.insert_one(
+                {
+                    "userId": user["_id"],
+                    "preferredLanguage": "en",
+                    "photoUrl": photo_url,
+                    "createdAt": now,
+                    "updatedAt": now,
+                }
+            )
+        return jsonify({"ok": True, "photoUrl": photo_url}), 200
 
     @app.route("/api/session/me", methods=["GET"])
     def session_me():
@@ -881,6 +1035,20 @@ def create_app(
         result = list_registered_users(active_collection)
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
+        users_payload = (result.get("data") or {}).get("users") or []
+        for row in users_payload:
+            row["photoUrl"] = None
+        _ensure_profiles_audit()
+        if profiles_coll is not None:
+            for row in users_payload:
+                user_id = (row.get("id") or "").strip()
+                if not user_id:
+                    continue
+                try:
+                    prof = profiles_coll.find_one({"userId": ObjectId(user_id)}) or {}
+                except Exception:
+                    prof = {}
+                row["photoUrl"] = prof.get("photoUrl")
         return jsonify(result["data"]), result["status"]
 
     @app.route("/api/health", methods=["GET"])

@@ -322,3 +322,29 @@ class FakeLearningModulesCollection:
                 self._docs[idx] = dict(replacement)
                 return SimpleNamespace(matched_count=1, modified_count=1)
         return SimpleNamespace(matched_count=0, modified_count=0)
+
+
+class FakeUserProfilesCollection:
+    def __init__(self):
+        self._docs: List[Dict] = []
+
+    def find_one(self, query: Dict[str, Any]):
+        for doc in self._docs:
+            if all(doc.get(k) == v for k, v in query.items()):
+                return dict(doc)
+        return None
+
+    def insert_one(self, doc: Dict[str, Any]):
+        row = dict(doc)
+        row.setdefault("_id", ObjectId())
+        self._docs.append(row)
+        return SimpleNamespace(inserted_id=row["_id"])
+
+    def update_one(self, query: Dict[str, Any], update: Dict[str, Any]):
+        for idx, doc in enumerate(self._docs):
+            if all(doc.get(k) == v for k, v in query.items()):
+                next_doc = dict(doc)
+                next_doc.update(update.get("$set", {}))
+                self._docs[idx] = next_doc
+                return SimpleNamespace(matched_count=1, modified_count=1)
+        return SimpleNamespace(matched_count=0, modified_count=0)
