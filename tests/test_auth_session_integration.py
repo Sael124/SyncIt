@@ -7,7 +7,7 @@ from pymongo.errors import PyMongoError
 
 import setup_sincit_db
 from app import create_app
-from db import MongoConnectionManager
+from app_core.db import MongoConnectionManager
 
 
 class AuthSessionIntegrationTests(unittest.TestCase):

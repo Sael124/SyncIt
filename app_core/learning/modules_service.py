@@ -170,3 +170,4 @@ def update_module_content(
     next_doc.update(updates)
     modules_collection.replace_one({"_id": existing["_id"]}, next_doc)
     return {"ok": True, "status": 200, "data": _to_page_module(next_doc)}
+

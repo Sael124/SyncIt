@@ -50,13 +50,16 @@ Notes:
 Top-level files:
 - `main.py` — local entry point for running the Flask app (`python main.py`), default port `8001`.
 - `app.py` — main Flask application: routes, session handling, dashboard APIs, and role guards.
-- `user_service.py` — user/domain logic: validation, auth, role normalization, user CRUD helpers.
-- `db.py` — MongoDB connection manager and database constants.
 - `setup_sincit_db.py` — database bootstrap script (creates/updates schema, indexes, and seed admin user).
 - `wsgi.py` — WSGI entry point for production servers.
 - `requirements.txt` — Python dependencies used by app and CI.
 
 Folders:
+- `app_core/` — core backend modules:
+  - `db.py` — MongoDB connection manager and database constants.
+  - `user_service.py` — user/domain logic: validation, auth, role normalization, user CRUD helpers.
+  - `integrity_rules.py` / `system_entities.py` — validation and shared entity/audit helpers.
+- `app_core/learning/` — learning modules + quiz defaults/services.
 - `templates/` — server-rendered HTML pages (Flask/Jinja):
   - `home.html` — landing page.
   - `login.html` / `register.html` / `welcome.html` — auth flow pages.

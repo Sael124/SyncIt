@@ -64,7 +64,7 @@ class LearningQuestionsApiTests(unittest.TestCase):
         self.assertEqual(res.status_code, 401)
 
     def test_questions_forbidden_for_admin(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.users.insert_one(
             {
@@ -236,7 +236,7 @@ class LearningQuestionsApiTests(unittest.TestCase):
         self.assertEqual(res.status_code, 404)
 
     def test_get_quiz_results_forbidden_for_admin(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.users.insert_one(
             {

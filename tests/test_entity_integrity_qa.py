@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
-from user_service import admin_create_user, create_user, delete_user
+from app_core.user_service import admin_create_user, create_user, delete_user
 
 from tests.fake_collection import FakeUsersCollection
 
@@ -149,7 +149,7 @@ class MongoEntityIntegrityQATests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from db import MongoConnectionManager
+        from app_core.db import MongoConnectionManager
 
         cls.manager = MongoConnectionManager()
         cls.users = cls.manager.get_users_collection()

@@ -7,7 +7,7 @@ from pymongo.errors import PyMongoError
 
 import setup_sincit_db
 from app import create_app
-from db import MongoConnectionManager, USER_ROLES_COLLECTION, USERS_COLLECTION
+from app_core.db import MongoConnectionManager, USER_ROLES_COLLECTION, USERS_COLLECTION
 
 
 class RbacApiIntegrationTests(unittest.TestCase):

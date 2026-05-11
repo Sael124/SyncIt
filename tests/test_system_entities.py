@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from bson import ObjectId
 
-from system_entities import append_audit_log, display_name_from_registration_payload, new_user_profile_document
+from app_core.system_entities import append_audit_log, display_name_from_registration_payload, new_user_profile_document
 
 
 class FakeAuditCollection:

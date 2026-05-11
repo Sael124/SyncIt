@@ -6,7 +6,7 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError, WriteError
 
 import setup_sincit_db
-from db import (
+from app_core.db import (
     PERMISSIONS_COLLECTION,
     ROLE_PERMISSIONS_COLLECTION,
     ROLES_COLLECTION,

@@ -1,6 +1,6 @@
 import unittest
 
-from integrity_rules import (
+from app_core.integrity_rules import (
     EMAIL_MAX_LEN,
     clip_display_name,
     role_assignment_catalog_error,

@@ -63,7 +63,7 @@ jobs:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
           # Top-level modules + tests/ (includes learning modules + quiz tests).
-          python -m compileall -q app.py db.py integrity_rules.py learning_modules_defaults.py learning_modules_service.py learning_questions_defaults.py learning_questions_service.py main.py system_entities.py user_service.py wsgi.py setup_sincit_db.py tests
+          python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
 
       - name: Build summary
         if: success()
@@ -231,6 +231,7 @@ jobs:
           python --version
           python -m pip install --upgrade pip
           pip install --progress-bar off -r requirements.txt
+          pip install --progress-bar off coverage
           pip check
 
       - name: Run unit tests (exclude integration suites)
@@ -254,6 +255,11 @@ jobs:
           raise SystemExit(subprocess.call(cmd))
           PY
 
+      - name: Coverage gate for core unit-tested modules
+        run: |
+          coverage run --data-file=.coverage.unit -m unittest -v -b tests.test_db tests.test_learning_modules_service tests.test_entrypoints
+          coverage report --data-file=.coverage.unit --include="app_core/db.py,app_core/learning/modules_service.py,main.py,wsgi.py" --show-missing --skip-empty --fail-under=75
+
       - name: Job summary
         if: success()
         run: |
@@ -261,6 +267,7 @@ jobs:
             echo "### Unit tests"
             echo ""
             echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory entity/relationship QA (\`InMemoryEntityIntegrityQATests\`, etc.). Mongo-backed entity QA runs in **smoke**."
+            echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -370,15 +377,8 @@ jobs:
           mkdir -p dist
           zip -r "dist/syncit-${{ github.sha }}.zip" \
             app.py \
-            db.py \
-            integrity_rules.py \
-            system_entities.py \
-            learning_modules_defaults.py \
-            learning_modules_service.py \
-            learning_questions_defaults.py \
-            learning_questions_service.py \
+            app_core \
             main.py \
-            user_service.py \
             wsgi.py \
             setup_sincit_db.py \
             requirements.txt \

@@ -6,7 +6,7 @@ import unittest
 
 from app import create_app
 from bson import ObjectId
-from learning_questions_service import evaluate_submission
+from app_core.learning.questions_service import evaluate_submission
 
 from tests.fake_collection import (
     FakeLearningQuestionAttemptsCollection,

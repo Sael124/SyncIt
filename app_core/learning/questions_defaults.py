@@ -73,3 +73,4 @@ def seed_builtin_questions_if_empty(questions_collection: Any, module_id: str) -
         logger.warning(
             "seed_builtin_questions_if_empty: insert_many failed (race or schema): %s", exc
         )
+

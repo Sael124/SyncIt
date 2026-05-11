@@ -7,7 +7,7 @@ from pymongo.errors import PyMongoError
 
 import setup_sincit_db
 from app import create_app
-from db import LEARNING_MODULES_COLLECTION, MongoConnectionManager
+from app_core.db import LEARNING_MODULES_COLLECTION, MongoConnectionManager
 
 
 class ModulesIntegrationTests(unittest.TestCase):

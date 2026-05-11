@@ -1,7 +1,7 @@
 import os
 
 from app import create_app
-from db import DATABASE_NAME, MongoConnectionManager
+from app_core.db import DATABASE_NAME, MongoConnectionManager
 
 app = create_app()
 

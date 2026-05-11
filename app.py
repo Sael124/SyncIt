@@ -16,7 +16,7 @@ from flask import (
     url_for,
 )
 
-from db import (
+from app_core.db import (
     AUDIT_LOGS_COLLECTION,
     DATABASE_NAME,
     LEARNING_MODULES_COLLECTION,
@@ -33,20 +33,20 @@ from db import (
 from bson import ObjectId
 from bson.errors import InvalidId
 
-from learning_questions_service import (
+from app_core.learning.questions_service import (
     evaluate_submission,
     get_quiz_result_detail,
     list_questions_for_module,
     list_quiz_results_for_user,
 )
-from learning_modules_service import (
+from app_core.learning.modules_service import (
     get_published_module,
     list_all_modules_for_admin,
     list_published_modules,
     update_module_content,
 )
-from system_entities import append_audit_log
-from user_service import (
+from app_core.system_entities import append_audit_log
+from app_core.user_service import (
     DEFAULT_REGISTRATION_ROLE,
     PRIVILEGED_ROLES,
     admin_create_user,

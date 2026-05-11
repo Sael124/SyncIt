@@ -10,8 +10,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from bson.errors import InvalidId
 from pymongo.errors import DuplicateKeyError, OperationFailure, PyMongoError
 
-from integrity_rules import EMAIL_MAX_LEN, role_assignment_catalog_error
-from system_entities import append_audit_log, new_user_profile_document
+from app_core.integrity_rules import EMAIL_MAX_LEN, role_assignment_catalog_error
+from app_core.system_entities import append_audit_log, new_user_profile_document
 
 logger = logging.getLogger(__name__)
 
@@ -632,3 +632,4 @@ def serialize_user(user: Dict[str, Any]) -> Dict[str, Any]:
     if user.get("userName") is not None:
         data["userName"] = user["userName"]
     return data
+

@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import Optional
 
 from app import create_app
-from learning_modules_defaults import BUILTIN_LEARNING_MODULES
+from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from tests.fake_collection import FakeLearningModulesCollection, FakeUsersCollection
 
 
@@ -171,7 +171,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(body["userName"], "liorcohen")
 
     def test_update_and_delete_user_endpoints(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -205,7 +205,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(get_response.status_code, 404)
 
     def test_update_user_rejects_invalid_role(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -242,7 +242,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"/api/session/login", response.data)
 
     def test_login_normalizes_lecturer_to_admin(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -280,7 +280,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(body["redirect"], "/dashboard/student")
 
     def test_login_returns_redirect_for_admin(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -380,7 +380,7 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(all((m.get("href") or "") not in ("", "#") for m in selectable))
 
     def test_api_student_home_forbidden_for_admin(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -436,7 +436,7 @@ class ApiTests(unittest.TestCase):
         self.assertGreaterEqual(len(body.get("sections") or []), 1)
 
     def test_admin_can_update_module_content(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -512,7 +512,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_admin_module_update_rejects_invalid_sections(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -561,7 +561,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Check your knowledge", response.data)
 
     def test_learning_module_page_redirects_admin_to_admin_dashboard(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -619,7 +619,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Quiz result", response.data)
 
     def test_quiz_results_list_page_redirects_admin_to_admin_dashboard(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -666,7 +666,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(modules, [])
 
     def test_api_dashboard_for_admin_has_no_duplicate_module_links(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -780,7 +780,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.get_json()["role"], "student")
 
     def test_dashboard_lecturer_url_redirects_to_admin_dashboard(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -799,7 +799,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn("/dashboard/admin", response.headers.get("Location", ""))
 
     def test_lecturer_can_fetch_admin_users_list(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -836,7 +836,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Your statistics", response.data)
 
     def test_dashboard_admin_loads_for_admin_session(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -855,7 +855,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Admin dashboard", response.data)
 
     def test_dashboard_admin_loads_for_lecturer_session(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -913,7 +913,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.get_json()["error"], "forbidden.")
 
     def test_admin_users_list_returns_registered_users(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -954,7 +954,7 @@ class ApiTests(unittest.TestCase):
             self.assertNotIn("passwordHash", u)
 
     def test_student_cannot_put_or_delete_users(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -991,7 +991,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(del_res.status_code, 401)
 
     def test_admin_post_creates_user(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -1019,7 +1019,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.get_json()["role"], "student")
 
     def test_admin_post_rejects_duplicate_email(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {
@@ -1078,7 +1078,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_admin_cannot_delete_own_account(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.collection.insert_one(
             {

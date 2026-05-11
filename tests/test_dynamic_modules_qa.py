@@ -1,7 +1,7 @@
 import unittest
 
 from app import create_app
-from learning_modules_defaults import BUILTIN_LEARNING_MODULES
+from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from tests.fake_collection import FakeLearningModulesCollection, FakeUsersCollection
 
 
@@ -29,7 +29,7 @@ class DynamicModulesQaTests(unittest.TestCase):
         self.client.post("/api/session/login", json={"email": email, "password": "StrongPass123"})
 
     def _login_admin(self, email: str = "qaadmin@example.com", password: str = "QaAdmin999!") -> None:
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.users.insert_one(
             {

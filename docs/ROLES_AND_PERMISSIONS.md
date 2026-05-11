@@ -63,5 +63,5 @@ Legacy note: if a stored role is `user`, the app normalizes it to `student`; if 
 
 ## Code references
 
-- Role sets: `ALLOWED_ROLES`, `PRIVILEGED_ROLES` in `user_service.py`
+- Role sets: `ALLOWED_ROLES`, `PRIVILEGED_ROLES` in `app_core/user_service.py`
 - Route guards: `app.py` (`_privileged_session_error`, dashboard routes, `/api/admin/users`, `PUT`/`DELETE` `/api/users/<user_id>`)

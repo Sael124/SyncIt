@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from bson import ObjectId
 from bson.errors import InvalidId
 
-from learning_questions_defaults import seed_builtin_questions_if_empty
+from app_core.learning.questions_defaults import seed_builtin_questions_if_empty
 
 logger = logging.getLogger(__name__)
 
@@ -185,6 +185,7 @@ def _load_question_map(questions_collection: Any, module_id: str) -> Dict[str, D
         if oid is not None:
             out[str(oid)] = doc
     return out
+
 
 def _feedback_with_suggestion(feedback: str, prompt: str) -> str:
     """Ensure incorrect feedback includes a clear improvement suggestion."""
@@ -390,3 +391,4 @@ def evaluate_submission(
     if submission_id is not None:
         data["submissionId"] = str(submission_id)
     return {"ok": True, "data": data, "status": 200}
+

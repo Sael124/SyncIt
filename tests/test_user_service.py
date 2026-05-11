@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 
-from user_service import (
+from app_core.user_service import (
     admin_create_user,
     authenticate_user,
     create_user,
@@ -240,7 +240,7 @@ class UserServiceTests(unittest.TestCase):
         self.assertEqual(len(result["data"]["id"]), 24)
 
     def test_authenticate_lecturer_is_normalized_to_admin(self):
-        from user_service import hash_password
+        from app_core.user_service import hash_password
 
         self.users_collection.insert_one(
             {

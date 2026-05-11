@@ -58,3 +58,4 @@ def role_assignment_catalog_error(roles_collection: Any, canonical_role_slug: st
     if n < 1:
         return "This role is not defined in the system catalog. Run database setup or contact support."
     return None
+

@@ -3,11 +3,11 @@ from datetime import datetime, timezone
 
 from pymongo import ASCENDING, MongoClient
 
-from user_service import DEFAULT_REGISTRATION_ROLE, hash_password, normalize_role
+from app_core.user_service import DEFAULT_REGISTRATION_ROLE, hash_password, normalize_role
 
-from learning_questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
+from app_core.learning.questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
 
-from db import (
+from app_core.db import (
     AUDIT_LOGS_COLLECTION,
     DATABASE_NAME,
     LEARNING_MODULES_COLLECTION,
@@ -21,7 +21,7 @@ from db import (
     USER_ROLES_COLLECTION,
     USERS_COLLECTION,
 )
-from learning_modules_defaults import BUILTIN_LEARNING_MODULES
+from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 
 DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@sincit.local")
 DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "ChangeMe123!")
