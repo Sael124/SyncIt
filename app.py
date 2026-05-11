@@ -1051,6 +1051,17 @@ def create_app(
                 row["photoUrl"] = prof.get("photoUrl")
         return jsonify(result["data"]), result["status"]
 
+    @app.route("/api/session/login", methods=["POST"])
+    def login_endpoint():
+        active_collection, error_response = _get_collection_or_error()
+        if error_response:
+            return error_response
+        payload = request.get_json(silent=True) or {}
+        result = authenticate_user(active_collection, payload)
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
     @app.route("/api/health", methods=["GET"])
     @app.route("/api/health/db", methods=["GET"])
     def database_health():
