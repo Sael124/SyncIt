@@ -130,6 +130,56 @@ def _ensure_roles_catalog(db) -> None:
         db.create_collection(ROLES_COLLECTION, validator=roles_validator)
 
     rcoll = db[ROLES_COLLECTION]
+
+    # Drop obsolete legacy index from older RBAC schema revisions.
+    # Current canonical key is roles.slug; roleKey index can block migrations.
+    try:
+        rcoll.drop_index("roleKey_1")
+    except Exception:
+        pass
+
+    # Normalize legacy role rows before creating/ensuring unique index on slug.
+    # Older snapshots may have roleKey/name fields or null slug values.
+    legacy_rows = list(
+        rcoll.find(
+            {
+                "$or": [
+                    {"slug": {"$exists": False}},
+                    {"slug": None},
+                    {"slug": ""},
+                ]
+            }
+        )
+    )
+    for row in legacy_rows:
+        normalized_slug = normalize_role((row.get("slug") or row.get("roleKey") or "").strip(), fallback="")
+        normalized_label = (row.get("label") or row.get("name") or normalized_slug.title() or "Role").strip()
+        if normalized_slug:
+            rcoll.update_one(
+                {"_id": row["_id"]},
+                {
+                    "$set": {
+                        "slug": normalized_slug,
+                        "label": normalized_label,
+                        "description": (row.get("description") or f"{normalized_label} role").strip(),
+                        "isSystem": bool(row.get("isSystem", True)),
+                        "sortOrder": int(row.get("sortOrder", 99)),
+                        "createdAt": row.get("createdAt") or _utcnow(),
+                        "roleKey": normalized_slug,
+                    },
+                    "$unset": {"name": ""},
+                },
+            )
+        else:
+            # Unrecoverable role row; remove to allow strict validator + unique index.
+            rcoll.delete_one({"_id": row["_id"]})
+
+    # Ensure only one row per slug before creating unique index.
+    for canonical in ("admin", "student"):
+        dupes = list(rcoll.find({"slug": canonical}).sort([("createdAt", ASCENDING), ("_id", ASCENDING)]))
+        for extra in dupes[1:]:
+            rcoll.delete_one({"_id": extra["_id"]})
+
     rcoll.create_index([("slug", ASCENDING)], unique=True)
 
     now = _utcnow()
