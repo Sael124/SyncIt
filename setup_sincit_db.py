@@ -14,6 +14,7 @@ from app_core.db import (
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
+    LEARNING_PROGRESS_COLLECTION,
     PERMISSIONS_COLLECTION,
     ROLE_PERMISSIONS_COLLECTION,
     ROLES_COLLECTION,
@@ -703,6 +704,32 @@ def main() -> None:
     else:
         db.create_collection(LEARNING_QUIZ_RESULTS_COLLECTION, validator=quiz_results_validator)
 
+    learning_progress_validator = {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": ["userId", "moduleId", "lastSectionId", "updatedAt"],
+            "properties": {
+                "_id": {"bsonType": "objectId"},
+                "userId": {"bsonType": "objectId"},
+                "moduleId": {"bsonType": "string", "minLength": 1},
+                "lastSectionId": {"bsonType": "string", "minLength": 1},
+                "updatedAt": {"bsonType": "date"},
+            },
+        }
+    }
+
+    if LEARNING_PROGRESS_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": LEARNING_PROGRESS_COLLECTION,
+                "validator": learning_progress_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(LEARNING_PROGRESS_COLLECTION, validator=learning_progress_validator)
+
     db[LEARNING_QUESTIONS_COLLECTION].create_index([("moduleId", ASCENDING), ("order", ASCENDING)])
     db[LEARNING_MODULES_COLLECTION].create_index([("moduleId", ASCENDING)], unique=True)
     db[LEARNING_MODULES_COLLECTION].create_index([("order", ASCENDING), ("moduleId", ASCENDING)])
@@ -714,6 +741,11 @@ def main() -> None:
     db[LEARNING_QUIZ_RESULTS_COLLECTION].create_index(
         [("userEmail", ASCENDING), ("moduleId", ASCENDING), ("submittedAt", ASCENDING)]
     )
+    db[LEARNING_PROGRESS_COLLECTION].create_index(
+        [("userId", ASCENDING), ("moduleId", ASCENDING)],
+        unique=True,
+    )
+    db[LEARNING_PROGRESS_COLLECTION].create_index([("userId", ASCENDING), ("updatedAt", ASCENDING)])
 
     qcoll = db[LEARNING_QUESTIONS_COLLECTION]
     _devops_seed = BUILTIN_QUESTIONS_BY_MODULE.get("devops-intro") or []

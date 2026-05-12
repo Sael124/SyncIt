@@ -90,10 +90,14 @@
         var questionsUrl = {{ questions_api_url | tojson }};
         var answersUrl = {{ answers_api_url | tojson }};
         var quizResultUrlPrefix = {{ quiz_result_url_prefix | tojson }};
+        var progressSaveUrl = {{ progress_save_url | tojson }};
+        var moduleIdStr = {{ module_id | tojson }};
+        var initialSectionId = {{ initial_section_id | tojson }};
         var sections = {{ module_sections | tojson }};
         var total = sections.length;
         var current = 0;
         var completed = {};
+        var saveTimer = null;
 
         var titleEl = document.getElementById("module-section-title");
         var bodyEl = document.getElementById("module-section-body");
@@ -181,7 +185,33 @@
           updateProgress();
         }
 
-        function goTo(index) {
+        function scheduleProgressSave() {
+          if (!progressSaveUrl || !moduleIdStr) {
+            return;
+          }
+          var sec = sections[current] || {};
+          var sid = sec.sectionId || sec.id || "";
+          if (!sid) {
+            return;
+          }
+          if (saveTimer) {
+            clearTimeout(saveTimer);
+          }
+          saveTimer = setTimeout(function () {
+            saveTimer = null;
+            fetch(progressSaveUrl, {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ moduleId: moduleIdStr, sectionId: sid }),
+            }).catch(function () {});
+          }, 450);
+        }
+
+        function goTo(index, opts) {
+          opts = opts || {};
+          var markPrev = opts.markPreviousComplete !== false;
+          var doSave = opts.save !== false;
           if (!total) {
             return;
           }
@@ -193,10 +223,31 @@
             showBoundaryMessage("You have reached the final section.");
             return;
           }
-          completed[current] = true;
+          if (markPrev) {
+            completed[current] = true;
+          }
           current = index;
           showBoundaryMessage("");
           render();
+          if (doSave) {
+            scheduleProgressSave();
+          }
+        }
+
+        function applyInitialSectionFromUrl() {
+          if (!initialSectionId || !sections.length) {
+            return;
+          }
+          var target = -1;
+          for (var i = 0; i < sections.length; i++) {
+            if ((sections[i].sectionId || sections[i].id || "") === initialSectionId) {
+              target = i;
+              break;
+            }
+          }
+          if (target >= 0) {
+            goTo(target, { markPreviousComplete: false, save: true });
+          }
         }
 
         prevBtn.addEventListener("click", function () {
@@ -230,10 +281,12 @@
                 bodyEl.textContent = "This module has no published section content yet.";
               }
               render();
+              applyInitialSectionFromUrl();
             })
             .catch(function () {
               renderSectionList();
               render();
+              applyInitialSectionFromUrl();
             });
         }
 

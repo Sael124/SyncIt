@@ -36,6 +36,7 @@ This guide groups files by what part of the app they support.
 - `app_core/learning/questions_defaults.py` - organized question seed content path.
 - `app_core/learning/questions_service.py` - organized quiz service path.
 - `app_core/learning/questions_service.py` - quiz question retrieval, submission scoring, and quiz results helpers.
+- `app_core/learning/progress_service.py` - learner resume: save/load last `moduleId` + `sectionId` in `learning_progress`.
 - `app.py` - student module APIs/pages, quiz APIs/pages.
 
 ## 5) Database/Infrastructure
@@ -51,27 +52,39 @@ This guide groups files by what part of the app they support.
 
 ## 7) Tests
 
-### Unit tests
+Layout:
 
-- `tests/test_api.py` - API behavior using fake/in-memory dependencies.
-- `tests/test_user_service.py` - unit tests for user service operations.
-- `tests/test_learning_questions.py` - unit/API-level quiz endpoint behavior with test doubles.
-- `tests/test_learning_modules_service.py` - unit tests for module service helpers and updates.
-- `tests/test_db.py` - unit tests for Mongo connection manager retry/getter behavior.
-- `tests/test_system_entities.py` - profile/audit helper tests.
-- `tests/test_integrity_rules.py` - validation/helper rule tests.
-- `tests/test_entrypoints.py` - `main.py` and `wsgi.py` entrypoint sanity checks.
+- `tests/unit/` — unit tests (no real Mongo requirement for most suites).
+- `tests/integration/` — `test_*_integration.py` suites (real MongoDB).
+- `tests/qa/` — Mongo-backed or longer-running QA checks (entity integrity, module/quiz QA).
+- `tests/fake_collection.py` — shared in-memory fake collections for unit tests.
 
-### Integration / QA tests
+### Unit tests (`tests/unit/`)
 
-- `tests/test_auth_session_integration.py`
-- `tests/test_permissions_integration.py`
-- `tests/test_rbac_api_integration.py`
-- `tests/test_rbac_schema_integration.py`
-- `tests/test_modules_integration.py`
-- `tests/test_entity_integrity_qa.py`
-- `tests/test_dynamic_modules_qa.py`
-- `tests/test_quiz_score_qa.py`
+- `test_api.py` - API behavior using fake/in-memory dependencies.
+- `test_user_service.py` - unit tests for user service operations.
+- `test_learning_questions.py` - unit/API-level quiz endpoint behavior with test doubles.
+- `test_learning_modules_service.py` - unit tests for module service helpers and updates.
+- `test_learning_progress.py` - resume / `learning_progress` API and service tests.
+- `test_db.py` - unit tests for Mongo connection manager retry/getter behavior.
+- `test_system_entities.py` - profile/audit helper tests.
+- `test_integrity_rules.py` - validation/helper rule tests.
+- `test_entrypoints.py` - `main.py` and `wsgi.py` entrypoint sanity checks.
+- `tests/unit/test_questions_defaults.py` - built-in question seeding helpers.
+
+### Integration tests (`tests/integration/`)
+
+- `test_auth_session_integration.py`
+- `test_permissions_integration.py`
+- `test_rbac_api_integration.py`
+- `test_rbac_schema_integration.py`
+- `test_modules_integration.py`
+
+### QA tests (`tests/qa/`)
+
+- `test_entity_integrity_qa.py`
+- `test_dynamic_modules_qa.py`
+- `test_quiz_score_qa.py`
 
 ## 8) CI and Project Metadata
 

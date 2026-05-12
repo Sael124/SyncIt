@@ -1,13 +1,14 @@
 import os
 import unittest
 import uuid
+from io import BytesIO
 
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
 import setup_sincit_db
 from app import create_app
-from app_core.db import MongoConnectionManager
+from app_core.db import MongoConnectionManager, USER_PROFILES_COLLECTION, USERS_COLLECTION
 
 
 class AuthSessionIntegrationTests(unittest.TestCase):
@@ -89,6 +90,65 @@ class AuthSessionIntegrationTests(unittest.TestCase):
 
         login = self.http.post("/api/session/login", json={"email": email, "password": "WrongPass999"})
         self.assertEqual(login.status_code, 401)
+
+    def test_login_sets_session_cookie(self):
+        email = f"auth-cookie-{uuid.uuid4().hex[:6]}@example.com"
+        self.http.post(
+            "/api/users",
+            json={"userName": "authcookieu", "email": email, "password": "StrongPass123"},
+        )
+        resp = self.http.post("/api/session/login", json={"email": email, "password": "StrongPass123"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Set-Cookie", resp.headers)
+
+    def test_put_profile_photo_url_persisted_in_mongo(self):
+        email = f"profurl-{uuid.uuid4().hex[:8]}@example.com"
+        self.http.post(
+            "/api/users",
+            json={"userName": "profurlu", "email": email, "password": "StrongPass123"},
+        )
+        self.http.post("/api/session/login", json={"email": email, "password": "StrongPass123"})
+        photo = "https://example.com/integration-profile.png"
+        put = self.http.put("/api/profile", json={"photoUrl": photo})
+        self.assertEqual(put.status_code, 200, put.get_data(as_text=True))
+
+        db = self.client[self.db_name]
+        user = db[USERS_COLLECTION].find_one({"email": email})
+        self.assertIsNotNone(user)
+        prof = db[USER_PROFILES_COLLECTION].find_one({"userId": user["_id"]})
+        self.assertIsNotNone(prof)
+        self.assertEqual(prof.get("photoUrl"), photo)
+
+    def test_profile_photo_upload_persisted_on_disk_and_in_mongo(self):
+        email = f"photoint-{uuid.uuid4().hex[:8]}@example.com"
+        self.http.post(
+            "/api/users",
+            json={"userName": "photointu", "email": email, "password": "StrongPass123"},
+        )
+        self.http.post("/api/session/login", json={"email": email, "password": "StrongPass123"})
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
+        resp = self.http.post(
+            "/api/profile/photo",
+            data={"photo": (BytesIO(png), "avatar.png")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        url = (resp.get_json() or {}).get("photoUrl") or ""
+        self.assertTrue(url.startswith("/static/uploads/profile_photos/"))
+
+        db = self.client[self.db_name]
+        user = db[USERS_COLLECTION].find_one({"email": email})
+        self.assertIsNotNone(user)
+        fname = f"user_{user['_id']}.png"
+        disk = os.path.join(self.app.root_path, "static", "uploads", "profile_photos", fname)
+        self.assertTrue(os.path.isfile(disk), f"expected file at {disk}")
+        prof = db[USER_PROFILES_COLLECTION].find_one({"userId": user["_id"]})
+        self.assertIsNotNone(prof)
+        self.assertTrue((prof.get("photoUrl") or "").endswith(fname))
+        try:
+            os.remove(disk)
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":
