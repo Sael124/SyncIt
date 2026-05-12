@@ -365,6 +365,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: [build, smoke, test, integration]
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout repository
