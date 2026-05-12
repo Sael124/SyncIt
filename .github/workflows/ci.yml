@@ -13,9 +13,10 @@ on:
 
 run-name: "CI · ${{ github.ref_name }}"
 
+# Same ref: one run at a time; newer runs wait instead of cancelling in-flight jobs.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
