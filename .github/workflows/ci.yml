@@ -141,7 +141,7 @@ jobs:
       - name: QA — entity creation & relationship integrity (Mongo)
         env:
           RUN_ENTITY_QA: "1"
-        run: python -m unittest tests.test_entity_integrity_qa.MongoEntityIntegrityQATests -v -b
+        run: python -m unittest tests.qa.test_entity_integrity_qa.MongoEntityIntegrityQATests -v -b
 
       - name: Start server in background
         run: |
@@ -172,7 +172,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/learn/devops-intro")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/quiz-results")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/quiz-results")" = "401"
-          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "roles" in c and "user_roles" in c and "role_permissions" in c and "user_profiles" in c and "audit_logs" in c, d'
+          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "learning_progress" in c, d; assert "roles" in c and "user_roles" in c and "role_permissions" in c and "user_profiles" in c and "audit_logs" in c, d'
 
       - name: Show server log on failure
         if: failure()
@@ -243,10 +243,11 @@ jobs:
 
           tests_dir = pathlib.Path("tests")
           modules = []
-          for path in sorted(tests_dir.glob("test_*.py")):
+          for path in sorted(tests_dir.rglob("test_*.py")):
               if path.name.endswith("_integration.py"):
                   continue
-              modules.append(f"tests.{path.stem}")
+              rel = path.relative_to(tests_dir).with_suffix("")
+              modules.append("tests." + ".".join(rel.parts))
 
           if not modules:
               raise SystemExit("No unit test modules found.")
@@ -257,7 +258,7 @@ jobs:
 
       - name: Coverage gate for core unit-tested modules
         run: |
-          coverage run --data-file=.coverage.unit -m unittest -v -b tests.test_db tests.test_learning_modules_service tests.test_entrypoints
+          coverage run --data-file=.coverage.unit -m unittest -v -b tests.unit.test_db tests.unit.test_learning_modules_service tests.unit.test_entrypoints
           coverage report --data-file=.coverage.unit --include="app_core/db.py,app_core/learning/modules_service.py,main.py,wsgi.py" --show-missing --skip-empty --fail-under=75
 
       - name: Job summary
@@ -266,7 +267,7 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory entity/relationship QA (\`InMemoryEntityIntegrityQATests\`, etc.). Mongo-backed entity QA runs in **smoke**."
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration** under \`tests/integration/\`. Includes in-memory entity/relationship QA (\`InMemoryEntityIntegrityQATests\`, etc.). Mongo-backed entity QA runs in **smoke** (\`tests/qa/\`)."
             echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
@@ -339,8 +340,9 @@ jobs:
 
           tests_dir = pathlib.Path("tests")
           modules = []
-          for path in sorted(tests_dir.glob("test_*_integration.py")):
-              modules.append(f"tests.{path.stem}")
+          for path in sorted(tests_dir.rglob("test_*_integration.py")):
+              rel = path.relative_to(tests_dir).with_suffix("")
+              modules.append("tests." + ".".join(rel.parts))
 
           if not modules:
               raise SystemExit("No integration test modules found.")
@@ -355,7 +357,7 @@ jobs:
           {
             echo "### Integration tests"
             echo ""
-            echo "Python **3.12** + MongoDB **7** — all \`test_*_integration.py\` suites passed."
+            echo "Python **3.12** + MongoDB **7** — all \`test_*_integration.py\` suites under \`tests/integration/\` passed."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -388,7 +390,8 @@ jobs:
             README.md \
             templates \
             static \
-            docs
+            docs \
+            tests
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -404,7 +407,7 @@ jobs:
           {
             echo "### Package artifact"
             echo ""
-            echo "Created and uploaded \`syncit-${{ github.sha }}.zip\`."
+            echo "Created and uploaded \`syncit-${{ github.sha }}.zip\` (includes \`tests/\` for reviewers)."
             echo ""
             echo "Artifact name: \`syncit-bundle-${{ github.run_number }}-${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

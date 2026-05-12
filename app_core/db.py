@@ -18,6 +18,7 @@ LEARNING_MODULES_COLLECTION = "learning_modules"
 LEARNING_QUESTIONS_COLLECTION = "learning_questions"
 LEARNING_QUESTION_ATTEMPTS_COLLECTION = "learning_question_attempts"
 LEARNING_QUIZ_RESULTS_COLLECTION = "learning_quiz_results"
+LEARNING_PROGRESS_COLLECTION = "learning_progress"
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,10 @@ class MongoConnectionManager:
     def get_learning_quiz_results_collection(self) -> Any:
         client = self.connect()
         return client[self.db_name][LEARNING_QUIZ_RESULTS_COLLECTION]
+
+    def get_learning_progress_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][LEARNING_PROGRESS_COLLECTION]
 
     def check_connection(self) -> bool:
         try:

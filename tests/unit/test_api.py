@@ -607,6 +607,49 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_admin_modules_list_requires_authentication(self):
+        response = self.client.get("/api/admin/modules")
+        self.assertEqual(response.status_code, 401)
+
+    def test_admin_modules_list_forbidden_for_student(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "modliststu",
+                "email": "modliststu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modliststu@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/api/admin/modules")
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_modules_list_returns_modules_for_admin(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "modlistadmin",
+                "email": "modlistadmin@example.com",
+                "passwordHash": hash_password("ModList999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modlistadmin@example.com", "password": "ModList999!"},
+        )
+        response = self.client.get("/api/admin/modules")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json() or {}
+        modules = body.get("modules") or []
+        self.assertGreaterEqual(len(modules), 1)
+        ids = {m.get("id") or m.get("moduleId") for m in modules}
+        self.assertIn("devops-intro", ids)
+
     def test_admin_module_update_rejects_invalid_sections(self):
         from app_core.user_service import hash_password
 
@@ -1247,11 +1290,37 @@ class FakeDbManager:
     def get_learning_quiz_results_collection(self):
         raise ConnectionError("db unavailable")
 
+    def get_learning_progress_collection(self):
+        raise ConnectionError("db unavailable")
+
     def check_connection(self):
         return False
 
     def close(self):
         return None
+
+
+class _ReachableMongoManager:
+    """No live Mongo; create_app skips users collection; health uses check_connection only."""
+
+    def get_users_collection(self):
+        raise ConnectionError("not used in this unit test")
+
+    def check_connection(self):
+        return True
+
+    def close(self):
+        return None
+
+
+class ApiHealthOkTests(unittest.TestCase):
+    def test_health_db_returns_ok_when_manager_reports_reachable(self):
+        app = create_app(db_manager=_ReachableMongoManager())
+        client = app.test_client()
+        response = client.get("/api/health/db")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json() or {}
+        self.assertEqual(body.get("mongodb"), "reachable")
 
 
 class ApiErrorHandlingTests(unittest.TestCase):

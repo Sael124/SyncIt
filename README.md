@@ -2,23 +2,24 @@
 
 ## MongoDB setup (`SincIt`)
 
-1. Install dependency:
-   - `pip install pymongo`
+1. Install dependencies:
+   - `pip install -r requirements.txt` (includes `pymongo`)
 2. Optional: set custom Mongo URI:
    - PowerShell: `$env:MONGO_URI="mongodb://localhost:27017"`
-3. Run:
+3. Optional: set database name (defaults to `SincIt`):
+   - PowerShell: `$env:DATABASE_NAME="SincIt"`
+4. Run the bootstrap script:
    - `python setup_sincit_db.py`
 
-The script creates this collection in `SincIt`:
-- `users`
+The script creates/updates the `SincIt` database (name from `DATABASE_NAME`) with:
 
-`users` fields:
-- `userName` (string, required, unique sparse index)
-- `email` (string, required, unique)
-- `passwordHash` (string, required)
-- `role` (`admin` or `student`, required; legacy `user` is treated as `student`, and legacy `lecturer` is treated as `admin`)
+- **Core collections:** `users` (with validators and indexes), `user_profiles`, `audit_logs`
+- **RBAC:** `roles`, `permissions`, `user_roles`, `role_permissions` (seeded with built-in roles/permissions and mappings)
+- **Learning:** `learning_modules`, `learning_questions`, `learning_question_attempts`, `learning_quiz_results`, `learning_progress` (seeded with built-in modules and sample questions where applicable)
 
-It also creates schema validation and a unique email index.
+It also seeds a default **admin** account (override with `DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD`).
+
+User documents use `userName`, `email`, `passwordHash`, and `role` (`admin` or `student`; legacy `user` → `student`, legacy `lecturer` → `admin` at runtime). For a file-level map of features to modules, see **[docs/FILE_MAP.md](docs/FILE_MAP.md)**.
 
 ## Roles and permissions
 
@@ -69,9 +70,10 @@ Folders:
 - `static/` — static assets:
   - `syncit.css` — shared stylesheet for all pages/dashboards.
 - `tests/` — automated test suite:
-  - `test_api.py` — end-to-end API and route behavior tests (auth, dashboards, permissions, modules, sessions).
-  - `test_user_service.py` — unit tests for user service/domain functions.
-  - `fake_collection.py` — in-memory fake Mongo collection used for tests.
+  - `tests/unit/` — fast unit tests (API doubles, services, rules).
+  - `tests/integration/` — Mongo-backed integration tests (`test_*_integration.py`).
+  - `tests/qa/` — longer QA / integrity checks (entity integrity, module/quiz QA).
+  - `fake_collection.py` — in-memory fake Mongo collection shared by unit tests.
 - `docs/` — project documentation:
   - `ROLES_AND_PERMISSIONS.md` — role model and permission matrix.
 - `.github/workflows/` — CI configuration:
@@ -129,7 +131,7 @@ Database connection handling:
 
 ## Tests
 
-- Run all tests:
+- Run all tests (recurses into `unit/`, `integration/`, `qa/`):
   - `python -m unittest discover -s tests -p "test_*.py"`
 
 ## Continuous integration (GitHub Actions)

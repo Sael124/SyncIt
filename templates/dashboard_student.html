@@ -47,6 +47,14 @@
           </div>
         </section>
 
+        <section class="syncit-student-section" id="dash-resume-section" aria-labelledby="resume-heading" hidden>
+          <h2 class="syncit-student-section-title" id="resume-heading">Resume learning</h2>
+          <p class="syncit-student-section-lead" id="dash-resume-lead"></p>
+          <p>
+            <a class="syncit-register-submit syncit-admin-btn-inline" id="dash-resume-btn" href="#">Resume</a>
+          </p>
+        </section>
+
         <section class="syncit-student-section" aria-labelledby="modules-heading">
           <h2 class="syncit-student-section-title" id="modules-heading">Learning modules</h2>
           <p class="syncit-student-section-lead">Jump into a module. More content will connect here as the course grows.</p>
@@ -145,6 +153,20 @@
           var line = t;
           if (at) line += " · " + at;
           return line;
+        }
+
+        function renderResume(resume) {
+          var box = document.getElementById("dash-resume-section");
+          var lead = document.getElementById("dash-resume-lead");
+          var btn = document.getElementById("dash-resume-btn");
+          if (!resume || !resume.available || !resume.resumeHref) {
+            box.hidden = true;
+            return;
+          }
+          lead.textContent =
+            "Last: " + (resume.moduleTitle || "") + " — " + (resume.sectionTitle || "");
+          btn.setAttribute("href", resume.resumeHref);
+          box.hidden = false;
         }
 
         function renderStats(stats) {
@@ -357,6 +379,7 @@
               loadModulesWithFallback(b).then(function (mods) {
                 renderModules(mods);
                 renderHistory(b.history);
+                renderResume(b.resume || {});
 
                 var prof = b.profile || {};
                 document.getElementById("profile-email").textContent = prof.email || "—";

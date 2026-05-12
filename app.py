@@ -25,6 +25,7 @@ from app_core.db import (
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
+    LEARNING_PROGRESS_COLLECTION,
     ROLE_PERMISSIONS_COLLECTION,
     ROLES_COLLECTION,
     USER_PROFILES_COLLECTION,
@@ -47,6 +48,7 @@ from app_core.learning.modules_service import (
     list_published_modules,
     update_module_content,
 )
+from app_core.learning.progress_service import build_resume_snapshot, upsert_student_section_progress
 from app_core.system_entities import append_audit_log
 from app_core.user_service import (
     DEFAULT_REGISTRATION_ROLE,
@@ -93,6 +95,7 @@ def create_app(
     learning_questions_collection: Any = None,
     learning_question_attempts_collection: Any = None,
     learning_quiz_results_collection: Any = None,
+    learning_progress_collection: Any = None,
 ) -> Flask:
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.url_map.strict_slashes = False
@@ -130,6 +133,7 @@ def create_app(
     learning_q_coll = learning_questions_collection
     learning_att_coll = learning_question_attempts_collection
     learning_results_coll = learning_quiz_results_collection
+    learning_progress_coll = learning_progress_collection
     user_roles_coll = None
     role_permissions_coll = None
     profiles_coll = user_profiles_collection
@@ -229,6 +233,17 @@ def create_app(
             return None
         except ConnectionError:
             return (jsonify({"error": "database connection unavailable."}), 503)
+
+    def _try_resolve_learning_progress_collection():
+        nonlocal learning_progress_coll
+        if learning_progress_coll is not None:
+            return
+        if using_injected_users_store:
+            return
+        try:
+            learning_progress_coll = manager.get_learning_progress_collection()
+        except ConnectionError:
+            pass
 
     def _resolve_learning_modules_collection():
         nonlocal learning_modules_coll
@@ -414,6 +429,8 @@ def create_app(
         if not module:
             return _html_no_cache("dashboard_student.html")
 
+        initial_section_id = (request.args.get("section") or "").strip()
+
         _ph = "0" * 24
         _detail_url = url_for("student_quiz_result_page", submission_id=_ph)
         quiz_result_url_prefix = _detail_url[: -len(_ph)] if len(_detail_url) >= len(_ph) else _detail_url
@@ -429,6 +446,8 @@ def create_app(
                 questions_api_url=url_for("api_student_module_questions", module_id=module_id),
                 answers_api_url=url_for("api_student_module_answers", module_id=module_id),
                 quiz_result_url_prefix=quiz_result_url_prefix,
+                initial_section_id=initial_section_id,
+                progress_save_url=url_for("api_student_learning_progress"),
             )
         )
         response.headers["Cache-Control"] = "no-store, max-age=0"
@@ -861,6 +880,29 @@ def create_app(
                 else "#"
             )
 
+        _try_resolve_learning_progress_collection()
+        resume_payload: dict = {"available": False}
+        active_user, _p = _load_current_user_and_profile()
+        if active_user and learning_progress_coll is not None and active_user.get("_id") is not None:
+            snap = build_resume_snapshot(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=active_user["_id"],
+            )
+            if snap.get("available"):
+                resume_payload = {
+                    "available": True,
+                    "moduleId": snap["moduleId"],
+                    "sectionId": snap["sectionId"],
+                    "moduleTitle": snap["moduleTitle"],
+                    "sectionTitle": snap["sectionTitle"],
+                    "resumeHref": url_for(
+                        "student_module_page",
+                        module_id=snap["moduleId"],
+                        section=snap["sectionId"],
+                    ),
+                }
+
         return jsonify(
             {
                 "welcomeText": welcome_text,
@@ -880,8 +922,36 @@ def create_app(
                 "progressPercent": 0,
                 "history": [],
                 "learningModules": learning_modules,
+                "resume": resume_payload,
             }
         )
+
+    @app.route("/api/student/learning-progress", methods=["POST"])
+    def api_student_learning_progress():
+        """Persist last viewed section for the signed-in student (resume / progress tracking)."""
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        _try_resolve_learning_progress_collection()
+        if learning_progress_coll is None:
+            return jsonify({"error": "progress tracking unavailable."}), 503
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        active_user, _p = _load_current_user_and_profile()
+        if not active_user or not active_user.get("_id"):
+            return jsonify({"error": "user not found."}), 404
+        body = request.get_json(silent=True) or {}
+        result = upsert_student_section_progress(
+            learning_progress_coll,
+            learning_modules_coll,
+            user_id=active_user["_id"],
+            module_id=str(body.get("moduleId") or ""),
+            section_id=str(body.get("sectionId") or ""),
+        )
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify({"ok": True}), 200
 
     @app.route("/api/profile", methods=["GET", "PUT"])
     def api_profile():
@@ -1051,17 +1121,6 @@ def create_app(
                 row["photoUrl"] = prof.get("photoUrl")
         return jsonify(result["data"]), result["status"]
 
-    @app.route("/api/session/login", methods=["POST"])
-    def login_endpoint():
-        active_collection, error_response = _get_collection_or_error()
-        if error_response:
-            return error_response
-        payload = request.get_json(silent=True) or {}
-        result = authenticate_user(active_collection, payload)
-        if not result["ok"]:
-            return jsonify({"error": result["error"]}), result["status"]
-        return jsonify(result["data"]), result["status"]
-
     @app.route("/api/health", methods=["GET"])
     @app.route("/api/health/db", methods=["GET"])
     def database_health():
@@ -1083,6 +1142,7 @@ def create_app(
                 "learning_questions": LEARNING_QUESTIONS_COLLECTION,
                 "learning_question_attempts": LEARNING_QUESTION_ATTEMPTS_COLLECTION,
                 "learning_quiz_results": LEARNING_QUIZ_RESULTS_COLLECTION,
+                "learning_progress": LEARNING_PROGRESS_COLLECTION,
             },
         }
         if not ok:

@@ -5,11 +5,14 @@ from app_core.user_service import (
     admin_create_user,
     authenticate_user,
     create_user,
+    dashboard_path_for_role,
     delete_user,
     get_user,
     hash_password,
     list_registered_users,
+    normalize_role,
     update_user,
+    validate_new_user_payload,
     verify_password,
 )
 from tests.fake_collection import FakeUsersCollection
@@ -449,6 +452,65 @@ class UserServiceTests(unittest.TestCase):
         fetched = get_user(self.users_collection, user_id=uid, email=None)
         self.assertFalse(fetched["ok"])
         self.assertEqual(fetched["status"], 404)
+
+    def test_get_user_requires_id_or_email(self):
+        result = get_user(self.users_collection, None, None)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 400)
+
+    def test_get_user_rejects_invalid_object_id(self):
+        result = get_user(self.users_collection, "not-a-valid-id", None)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 400)
+
+    def test_get_user_by_email_returns_serialized_user(self):
+        create_user(self.users_collection, _new_user_payload(email="lookup@example.com", userName="lookupu"))
+        result = get_user(self.users_collection, None, "lookup@example.com")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["email"], "lookup@example.com")
+
+    def test_validate_new_user_payload_short_password(self):
+        err = validate_new_user_payload(
+            {"userName": "shortpw", "email": "shortpw@example.com", "password": "short"},
+        )
+        self.assertIsNotNone(err)
+        self.assertIn("8", err)
+
+    def test_validate_new_user_payload_invalid_email(self):
+        err = validate_new_user_payload(
+            {"userName": "badmail", "email": "not-an-email", "password": "GoodPass12"},
+        )
+        self.assertIsNotNone(err)
+
+    def test_normalize_role_empty_string_uses_fallback(self):
+        self.assertEqual(normalize_role("", fallback="student"), "student")
+
+    def test_dashboard_path_for_admin_and_student(self):
+        self.assertEqual(dashboard_path_for_role("admin"), "/dashboard/admin")
+        self.assertEqual(dashboard_path_for_role("student"), "/dashboard/student")
+
+    def test_update_user_changes_password_and_login_works(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(email="pwrot@example.com", userName="pwrotu"),
+        )
+        uid = self.users_collection.id_for_email("pwrot@example.com")
+        upd = update_user(
+            self.users_collection,
+            uid,
+            payload={"password": "RotatedPass999"},
+        )
+        self.assertTrue(upd["ok"])
+        auth_old = authenticate_user(
+            self.users_collection,
+            {"email": "pwrot@example.com", "password": "MySecret123"},
+        )
+        self.assertFalse(auth_old["ok"])
+        auth_new = authenticate_user(
+            self.users_collection,
+            {"email": "pwrot@example.com", "password": "RotatedPass999"},
+        )
+        self.assertTrue(auth_new["ok"])
 
 
 if __name__ == "__main__":
