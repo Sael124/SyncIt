@@ -6,9 +6,11 @@ import unittest
 
 from app import create_app
 from bson import ObjectId
+from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.learning.questions_service import evaluate_submission
 
 from tests.fake_collection import (
+    FakeLearningModulesCollection,
     FakeLearningQuestionAttemptsCollection,
     FakeLearningQuestionsCollection,
     FakeLearningQuizResultsCollection,
@@ -210,11 +212,13 @@ class QuizScoreDisplayQaTests(unittest.TestCase):
 
     def setUp(self):
         self.users = FakeUsersCollection()
+        self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
         self.questions = FakeLearningQuestionsCollection()
         self.attempts = FakeLearningQuestionAttemptsCollection()
         self.quiz_results = FakeLearningQuizResultsCollection()
         self.app = create_app(
             users_collection=self.users,
+            learning_modules_collection=self.modules,
             learning_questions_collection=self.questions,
             learning_question_attempts_collection=self.attempts,
             learning_quiz_results_collection=self.quiz_results,

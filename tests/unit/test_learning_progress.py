@@ -5,9 +5,17 @@ from bson import ObjectId
 
 from app import create_app
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
-from app_core.learning.progress_service import build_resume_snapshot, upsert_student_section_progress
+from app_core.learning.progress_service import (
+    build_resume_snapshot,
+    build_student_learning_progress_payload,
+    upsert_student_section_progress,
+)
 from app_core.user_service import hash_password
-from tests.fake_collection import FakeLearningModulesCollection, FakeUsersCollection
+from tests.fake_collection import (
+    FakeLearningModulesCollection,
+    FakeLearningProgressCollection,
+    FakeUsersCollection,
+)
 
 
 class ProgressServiceTests(unittest.TestCase):
@@ -42,51 +50,58 @@ class ProgressServiceTests(unittest.TestCase):
         call_kw = progress.update_one.call_args[1]
         self.assertTrue(call_kw.get("upsert"))
 
+    def test_upsert_tracks_sections_seen_and_completion_percent(self):
+        modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        progress = FakeLearningProgressCollection()
+        uid = ObjectId()
+        upsert_student_section_progress(
+            progress,
+            modules,
+            user_id=uid,
+            module_id="devops-intro",
+            section_id="devops-overview",
+        )
+        upsert_student_section_progress(
+            progress,
+            modules,
+            user_id=uid,
+            module_id="devops-intro",
+            section_id="devops-pipeline",
+        )
+        row = progress.docs[0]
+        self.assertEqual(row.get("sectionIdsSeen"), ["devops-overview", "devops-pipeline"])
+        self.assertEqual(row.get("moduleCompletionPercent"), 66)
+        self.assertIn("createdAt", row)
+
+    def test_build_student_learning_progress_payload_aggregates(self):
+        modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        progress = FakeLearningProgressCollection()
+        uid = ObjectId()
+        upsert_student_section_progress(
+            progress,
+            modules,
+            user_id=uid,
+            module_id="devops-intro",
+            section_id="devops-overview",
+        )
+        payload = build_student_learning_progress_payload(progress, modules, user_id=uid)
+        self.assertIn("byModule", payload)
+        self.assertEqual(payload.get("modulesStarted"), 1)
+        self.assertEqual(payload.get("lessonsCompleted"), 1)
+        devops = next((x for x in payload["byModule"] if x.get("moduleId") == "devops-intro"), None)
+        self.assertIsNotNone(devops)
+        self.assertEqual(devops.get("completionPercent"), 33)
+        self.assertEqual(devops.get("sectionsSeenCount"), 1)
+        n = len(payload["byModule"])
+        self.assertGreater(n, 0)
+        self.assertEqual(payload.get("overallProgressPercent"), round(33 / n))
+
     def test_build_resume_snapshot_empty(self):
         progress = MagicMock()
         progress.find_one.return_value = None
         modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
         snap = build_resume_snapshot(progress, modules, user_id=ObjectId())
         self.assertFalse(snap.get("available"))
-
-
-class FakeLearningProgressCollection:
-    def __init__(self):
-        self.docs: list = []
-
-    def find_one(self, query, sort=None):
-        uid = query.get("userId")
-        rows = [d for d in self.docs if d.get("userId") == uid]
-        if not rows:
-            return None
-        if sort:
-            key, direction = sort[0]
-            rev = direction < 0
-
-            def sort_key(d):
-                v = d.get(key)
-                if hasattr(v, "timestamp"):
-                    return v.timestamp()
-                return 0.0
-
-            rows = sorted(rows, key=sort_key, reverse=rev)
-        return dict(rows[0])
-
-    def update_one(self, query, update, upsert=False):
-        uid = query.get("userId")
-        mid = query.get("moduleId")
-        setv = update.get("$set", {})
-        ins = update.get("$setOnInsert", {})
-        for i, d in enumerate(self.docs):
-            if d.get("userId") == uid and d.get("moduleId") == mid:
-                d.update(setv)
-                return MagicMock(matched_count=1, modified_count=1)
-        if upsert:
-            row = dict(ins)
-            row.update(setv)
-            self.docs.append(row)
-            return MagicMock(matched_count=0, upserted_id=1)
-        return MagicMock(matched_count=0, modified_count=0)
 
 
 class StudentProgressApiTests(unittest.TestCase):
@@ -127,6 +142,68 @@ class StudentProgressApiTests(unittest.TestCase):
         self.assertTrue(resume.get("available"))
         self.assertEqual(resume.get("moduleId"), "devops-intro")
         self.assertIn("devops-pipeline", resume.get("resumeHref", ""))
+
+    def test_get_learn_page_records_initial_section_progress(self):
+        self.client.post(
+            "/api/session/login",
+            json={"email": "progressstu@example.com", "password": "StrongPass123"},
+        )
+        self.assertEqual(len(self.progress.docs), 0)
+        page = self.client.get("/learn/devops-intro")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(len(self.progress.docs), 1)
+        row = self.progress.docs[0]
+        self.assertEqual(row.get("moduleId"), "devops-intro")
+        self.assertEqual(row.get("lastSectionId"), "devops-overview")
+
+    def test_get_learning_progress_api_returns_aggregate(self):
+        self.client.post(
+            "/api/session/login",
+            json={"email": "progressstu@example.com", "password": "StrongPass123"},
+        )
+        self.client.post(
+            "/api/student/learning-progress",
+            json={"moduleId": "devops-intro", "sectionId": "devops-overview"},
+        )
+        r = self.client.get("/api/student/learning-progress")
+        self.assertEqual(r.status_code, 200)
+        body = r.get_json() or {}
+        self.assertIn("byModule", body)
+        self.assertEqual(body.get("modulesStarted"), 1)
+        self.assertEqual(body.get("lessonsCompleted"), 1)
+        devops = next((x for x in body["byModule"] if x.get("moduleId") == "devops-intro"), None)
+        self.assertIsNotNone(devops)
+        self.assertEqual(devops.get("completionPercent"), 33)
+        n = len(body["byModule"])
+        self.assertEqual(body.get("overallProgressPercent"), round(33 / n))
+
+    def test_home_progress_persists_and_matches_progress_api(self):
+        self.client.post(
+            "/api/session/login",
+            json={"email": "progressstu@example.com", "password": "StrongPass123"},
+        )
+        self.client.post(
+            "/api/student/learning-progress",
+            json={"moduleId": "devops-intro", "sectionId": "devops-overview"},
+        )
+        self.client.post(
+            "/api/student/learning-progress",
+            json={"moduleId": "devops-intro", "sectionId": "devops-pipeline"},
+        )
+        home = self.client.get("/api/student/home")
+        prog = self.client.get("/api/student/learning-progress")
+        self.assertEqual(home.status_code, 200)
+        self.assertEqual(prog.status_code, 200)
+        hg = home.get_json() or {}
+        pg = prog.get_json() or {}
+        self.assertEqual(hg.get("progressPercent"), pg.get("overallProgressPercent"))
+        n = len(pg.get("byModule") or [])
+        self.assertEqual(hg.get("progressPercent"), round(66 / n))
+        self.assertEqual((hg.get("stats") or {}).get("lessonsCompleted"), 2)
+        mods = hg.get("learningModules") or []
+        d = next((x for x in mods if x.get("id") == "devops-intro"), None)
+        self.assertIsNotNone(d)
+        self.assertEqual(d.get("completionPercent"), 66)
 
 
 if __name__ == "__main__":

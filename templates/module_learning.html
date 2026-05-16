@@ -208,6 +208,32 @@
           }, 450);
         }
 
+        function flushProgressSaveBeacon() {
+          if (saveTimer) {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+          }
+          if (!progressSaveUrl || !moduleIdStr) {
+            return;
+          }
+          var sec = sections[current] || {};
+          var sid = sec.sectionId || sec.id || "";
+          if (!sid) {
+            return;
+          }
+          try {
+            var payload = JSON.stringify({ moduleId: moduleIdStr, sectionId: sid });
+            if (navigator.sendBeacon) {
+              navigator.sendBeacon(
+                progressSaveUrl,
+                new Blob([payload], { type: "application/json" })
+              );
+            }
+          } catch (e) {}
+        }
+
+        window.addEventListener("pagehide", flushProgressSaveBeacon);
+
         function goTo(index, opts) {
           opts = opts || {};
           var markPrev = opts.markPreviousComplete !== false;
@@ -282,11 +308,17 @@
               }
               render();
               applyInitialSectionFromUrl();
+              if (total) {
+                scheduleProgressSave();
+              }
             })
             .catch(function () {
               renderSectionList();
               render();
               applyInitialSectionFromUrl();
+              if (total) {
+                scheduleProgressSave();
+              }
             });
         }
 
@@ -510,6 +542,7 @@
                 quizFeedback.appendChild(nav);
               }
               quizFeedback.hidden = false;
+              scheduleProgressSave();
             })
             .catch(function () {
               quizSubmit.disabled = false;
