@@ -982,6 +982,29 @@ body.syncit.syncit-student-body {
   transition: width 0.35s ease;
 }
 
+.syncit-student-progress-hint {
+  margin: 0.35rem 0 0.65rem;
+  font-size: 0.85rem;
+  color: var(--syncit-text-muted);
+}
+
+.syncit-student-module-progress {
+  margin: 0.65rem 0 0.25rem;
+}
+
+.syncit-student-module-progress-label {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  color: var(--syncit-text-muted);
+}
+
+.syncit-student-module-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--syncit-border);
+  overflow: hidden;
+}
+
 .syncit-student-modules {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

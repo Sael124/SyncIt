@@ -48,7 +48,11 @@ from app_core.learning.modules_service import (
     list_published_modules,
     update_module_content,
 )
-from app_core.learning.progress_service import build_resume_snapshot, upsert_student_section_progress
+from app_core.learning.progress_service import (
+    build_resume_snapshot,
+    build_student_learning_progress_payload,
+    upsert_student_section_progress,
+)
 from app_core.system_entities import append_audit_log
 from app_core.user_service import (
     DEFAULT_REGISTRATION_ROLE,
@@ -433,6 +437,24 @@ def create_app(
 
         initial_section_id = (request.args.get("section") or "").strip()
 
+        _try_resolve_learning_progress_collection()
+        user, _ = _load_current_user_and_profile()
+        if learning_progress_coll is not None and learning_modules_coll is not None and user and user.get("_id"):
+            mid_nav = str(module.get("id") or "").strip()
+            sec_nav = initial_section_id
+            if not sec_nav:
+                secs = module.get("sections") or []
+                if secs:
+                    sec_nav = str((secs[0].get("sectionId") or secs[0].get("id") or "")).strip()
+            if mid_nav and sec_nav:
+                upsert_student_section_progress(
+                    learning_progress_coll,
+                    learning_modules_coll,
+                    user_id=user["_id"],
+                    module_id=mid_nav,
+                    section_id=sec_nav,
+                )
+
         _ph = "0" * 24
         _detail_url = url_for("student_quiz_result_page", submission_id=_ph)
         quiz_result_url_prefix = _detail_url[: -len(_ph)] if len(_detail_url) >= len(_ph) else _detail_url
@@ -616,7 +638,13 @@ def create_app(
         err = _resolve_learning_questions_collections()
         if err:
             return err
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        _try_resolve_learning_progress_collection()
         payload = request.get_json(silent=True) or {}
+        active_user, _p = _load_current_user_and_profile()
+        uid = active_user.get("_id") if active_user else None
         try:
             result = evaluate_submission(
                 learning_q_coll,
@@ -625,6 +653,9 @@ def create_app(
                 user_email=_session_email(),
                 module_id=module_id,
                 payload=payload,
+                progress_collection=learning_progress_coll,
+                user_id=uid,
+                modules_collection=learning_modules_coll,
             )
         except Exception as exc:
             logger.exception("api_student_module_answers failed")
@@ -910,12 +941,18 @@ def create_app(
 
         _try_resolve_learning_progress_collection()
         resume_payload: dict = {"available": False}
-        active_user, _p = _load_current_user_and_profile()
-        if active_user and learning_progress_coll is not None and active_user.get("_id") is not None:
+        progress_snapshot = {
+            "overallProgressPercent": 0,
+            "modulesStarted": 0,
+            "lessonsCompleted": 0,
+            "byModule": [],
+        }
+        user_doc = _user
+        if user_doc and learning_progress_coll is not None and user_doc.get("_id") is not None:
             snap = build_resume_snapshot(
                 learning_progress_coll,
                 learning_modules_coll,
-                user_id=active_user["_id"],
+                user_id=user_doc["_id"],
             )
             if snap.get("available"):
                 resume_payload = {
@@ -930,6 +967,33 @@ def create_app(
                         section=snap["sectionId"],
                     ),
                 }
+            progress_snapshot = build_student_learning_progress_payload(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=user_doc["_id"],
+            )
+        elif user_doc and user_doc.get("_id") is not None:
+            progress_snapshot = build_student_learning_progress_payload(
+                None,
+                learning_modules_coll,
+                user_id=user_doc["_id"],
+            )
+
+        by_mid = {row["moduleId"]: row for row in (progress_snapshot.get("byModule") or [])}
+        for module in learning_modules:
+            mid = str(module.get("id") or "").strip()
+            row = by_mid.get(mid) if mid else None
+            if row:
+                module["completionPercent"] = int(row.get("completionPercent") or 0)
+                module["sectionsSeenCount"] = int(row.get("sectionsSeenCount") or 0)
+                module["sectionCount"] = int(row.get("sectionCount") or 0)
+                q = row.get("lastQuizScorePercent")
+                module["quizScorePercent"] = q if isinstance(q, int) else None
+            else:
+                module["completionPercent"] = 0
+                module["sectionsSeenCount"] = 0
+                module["sectionCount"] = 0
+                module["quizScorePercent"] = None
 
         return jsonify(
             {
@@ -942,21 +1006,22 @@ def create_app(
                     "photoUrl": (profile or {}).get("photoUrl"),
                 },
                 "stats": {
-                    "lessonsCompleted": 0,
-                    "modulesStarted": 0,
+                    "lessonsCompleted": progress_snapshot.get("lessonsCompleted") or 0,
+                    "modulesStarted": progress_snapshot.get("modulesStarted") or 0,
                     "hoursTotal": 0,
                     "streakDays": 0,
                 },
-                "progressPercent": 0,
+                "progressPercent": progress_snapshot.get("overallProgressPercent") or 0,
+                "progress": progress_snapshot,
                 "history": [],
                 "learningModules": learning_modules,
                 "resume": resume_payload,
             }
         )
 
-    @app.route("/api/student/learning-progress", methods=["POST"])
+    @app.route("/api/student/learning-progress", methods=["GET", "POST"])
     def api_student_learning_progress():
-        """Persist last viewed section for the signed-in student (resume / progress tracking)."""
+        """Read aggregated progress (GET) or persist last viewed section (POST)."""
         denied = _learner_session_error()
         if denied:
             return denied
@@ -969,6 +1034,15 @@ def create_app(
         active_user, _p = _load_current_user_and_profile()
         if not active_user or not active_user.get("_id"):
             return jsonify({"error": "user not found."}), 404
+
+        if request.method == "GET":
+            payload = build_student_learning_progress_payload(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=active_user["_id"],
+            )
+            return jsonify(payload), 200
+
         body = request.get_json(silent=True) or {}
         result = upsert_student_section_progress(
             learning_progress_coll,

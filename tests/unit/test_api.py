@@ -468,6 +468,8 @@ class ApiTests(unittest.TestCase):
         self.assertIn("learningModules", body)
         self.assertEqual(body["profile"]["email"], "stuhome@example.com")
         self.assertIn("history", body)
+        self.assertIn("progress", body)
+        self.assertIn("progressPercent", body)
         modules = body.get("learningModules") or []
         self.assertGreaterEqual(len(modules), 1)
         self.assertTrue(any(m.get("title") for m in modules))

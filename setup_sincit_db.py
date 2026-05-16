@@ -727,6 +727,14 @@ def main() -> None:
                 "moduleId": {"bsonType": "string", "minLength": 1},
                 "lastSectionId": {"bsonType": "string", "minLength": 1},
                 "updatedAt": {"bsonType": "date"},
+                "createdAt": {"bsonType": "date"},
+                "sectionIdsSeen": {
+                    "bsonType": "array",
+                    "items": {"bsonType": "string", "minLength": 1},
+                },
+                "moduleCompletionPercent": {"bsonType": "int", "minimum": 0, "maximum": 100},
+                "lastQuizScorePercent": {"bsonType": "int", "minimum": 0, "maximum": 100},
+                "lastQuizSubmittedAt": {"bsonType": "date"},
             },
         }
     }

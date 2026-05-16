@@ -63,7 +63,7 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          # Top-level modules + tests/ (learning modules, quiz, recent-modules QA, etc.).
+          # Top-level modules + tests/ (learning modules, quiz, progress tracking, recent-modules QA, etc.).
           python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
 
       - name: Build summary
@@ -166,18 +166,41 @@ jobs:
 
       - name: Smoke check core routes
         run: |
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/")" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/login")" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/session/me")" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/modules")" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/recent-modules")" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/health/db")" = "200"
-          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_questions" in c, d; assert "user_roles" in c and "role_permissions" in c, d'
+          BASE="http://127.0.0.1:${PORT}"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/session/me")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/modules")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/recent-modules")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/home")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/learning-progress")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" -d '{"moduleId":"devops-intro","sectionId":"devops-overview"}')" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/health/db")" = "200"
+          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "learning_progress" in c, d; assert "learning_question_attempts" in c, d; assert "learning_quiz_results" in c, d; assert "roles" in c and "user_roles" in c and "role_permissions" in c and "user_profiles" in c and "audit_logs" in c, d'
           # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/learn/devops-intro")" = "302"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/quiz-results")" = "302"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/quiz-results")" = "401"
-          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "learning_progress" in c, d; assert "roles" in c and "user_roles" in c and "role_permissions" in c and "user_profiles" in c and "audit_logs" in c, d'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/learn/devops-intro")" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/quiz-results")" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/quiz-results")" = "401"
+
+      - name: Smoke check learner progress API (Mongo-backed)
+        run: |
+          BASE="http://127.0.0.1:${PORT}"
+          CJ="$(mktemp)"
+          EMAIL="smoke-progress@example.com"
+          PASS="StrongPass123"
+          curl -s -c "$CJ" -b "$CJ" -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d "{\"userName\":\"smokeprog\",\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+          curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" \
+            -d '{"moduleId":"devops-intro","sectionId":"devops-overview"}')" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d'
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d'
+          rm -f "$CJ"
 
       - name: Show server log on failure
         if: failure()
@@ -198,7 +221,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "DB bootstrap, **Mongo entity/relationship QA** (\`MongoEntityIntegrityQATests\`), **recent-modules QA** (\`test_recent_modules_qa\`), server startup, MongoDB health (\`/api/health/db\` incl. RBAC collection names), learner HTML redirects, student APIs 401 (modules, recent-modules, quiz-results), and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap, **Mongo entity/relationship QA** (\`MongoEntityIntegrityQATests\`), **recent-modules QA** (\`test_recent_modules_qa\`), server startup, MongoDB health (\`/api/health/db\` incl. \`learning_progress\` and RBAC collections), learner progress API smoke (register → save section → GET progress + home), unauthenticated 401s (modules, recent-modules, home, learning-progress, quiz-results), HTML redirects, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -263,8 +286,14 @@ jobs:
 
       - name: Coverage gate for core unit-tested modules
         run: |
-          coverage run --data-file=.coverage.unit -m unittest -v -b tests.unit.test_db tests.unit.test_learning_modules_service tests.unit.test_entrypoints
-          coverage report --data-file=.coverage.unit --include="app_core/db.py,app_core/learning/modules_service.py,main.py,wsgi.py" --show-missing --skip-empty --fail-under=75
+          coverage run --data-file=.coverage.unit -m unittest -v -b \
+            tests.unit.test_db \
+            tests.unit.test_learning_modules_service \
+            tests.unit.test_learning_progress \
+            tests.unit.test_entrypoints
+          coverage report --data-file=.coverage.unit \
+            --include="app_core/db.py,app_core/learning/modules_service.py,app_core/learning/progress_service.py,main.py,wsgi.py" \
+            --show-missing --skip-empty --fail-under=75
 
       - name: Job summary
         if: success()
@@ -272,8 +301,8 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration** under \`tests/integration/\`. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, etc.). Mongo-backed entity QA runs in **smoke** (\`MongoEntityIntegrityQATests\`)."
-            echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration** under \`tests/integration/\`. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, etc.) and learning progress unit/QA (\`test_learning_progress\`, \`test_student_progress_qa\`, quiz score QA). Mongo-backed entity QA runs in **smoke** (\`MongoEntityIntegrityQATests\`)."
+            echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`app_core/learning/progress_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

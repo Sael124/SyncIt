@@ -5,6 +5,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from bson import ObjectId
 from bson.errors import InvalidId
 
+from app_core.learning.modules_service import get_published_module
+from app_core.learning.progress_service import upsert_student_section_progress
 from app_core.learning.questions_defaults import seed_builtin_questions_if_empty
 
 logger = logging.getLogger(__name__)
@@ -250,6 +252,9 @@ def evaluate_submission(
     user_email: str,
     module_id: str,
     payload: Dict[str, Any],
+    progress_collection: Optional[Any] = None,
+    user_id: Optional[Any] = None,
+    modules_collection: Optional[Any] = None,
 ) -> Dict[str, Any]:
     mid = (module_id or "").strip()
     if not mid:
@@ -375,6 +380,45 @@ def evaluate_submission(
                 "status": 500,
                 "detail": str(exc),
             }
+        if progress_collection is not None and user_id is not None:
+            try:
+                res = progress_collection.update_one(
+                    {"userId": user_id, "moduleId": mid},
+                    {
+                        "$set": {
+                            "lastQuizScorePercent": score_percent,
+                            "lastQuizSubmittedAt": batch_time,
+                        }
+                    },
+                )
+                matched = getattr(res, "matched_count", None)
+                if matched == 0 and modules_collection is not None:
+                    mod = get_published_module(modules_collection, mid)
+                    if mod:
+                        first_sid = ""
+                        for s in mod.get("sections") or []:
+                            first_sid = str(s.get("sectionId") or s.get("id") or "").strip()
+                            if first_sid:
+                                break
+                        if first_sid:
+                            upsert_student_section_progress(
+                                progress_collection,
+                                modules_collection,
+                                user_id=user_id,
+                                module_id=mid,
+                                section_id=first_sid,
+                            )
+                            progress_collection.update_one(
+                                {"userId": user_id, "moduleId": mid},
+                                {
+                                    "$set": {
+                                        "lastQuizScorePercent": score_percent,
+                                        "lastQuizSubmittedAt": batch_time,
+                                    }
+                                },
+                            )
+            except Exception:
+                logger.exception("evaluate_submission learning_progress quiz snapshot failed")
 
     data: Dict[str, Any] = {
         "moduleId": mid,
