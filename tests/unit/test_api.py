@@ -493,6 +493,32 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/api/student/home")
         self.assertEqual(response.status_code, 403)
 
+    def test_api_student_recent_modules_requires_login(self):
+        response = self.client.get("/api/student/recent-modules")
+        self.assertEqual(response.status_code, 401)
+
+    def test_api_student_recent_modules_returns_newest_first(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "recentapi",
+                "email": "recentapi@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "recentapi@example.com", "password": "StrongPass123"},
+        )
+        self.client.get("/learn/devops-intro")
+        self.client.get("/learn/git-collab")
+        self.client.get("/learn/devops-intro")
+        response = self.client.get("/api/student/recent-modules")
+        self.assertEqual(response.status_code, 200)
+        rows = (response.get_json() or {}).get("recentModules") or []
+        self.assertGreaterEqual(len(rows), 1)
+        self.assertEqual(rows[0].get("moduleId"), "devops-intro")
+
     def test_api_student_modules_returns_dynamic_db_modules(self):
         self.client.post(
             "/api/users",
@@ -698,6 +724,10 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Next", response.data)
         self.assertIn(b"Overview", response.data)
         self.assertIn(b"Check your knowledge", response.data)
+        stored = self.collection.find_one({"email": "modulestu@example.com"}) or {}
+        recent = stored.get("recentModules") or []
+        self.assertGreaterEqual(len(recent), 1)
+        self.assertEqual(recent[0].get("moduleId"), "devops-intro")
 
     def test_learning_module_page_redirects_admin_to_admin_dashboard(self):
         from app_core.user_service import hash_password

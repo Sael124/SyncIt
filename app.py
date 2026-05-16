@@ -58,8 +58,10 @@ from app_core.user_service import (
     create_user,
     delete_user,
     get_user,
+    list_recent_modules,
     list_registered_users,
     normalize_role,
+    record_recent_module_access,
     update_user,
 )
 
@@ -435,6 +437,19 @@ def create_app(
         _detail_url = url_for("student_quiz_result_page", submission_id=_ph)
         quiz_result_url_prefix = _detail_url[: -len(_ph)] if len(_detail_url) >= len(_ph) else _detail_url
 
+        try:
+            active_users_collection, _ = _get_collection_or_error()
+            if active_users_collection is not None:
+                record_recent_module_access(
+                    active_users_collection,
+                    user_email=_session_email(),
+                    module_id=module["id"],
+                    module_title=module["title"],
+                    module_href=url_for("student_module_page", module_id=module["id"]),
+                )
+        except Exception:
+            logger.warning("Could not store recent module access for %s", module.get("id"), exc_info=True)
+
         response = make_response(
             render_template(
                 "module_learning.html",
@@ -531,6 +546,19 @@ def create_app(
         if not module:
             return jsonify({"error": "module not found."}), 404
         return jsonify(module), 200
+
+    @app.route("/api/student/recent-modules", methods=["GET"])
+    def api_student_recent_modules():
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        active_collection, error_response = _get_collection_or_error()
+        if error_response:
+            return error_response
+        result = list_recent_modules(active_collection, user_email=_session_email())
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
 
     @app.route("/api/admin/modules", methods=["GET"])
     def api_admin_modules():

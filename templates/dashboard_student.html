@@ -61,6 +61,13 @@
           <div class="syncit-student-modules" id="dash-modules"></div>
         </section>
 
+        <section class="syncit-student-section" aria-labelledby="recent-modules-heading">
+          <h2 class="syncit-student-section-title" id="recent-modules-heading">Recently accessed modules</h2>
+          <p class="syncit-student-section-lead">Quickly return to modules you opened recently.</p>
+          <p class="syncit-student-history-empty" id="dash-recent-empty">No recently accessed modules yet.</p>
+          <div class="syncit-student-modules" id="dash-recent-modules" hidden></div>
+        </section>
+
         <section class="syncit-student-section" aria-labelledby="quiz-results-heading">
           <h2 class="syncit-student-section-title" id="quiz-results-heading">Quiz results</h2>
           <p class="syncit-student-section-lead">
@@ -119,6 +126,7 @@
       (function () {
         var homeUrl = {{ url_for("api_student_home") | tojson }};
         var modulesUrl = {{ url_for("api_student_modules") | tojson }};
+        var recentModulesUrl = {{ url_for("api_student_recent_modules") | tojson }};
         var adminDashUrl = {{ url_for("dashboard_admin") | tojson }};
         var logoutUrl = {{ url_for("session_logout") | tojson }};
         var profileUrl = {{ url_for("api_profile") | tojson }};
@@ -252,6 +260,38 @@
           });
         }
 
+        function renderRecentModules(mods) {
+          var root = document.getElementById("dash-recent-modules");
+          var empty = document.getElementById("dash-recent-empty");
+          root.innerHTML = "";
+          if (!mods || !mods.length) {
+            empty.hidden = false;
+            root.hidden = true;
+            return;
+          }
+          empty.hidden = true;
+          root.hidden = false;
+          mods.forEach(function (m) {
+            var card = document.createElement("article");
+            card.className = "syncit-student-module-card";
+            var a = document.createElement("a");
+            a.className = "syncit-student-module-link";
+            a.href = m.href || "#";
+            var h = document.createElement("h3");
+            h.className = "syncit-student-module-title";
+            h.textContent = m.title || m.moduleId || "";
+            var meta = document.createElement("p");
+            meta.className = "syncit-student-module-meta";
+            var at = m.accessedAt || "";
+            var when = at ? new Date(at) : null;
+            meta.textContent = when && !isNaN(when.getTime()) ? "Opened " + when.toLocaleString() : "Opened recently";
+            a.appendChild(h);
+            a.appendChild(meta);
+            card.appendChild(a);
+            root.appendChild(card);
+          });
+        }
+
         function showError(msg) {
           elLoading.hidden = true;
           elErrorMsg.textContent = msg || "Could not load dashboard.";
@@ -344,6 +384,20 @@
             });
         }
 
+        function loadRecentModules() {
+          return fetch(recentModulesUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (o.ok) {
+                return (o.body && o.body.recentModules) || [];
+              }
+              return [];
+            })
+            .catch(function () {
+              return [];
+            });
+        }
+
         function loadHome() {
           elLoading.hidden = false;
           elError.hidden = true;
@@ -378,17 +432,20 @@
 
               loadModulesWithFallback(b).then(function (mods) {
                 renderModules(mods);
-                renderHistory(b.history);
-                renderResume(b.resume || {});
+                loadRecentModules().then(function (recent) {
+                  renderRecentModules(recent);
+                  renderHistory(b.history);
+                  renderResume(b.resume || {});
 
-                var prof = b.profile || {};
-                document.getElementById("profile-email").textContent = prof.email || "—";
-                document.getElementById("profile-username").textContent = prof.userName || "—";
-                document.getElementById("profile-role").textContent = (prof.role || "—").toLowerCase();
-                document.getElementById("profile-photo-url").value = prof.photoUrl || "";
-                setProfilePhoto(prof.photoUrl || "");
+                  var prof = b.profile || {};
+                  document.getElementById("profile-email").textContent = prof.email || "—";
+                  document.getElementById("profile-username").textContent = prof.userName || "—";
+                  document.getElementById("profile-role").textContent = (prof.role || "—").toLowerCase();
+                  document.getElementById("profile-photo-url").value = prof.photoUrl || "";
+                  setProfilePhoto(prof.photoUrl || "");
 
-                elMain.hidden = false;
+                  elMain.hidden = false;
+                });
               });
             })
             .catch(function () {

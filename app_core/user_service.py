@@ -31,6 +31,7 @@ DASHBOARD_ADMIN_PATH = "/dashboard/admin"
 PRIVILEGED_ROLES = frozenset({"admin"})
 # Students are regular learners.
 LEARNER_ROLES = frozenset({"student"})
+RECENT_MODULES_LIMIT = 5
 
 
 def role_is_staff(role: str) -> bool:
@@ -633,3 +634,68 @@ def serialize_user(user: Dict[str, Any]) -> Dict[str, Any]:
         data["userName"] = user["userName"]
     return data
 
+def record_recent_module_access(
+    users_collection: Any,
+    *,
+    user_email: str,
+    module_id: str,
+    module_title: str,
+    module_href: str,
+    limit: int = RECENT_MODULES_LIMIT,
+) -> Dict[str, Any]:
+    """Store most recent module access for a user (deduped, newest first, capped)."""
+    email = str(user_email or "").strip().lower()
+    module_id = str(module_id or "").strip()
+    module_title = str(module_title or "").strip()
+    module_href = str(module_href or "").strip()
+    if not email:
+        return {"ok": False, "status": 400, "error": "user_email is required."}
+    if not module_id:
+        return {"ok": False, "status": 400, "error": "module_id is required."}
+
+    user = users_collection.find_one({"email": email})
+    if not user:
+        return {"ok": False, "status": 404, "error": "user not found."}
+
+    previous = list(user.get("recentModules") or [])
+    previous = [item for item in previous if str((item or {}).get("moduleId", "")).strip() != module_id]
+    fresh = {
+        "moduleId": module_id,
+        "title": module_title or module_id,
+        "href": module_href,
+        "accessedAt": datetime.now(timezone.utc),
+    }
+    recent = [fresh] + previous
+    cap = max(1, int(limit))
+    recent = recent[:cap]
+
+    users_collection.update_one({"_id": user["_id"]}, {"$set": {"recentModules": recent}})
+    return {"ok": True, "status": 200, "data": {"recentModules": recent}}
+
+
+def list_recent_modules(users_collection: Any, *, user_email: str, limit: int = RECENT_MODULES_LIMIT) -> Dict[str, Any]:
+    """Return user's recently accessed modules in newest-first order."""
+    email = str(user_email or "").strip().lower()
+    if not email:
+        return {"ok": False, "status": 400, "error": "user_email is required."}
+    user = users_collection.find_one({"email": email})
+    if not user:
+        return {"ok": False, "status": 404, "error": "user not found."}
+
+    recent = list(user.get("recentModules") or [])
+    recent.sort(key=lambda row: row.get("accessedAt") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    cap = max(1, int(limit))
+    trimmed = recent[:cap]
+    payload = []
+    for row in trimmed:
+        at = row.get("accessedAt")
+        accessed = at.isoformat().replace("+00:00", "Z") if hasattr(at, "isoformat") else str(at or "")
+        payload.append(
+            {
+                "moduleId": str(row.get("moduleId") or ""),
+                "title": str(row.get("title") or ""),
+                "href": str(row.get("href") or ""),
+                "accessedAt": accessed,
+            }
+        )
+    return {"ok": True, "status": 200, "data": {"recentModules": payload}}

@@ -397,6 +397,19 @@ def main() -> None:
                 "email": {"bsonType": "string", "maxLength": 254, "pattern": "^.+@.+\\..+$"},
                 "passwordHash": {"bsonType": "string", "minLength": 8, "maxLength": 512},
                 "role": {"enum": ["admin", "student"]},
+                "recentModules": {
+                    "bsonType": "array",
+                    "items": {
+                        "bsonType": "object",
+                        "required": ["moduleId", "title", "accessedAt"],
+                        "properties": {
+                            "moduleId": {"bsonType": "string", "minLength": 1},
+                            "title": {"bsonType": "string", "minLength": 1},
+                            "href": {"bsonType": "string"},
+                            "accessedAt": {"bsonType": "date"},
+                        },
+                    },
+                },
             },
         }
     }

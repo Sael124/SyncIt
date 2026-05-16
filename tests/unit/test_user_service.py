@@ -10,7 +10,9 @@ from app_core.user_service import (
     get_user,
     hash_password,
     list_registered_users,
+    list_recent_modules,
     normalize_role,
+    record_recent_module_access,
     update_user,
     validate_new_user_payload,
     verify_password,
@@ -511,6 +513,80 @@ class UserServiceTests(unittest.TestCase):
             {"email": "pwrot@example.com", "password": "RotatedPass999"},
         )
         self.assertTrue(auth_new["ok"])
+
+    def test_record_recent_module_access_stores_newest_first(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="recentstu", email="recentstu@example.com"),
+        )
+        r1 = record_recent_module_access(
+            self.users_collection,
+            user_email="recentstu@example.com",
+            module_id="devops-intro",
+            module_title="DevOps fundamentals",
+            module_href="/learn/devops-intro",
+        )
+        self.assertTrue(r1["ok"])
+        r2 = record_recent_module_access(
+            self.users_collection,
+            user_email="recentstu@example.com",
+            module_id="git-collab",
+            module_title="Git collaboration",
+            module_href="/learn/git-collab",
+        )
+        self.assertTrue(r2["ok"])
+        user = self.users_collection.find_one({"email": "recentstu@example.com"}) or {}
+        recent = user.get("recentModules") or []
+        self.assertEqual(len(recent), 2)
+        self.assertEqual(recent[0]["moduleId"], "git-collab")
+        self.assertEqual(recent[1]["moduleId"], "devops-intro")
+
+    def test_record_recent_module_access_dedupes_and_limits(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="recentcap", email="recentcap@example.com"),
+        )
+        for idx in range(7):
+            module_id = f"module-{idx}"
+            record_recent_module_access(
+                self.users_collection,
+                user_email="recentcap@example.com",
+                module_id=module_id,
+                module_title=f"Module {idx}",
+                module_href=f"/learn/{module_id}",
+            )
+        # Re-open a previous module; it should move to front and stay unique.
+        record_recent_module_access(
+            self.users_collection,
+            user_email="recentcap@example.com",
+            module_id="module-3",
+            module_title="Module 3",
+            module_href="/learn/module-3",
+        )
+        user = self.users_collection.find_one({"email": "recentcap@example.com"}) or {}
+        recent = user.get("recentModules") or []
+        self.assertEqual(len(recent), 5)
+        self.assertEqual(recent[0]["moduleId"], "module-3")
+        self.assertEqual(sum(1 for row in recent if row.get("moduleId") == "module-3"), 1)
+
+    def test_list_recent_modules_returns_serialized_payload(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="recentlist", email="recentlist@example.com"),
+        )
+        record_recent_module_access(
+            self.users_collection,
+            user_email="recentlist@example.com",
+            module_id="devops-intro",
+            module_title="DevOps fundamentals",
+            module_href="/learn/devops-intro",
+        )
+        result = list_recent_modules(self.users_collection, user_email="recentlist@example.com")
+        self.assertTrue(result["ok"])
+        rows = result["data"]["recentModules"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["moduleId"], "devops-intro")
+        self.assertTrue(rows[0]["accessedAt"].endswith("Z"))
 
 
 if __name__ == "__main__":
