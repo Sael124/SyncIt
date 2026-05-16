@@ -63,7 +63,7 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          # Top-level modules + tests/ (includes learning modules + quiz tests).
+          # Top-level modules + tests/ (learning modules, quiz, recent-modules QA, etc.).
           python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
 
       - name: Build summary
@@ -144,6 +144,9 @@ jobs:
           RUN_ENTITY_QA: "1"
         run: python -m unittest tests.qa.test_entity_integrity_qa.MongoEntityIntegrityQATests -v -b
 
+      - name: QA — recently accessed modules (in-memory)
+        run: python -m unittest tests.qa.test_recent_modules_qa -v -b
+
       - name: Start server in background
         run: |
           nohup python main.py > server.log 2>&1 &
@@ -167,6 +170,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/login")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/session/me")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/modules")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/recent-modules")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/health/db")" = "200"
           curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_questions" in c, d; assert "user_roles" in c and "role_permissions" in c, d'
           # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
@@ -194,7 +198,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "DB bootstrap, **Mongo entity/relationship QA** (\`MongoEntityIntegrityQATests\`), server startup, MongoDB health (\`/api/health/db\` incl. RBAC collection names), learner HTML redirects, quiz-results API 401, and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap, **Mongo entity/relationship QA** (\`MongoEntityIntegrityQATests\`), **recent-modules QA** (\`test_recent_modules_qa\`), server startup, MongoDB health (\`/api/health/db\` incl. RBAC collection names), learner HTML redirects, student APIs 401 (modules, recent-modules, quiz-results), and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -268,7 +272,7 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration** under \`tests/integration/\`. Includes in-memory entity/relationship QA (\`InMemoryEntityIntegrityQATests\`, etc.). Mongo-backed entity QA runs in **smoke** (\`tests/qa/\`)."
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration** under \`tests/integration/\`. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, etc.). Mongo-backed entity QA runs in **smoke** (\`MongoEntityIntegrityQATests\`)."
             echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
