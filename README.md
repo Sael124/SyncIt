@@ -169,7 +169,7 @@ APIs (admin session required):
 | `MONGO_URI` | Yes (local dev) | — | Atlas `mongodb+srv://...` connection string |
 | `DATABASE_NAME` | No | `syncit_db` | Database name on the cluster |
 | `DEFAULT_ADMIN_EMAIL` | No | `admin@sincit.local` | Seed admin email |
-| `DEFAULT_ADMIN_PASSWORD` | No | `ChangeMe123!` | Seed admin password |
+| `DEFAULT_ADMIN_PASSWORD` | No | `admin123@` | Seed admin password |
 | `FLASK_SECRET_KEY` / `SECRET_KEY` | Production | dev placeholder | Session cookie signing |
 | `PORT` | No | `8001` | HTTP port for `main.py` |
 | `SESSION_LIFETIME_HOURS` | No | `24` | Max session lifetime if permanent sessions are enabled |
