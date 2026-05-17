@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Admin dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=22" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
   </head>
   <body class="syncit syncit-admin-body">
     <div class="syncit-admin-shell">
@@ -38,10 +38,6 @@
           <section class="syncit-admin-add-panel" id="add-user" aria-labelledby="admin-add-heading">
             <div class="syncit-admin-add-panel-head">
               <h2 class="syncit-admin-add-title" id="admin-add-heading">Add user</h2>
-              <p class="syncit-admin-add-lead">
-                Email, role, and initial password (8+ characters) are required. The username comes from the name field or is derived from the email.
-                <span class="syncit-admin-add-lead-note">Only two roles are used: <strong>student</strong> and <strong>admin</strong> (admin is the lecturer role).</span>
-              </p>
             </div>
             <form class="syncit-admin-add-form" id="admin-add-form" novalidate>
               <div class="syncit-admin-add-grid">
@@ -60,7 +56,7 @@
                     <option value="admin">Admin (lecturer)</option>
                   </select>
                 </label>
-                <label class="syncit-admin-add-field">
+                <label class="syncit-admin-add-field syncit-admin-add-field--full">
                   <span class="syncit-admin-add-label">Initial password</span>
                   <input name="password" type="password" autocomplete="new-password" required minlength="8" class="syncit-admin-add-input" />
                 </label>
