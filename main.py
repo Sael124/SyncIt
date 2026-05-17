@@ -16,10 +16,14 @@ def get_app():
 
 
 class _AppModuleProxy:
-    """Defer ``create_app()`` until first attribute access (unit tests import ``main``)."""
+    """Defer ``create_app()`` until first use (imports/tests must not require MONGO_URI)."""
 
     def __getattr__(self, name):
         return getattr(get_app(), name)
+
+    def __call__(self, environ, start_response):
+        """WSGI entry (Gunicorn/uWSGI call ``application(environ, start_response)`` directly)."""
+        return get_app()(environ, start_response)
 
 
 app = _AppModuleProxy()
