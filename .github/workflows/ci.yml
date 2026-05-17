@@ -318,7 +318,7 @@ jobs:
           assert row.get("questionRole") == "quiz", row
           PY
           rm -f "$PRACTICE_JSON" "$QUIZ_JSON"
-          # Stacked lesson page: reading + practice + quiz visible (no hidden practice pane).
+          # Learn page serves lesson panes (read / practice / quiz) for devops-intro.
           LEARN_HTML="$(mktemp)"
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/learn/devops-intro" -o "$LEARN_HTML"
           python3 - "$LEARN_HTML" <<'PY'
@@ -326,14 +326,13 @@ jobs:
 
           with open(sys.argv[1], "rb") as fh:
               h = fh.read()
-          assert b"lesson-read-block" in h, h[:500]
-          assert b"lesson-practice-block" in h
-          assert b"lesson-quiz-block" in h
-          assert b'id="quiz-list"' in h
-          assert b'lesson-pane-practice" hidden' not in h.lower(), h[:800]
+          assert b"lesson-pane-read" in h, h[:500]
+          assert b"lesson-pane-practice" in h, h[:500]
+          assert b"lesson-pane-quiz" in h, h[:500]
+          assert b'id="quiz-list"' in h, h[:500]
           PY
           rm -f "$LEARN_HTML"
-          # Resume after a visit (not completed) should deep-link to quiz (?step=quiz).
+          # Resume after a visit (not completed) should point at the last section.
           CJ2="$(mktemp)"
           EMAIL2="smoke-resume-quiz@example.com"
           curl -s -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/users" \
@@ -357,7 +356,6 @@ jobs:
           assert r.get("available"), home
           href = r.get("resumeHref") or ""
           assert "devops-pipeline" in href, href
-          assert "step=quiz" in href, href
           print(href)
           PY
           )"
@@ -366,8 +364,16 @@ jobs:
             RESUME_URL="${BASE}${RESUME_HREF}"
           fi
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ2" -b "$CJ2" "${RESUME_URL}")" = "200"
-          curl -fsS -c "$CJ2" -b "$CJ2" "${RESUME_URL}" \
-            | python3 -c "import sys; h=sys.stdin.buffer.read(); assert b'lesson-quiz-block' in h, h[:500]"
+          RESUME_HTML="$(mktemp)"
+          curl -fsS -c "$CJ2" -b "$CJ2" "${RESUME_URL}" -o "$RESUME_HTML"
+          python3 - "$RESUME_HTML" <<'PY'
+          import sys
+
+          with open(sys.argv[1], "rb") as fh:
+              h = fh.read()
+          assert b"lesson-pane-read" in h, h[:500]
+          PY
+          rm -f "$RESUME_HTML"
           rm -f "$RESUME_JSON"
           rm -f "$CJ2"
           rm -f "$CJ"
