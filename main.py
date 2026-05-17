@@ -3,9 +3,26 @@ import os
 from app import create_app
 from app_core.db import MongoConnectionManager, resolve_database_name
 
-app = create_app()
-
 _DEFAULT_PORT = 8001
+_flask_app = None
+
+
+def get_app():
+    """Return the Flask app, creating it on first use (safe to import without MONGO_URI)."""
+    global _flask_app
+    if _flask_app is None:
+        _flask_app = create_app()
+    return _flask_app
+
+
+class _AppModuleProxy:
+    """Defer ``create_app()`` until first attribute access (unit tests import ``main``)."""
+
+    def __getattr__(self, name):
+        return getattr(get_app(), name)
+
+
+app = _AppModuleProxy()
 
 
 if __name__ == "__main__":
@@ -30,7 +47,7 @@ if __name__ == "__main__":
     print("ERR_CONNECTION_REFUSED means nothing is listening: either this process is not running,")
     print("or the URL port does not match PORT (default 8001 unless you set PORT=8010, etc.).")
     try:
-        app.run(debug=True, host=host, port=port)
+        get_app().run(debug=True, host=host, port=port)
     except OSError as exc:
         print(f"Could not listen on {host}:{port} ({exc}). Try another port, e.g. PORT=8010 python3 main.py")
         raise

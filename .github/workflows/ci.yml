@@ -96,7 +96,7 @@ jobs:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       SESSION_LIFETIME_HOURS: "24"
       PORT: "8001"
-      MONGO_URI: mongodb://127.0.0.1:27017
+      MONGO_URI: "mongodb://127.0.0.1:27017"
 
     steps:
       - name: Checkout repository
@@ -297,7 +297,7 @@ jobs:
       # Match app defaults so tests behave like local dev (session lifetime, etc.).
       SESSION_LIFETIME_HOURS: "24"
       # Placeholder Atlas-style URI — unit tests do not connect; satisfies import of main/wsgi.
-      MONGO_URI: mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI
+      MONGO_URI: "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI"
 
     steps:
       - name: Checkout repository
@@ -322,11 +322,19 @@ jobs:
           pip check
 
       - name: Run unit tests (exclude integration suites)
+        env:
+          MONGO_URI: "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI"
         run: |
           python - <<'PY'
+          import os
           import pathlib
           import subprocess
           import sys
+
+          os.environ.setdefault(
+              "MONGO_URI",
+              "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI",
+          )
 
           tests_dir = pathlib.Path("tests")
           modules = []
@@ -344,6 +352,8 @@ jobs:
           PY
 
       - name: Coverage gate for core unit-tested modules
+        env:
+          MONGO_URI: "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI"
         run: |
           coverage run --data-file=.coverage.unit -m unittest -v -b \
             tests.unit.test_db \
@@ -386,7 +396,7 @@ jobs:
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       SESSION_LIFETIME_HOURS: "24"
-      MONGO_URI: mongodb://127.0.0.1:27017
+      MONGO_URI: "mongodb://127.0.0.1:27017"
 
     steps:
       - name: Checkout repository
