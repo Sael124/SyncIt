@@ -1,8 +1,11 @@
 /* SyncIt pitch deck (syncit-pitch.pptx slide 1): #1A1A1A base, Space Grotesk + Inter, violet/indigo accents */
 
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
+@import url("syncit-theme.css");
 
-:root {
+/* FE: Dark / light theme tokens (pages, buttons, forms) */
+:root,
+[data-theme="dark"] {
   --syncit-bg: #1a1a1a;
   --syncit-surface: #222224;
   --syncit-surface-elevated: #2a2a2e;
@@ -14,16 +17,104 @@
   --syncit-accent-strong: #8b5cf6;
   --syncit-accent-soft: #c4b5fd;
   --syncit-glow: rgba(139, 92, 246, 0.22);
+  --syncit-bg-accent-gradient: rgba(165, 180, 252, 0.08);
+  --syncit-input-bg: #2a2a2e;
+  --syncit-hover-subtle: rgba(255, 255, 255, 0.06);
+  --syncit-accent-surface: rgba(139, 92, 246, 0.12);
+  --syncit-accent-border: rgba(139, 92, 246, 0.45);
+  --syncit-accent-surface-soft: rgba(165, 180, 252, 0.08);
+  --syncit-accent-border-soft: rgba(165, 180, 252, 0.35);
+  --syncit-staff-chip-bg: rgba(139, 92, 246, 0.25);
+  --syncit-learner-chip-bg: rgba(113, 113, 122, 0.35);
+  --syncit-panel-accent-border: rgba(139, 92, 246, 0.28);
+  --syncit-panel-accent-gradient: rgba(139, 92, 246, 0.14);
+  --syncit-secondary-hover-bg: #333338;
+  --syncit-table-row-hover: rgba(255, 255, 255, 0.03);
   --syncit-danger-bg: rgba(127, 29, 29, 0.45);
   --syncit-danger-text: #fecaca;
+  --syncit-danger-border: rgba(248, 113, 113, 0.35);
+  --syncit-danger-border-strong: rgba(248, 113, 113, 0.45);
+  --syncit-shadow-card: 0 24px 48px rgba(0, 0, 0, 0.45);
+  --syncit-shadow-card-inset: 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  --syncit-shadow-stat-inset: 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+  --syncit-shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --syncit-overlay: rgba(0, 0, 0, 0.55);
+  --syncit-focus-ring: rgba(139, 92, 246, 0.25);
+  --syncit-btn-on-accent: #ffffff;
+  --syncit-btn-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+  --syncit-btn-shadow-hover: 0 6px 22px rgba(99, 102, 241, 0.45);
+  --syncit-cta-outline: rgba(139, 92, 246, 0.65);
+  --syncit-success-border: rgba(34, 197, 94, 0.45);
+  --syncit-success-bg: rgba(34, 197, 94, 0.08);
+  --syncit-success-text: #6ee7a0;
+  --syncit-info-border: rgba(59, 130, 246, 0.45);
+  --syncit-info-bg: rgba(59, 130, 246, 0.06);
+  --syncit-future-card-bg: rgba(0, 0, 0, 0.15);
+  --syncit-active-step-bg: rgba(255, 140, 66, 0.12);
   --font-display: "Space Grotesk", system-ui, sans-serif;
   --font-body: "Inter", system-ui, sans-serif;
+}
+
+[data-theme="light"] {
+  --syncit-bg: #f8fafc;
+  --syncit-surface: #ffffff;
+  --syncit-surface-elevated: #f1f5f9;
+  --syncit-border: #e2e8f0;
+  --syncit-text: #0f172a;
+  --syncit-text-muted: #475569;
+  --syncit-text-subtle: #64748b;
+  --syncit-accent: #4f46e5;
+  --syncit-accent-strong: #7c3aed;
+  --syncit-accent-soft: #6366f1;
+  --syncit-glow: rgba(124, 58, 237, 0.14);
+  --syncit-bg-accent-gradient: rgba(99, 102, 241, 0.07);
+  --syncit-input-bg: #ffffff;
+  --syncit-hover-subtle: rgba(15, 23, 42, 0.06);
+  --syncit-accent-surface: rgba(124, 58, 237, 0.1);
+  --syncit-accent-border: rgba(124, 58, 237, 0.35);
+  --syncit-accent-surface-soft: rgba(99, 102, 241, 0.08);
+  --syncit-accent-border-soft: rgba(99, 102, 241, 0.28);
+  --syncit-staff-chip-bg: rgba(124, 58, 237, 0.14);
+  --syncit-learner-chip-bg: #e2e8f0;
+  --syncit-panel-accent-border: rgba(124, 58, 237, 0.22);
+  --syncit-panel-accent-gradient: rgba(124, 58, 237, 0.08);
+  --syncit-secondary-hover-bg: #e8edf3;
+  --syncit-table-row-hover: rgba(15, 23, 42, 0.04);
+  --syncit-danger-bg: #fef2f2;
+  --syncit-danger-text: #b91c1c;
+  --syncit-danger-border: rgba(239, 68, 68, 0.35);
+  --syncit-danger-border-strong: rgba(239, 68, 68, 0.45);
+  --syncit-shadow-card: 0 12px 32px rgba(15, 23, 42, 0.08);
+  --syncit-shadow-card-inset: 0 0 0 1px rgba(15, 23, 42, 0.05) inset;
+  --syncit-shadow-stat-inset: 0 0 0 1px rgba(15, 23, 42, 0.04) inset;
+  --syncit-shadow-dialog: 0 20px 48px rgba(15, 23, 42, 0.12);
+  --syncit-overlay: rgba(15, 23, 42, 0.35);
+  --syncit-focus-ring: rgba(124, 58, 237, 0.2);
+  --syncit-btn-on-accent: #ffffff;
+  --syncit-btn-shadow: 0 4px 14px rgba(79, 70, 229, 0.22);
+  --syncit-btn-shadow-hover: 0 6px 20px rgba(79, 70, 229, 0.28);
+  --syncit-cta-outline: rgba(124, 58, 237, 0.5);
+  --syncit-success-border: rgba(22, 163, 74, 0.4);
+  --syncit-success-bg: rgba(22, 163, 74, 0.08);
+  --syncit-success-text: #15803d;
+  --syncit-info-border: rgba(37, 99, 235, 0.35);
+  --syncit-info-bg: rgba(37, 99, 235, 0.06);
+  --syncit-future-card-bg: #f1f5f9;
+  --syncit-active-step-bg: rgba(234, 88, 12, 0.1);
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+[data-theme="dark"] body.syncit {
+  color-scheme: dark;
+}
+
+[data-theme="light"] body.syncit {
+  color-scheme: light;
 }
 
 body.syncit {
@@ -33,7 +124,7 @@ body.syncit {
   background-color: var(--syncit-bg);
   background-image:
     radial-gradient(ellipse 90% 70% at 50% -20%, var(--syncit-glow), transparent 55%),
-    radial-gradient(ellipse 60% 50% at 100% 100%, rgba(165, 180, 252, 0.08), transparent 45%);
+    radial-gradient(ellipse 60% 50% at 100% 100%, var(--syncit-bg-accent-gradient), transparent 45%);
   color: var(--syncit-text);
   display: flex;
   align-items: center;
@@ -70,9 +161,7 @@ body.syncit {
   border: 1px solid var(--syncit-border);
   border-radius: 14px;
   padding: 1.75rem 1.85rem;
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
-    0 24px 48px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--syncit-shadow-card-inset), var(--syncit-shadow-card);
 }
 
 .syncit-card h1 {
@@ -105,7 +194,7 @@ body.syncit {
   padding: 0.7rem 0.85rem;
   border-radius: 10px;
   border: 1px solid var(--syncit-border);
-  background: var(--syncit-surface-elevated);
+  background: var(--syncit-input-bg);
   color: var(--syncit-text);
   font-family: var(--font-body);
   font-size: 1rem;
@@ -119,7 +208,7 @@ body.syncit {
 .syncit-card input:focus {
   outline: none;
   border-color: var(--syncit-accent-strong);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+  box-shadow: 0 0 0 3px var(--syncit-focus-ring);
 }
 
 .syncit-card select {
@@ -127,7 +216,7 @@ body.syncit {
   padding: 0.7rem 0.85rem;
   border-radius: 10px;
   border: 1px solid var(--syncit-border);
-  background: var(--syncit-surface-elevated);
+  background: var(--syncit-input-bg);
   color: var(--syncit-text);
   font-family: var(--font-body);
   font-size: 1rem;
@@ -137,7 +226,7 @@ body.syncit {
 .syncit-card select:focus {
   outline: none;
   border-color: var(--syncit-accent-strong);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+  box-shadow: 0 0 0 3px var(--syncit-focus-ring);
 }
 
 .syncit-card button[type="submit"] {
@@ -151,15 +240,15 @@ body.syncit {
   font-size: 1rem;
   letter-spacing: 0.04em;
   cursor: pointer;
-  color: #fff;
+  color: var(--syncit-btn-on-accent);
   background: linear-gradient(135deg, var(--syncit-accent-strong) 0%, #6366f1 100%);
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+  box-shadow: var(--syncit-btn-shadow);
   transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
 }
 
 .syncit-card button[type="submit"]:hover:not(:disabled) {
   filter: brightness(1.06);
-  box-shadow: 0 6px 22px rgba(99, 102, 241, 0.45);
+  box-shadow: var(--syncit-btn-shadow-hover);
 }
 
 .syncit-card button[type="submit"]:active:not(:disabled) {
@@ -177,7 +266,7 @@ body.syncit {
   padding: 0.65rem 0.8rem;
   border-radius: 10px;
   background: var(--syncit-danger-bg);
-  border: 1px solid rgba(248, 113, 113, 0.35);
+  border: 1px solid var(--syncit-danger-border);
   color: var(--syncit-danger-text);
   font-size: 0.88rem;
   line-height: 1.4;
@@ -251,8 +340,27 @@ body.syncit {
   margin-top: 0;
 }
 
-.syncit-register-label input {
+.syncit-register-label input,
+.syncit-register-label select,
+.syncit-register-label textarea {
   margin-top: 0.45rem;
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-input-bg);
+  color: var(--syncit-text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.syncit-register-label input:focus,
+.syncit-register-label select:focus,
+.syncit-register-label textarea:focus {
+  outline: none;
+  border-color: var(--syncit-accent-strong);
+  box-shadow: 0 0 0 3px var(--syncit-focus-ring);
 }
 
 .syncit-password-field {
@@ -289,7 +397,7 @@ body.syncit {
 
 .syncit-password-toggle:hover {
   color: var(--syncit-accent);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--syncit-hover-subtle);
 }
 
 .syncit-password-toggle:focus-visible {
@@ -348,15 +456,15 @@ body.syncit {
   font-size: 1.02rem;
   letter-spacing: 0.04em;
   cursor: pointer;
-  color: #fff;
+  color: var(--syncit-btn-on-accent);
   background: linear-gradient(135deg, var(--syncit-accent-strong) 0%, #6366f1 100%);
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+  box-shadow: var(--syncit-btn-shadow);
   transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
 }
 
 .syncit-register-submit:hover:not(:disabled) {
   filter: brightness(1.06);
-  box-shadow: 0 6px 22px rgba(99, 102, 241, 0.45);
+  box-shadow: var(--syncit-btn-shadow-hover);
 }
 
 .syncit-register-submit:disabled {
@@ -438,10 +546,10 @@ body.syncit {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 1rem;
-  color: #fff;
+  color: var(--syncit-btn-on-accent);
   text-decoration: none;
   background: linear-gradient(135deg, var(--syncit-accent-strong) 0%, #6366f1 100%);
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+  box-shadow: var(--syncit-btn-shadow);
 }
 
 .syncit-home-cta:hover {
@@ -459,7 +567,7 @@ body.syncit {
 .syncit-home-cta-secondary {
   background: transparent;
   color: var(--syncit-accent);
-  border: 2px solid rgba(139, 92, 246, 0.65);
+  border: 2px solid var(--syncit-cta-outline);
   box-shadow: none;
 }
 
@@ -554,9 +662,7 @@ body.syncit.syncit-admin-body {
   border: 1px solid var(--syncit-border);
   border-radius: 14px;
   padding: 1.35rem 1.5rem 1.6rem;
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
-    0 24px 48px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--syncit-shadow-card-inset), var(--syncit-shadow-card);
 }
 
 .syncit-admin-main {
@@ -616,13 +722,13 @@ body.syncit.syncit-admin-body {
 }
 
 .syncit-admin-summary-chip--staff {
-  border-color: rgba(139, 92, 246, 0.45);
-  background: rgba(139, 92, 246, 0.12);
+  border-color: var(--syncit-accent-border);
+  background: var(--syncit-accent-surface);
 }
 
 .syncit-admin-summary-chip--learners {
-  border-color: rgba(165, 180, 252, 0.35);
-  background: rgba(165, 180, 252, 0.08);
+  border-color: var(--syncit-accent-border-soft);
+  background: var(--syncit-accent-surface-soft);
 }
 
 .syncit-admin-summary-value {
@@ -661,12 +767,12 @@ body.syncit.syncit-admin-body {
 }
 
 .syncit-admin-role-bucket--staff {
-  background: rgba(139, 92, 246, 0.25);
+  background: var(--syncit-staff-chip-bg);
   color: var(--syncit-accent-soft);
 }
 
 .syncit-admin-role-bucket--learner {
-  background: rgba(113, 113, 122, 0.35);
+  background: var(--syncit-learner-chip-bg);
   color: var(--syncit-text-muted);
 }
 
@@ -686,7 +792,7 @@ body.syncit.syncit-admin-body {
   padding: 0.65rem 0.8rem;
   border-radius: 10px;
   background: var(--syncit-danger-bg);
-  border: 1px solid rgba(248, 113, 113, 0.35);
+  border: 1px solid var(--syncit-danger-border);
   color: var(--syncit-danger-text);
   font-size: 0.88rem;
 }
@@ -728,6 +834,10 @@ body.syncit.syncit-admin-body {
 
 .syncit-admin-users-table td {
   color: var(--syncit-text);
+}
+
+.syncit-admin-users-table tbody tr:hover td {
+  background: var(--syncit-table-row-hover);
 }
 
 .syncit-admin-col-actions {
@@ -775,7 +885,7 @@ body.syncit.syncit-admin-body {
   padding: 0.55rem 0.65rem;
   border-radius: 8px;
   background: var(--syncit-danger-bg);
-  border: 1px solid rgba(248, 113, 113, 0.35);
+  border: 1px solid var(--syncit-danger-border);
   color: var(--syncit-danger-text);
   font-size: 0.85rem;
 }
@@ -816,12 +926,13 @@ body.syncit.syncit-admin-body {
 .syncit-admin-btn-secondary:hover:not(:disabled) {
   border-color: var(--syncit-accent);
   color: var(--syncit-text);
+  background: var(--syncit-secondary-hover-bg);
 }
 
 .syncit-admin-btn-danger {
   padding: 0.45rem 0.75rem;
   border-radius: 8px;
-  border: 1px solid rgba(248, 113, 113, 0.45);
+  border: 1px solid var(--syncit-danger-border-strong);
   background: var(--syncit-danger-bg);
   color: var(--syncit-danger-text);
   font-family: var(--font-body);
@@ -971,11 +1082,11 @@ body.syncit.syncit-admin-body {
   border-radius: 14px;
   background: var(--syncit-surface);
   color: var(--syncit-text);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--syncit-shadow-dialog);
 }
 
 .syncit-admin-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--syncit-overlay);
 }
 
 .syncit-admin-dialog-inner {
@@ -1048,7 +1159,7 @@ body.syncit.syncit-admin-body {
 
 .syncit-dash-modules a:hover {
   border-color: var(--syncit-accent-strong);
-  background: rgba(139, 92, 246, 0.12);
+  background: var(--syncit-accent-surface);
 }
 
 .syncit-dash-module-title {
@@ -1146,7 +1257,7 @@ body.syncit.syncit-student-body {
   border: 1px solid var(--syncit-border);
   border-radius: 12px;
   padding: 0.9rem 1rem;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+  box-shadow: var(--syncit-shadow-stat-inset);
 }
 
 .syncit-student-stat-value {
@@ -1355,11 +1466,11 @@ body.syncit.syncit-student-body {
   margin: 0 0 1.5rem;
   padding: 1.25rem 1.35rem 1.35rem;
   border-radius: 14px;
-  border: 1px solid rgba(139, 92, 246, 0.28);
+  border: 1px solid var(--syncit-panel-accent-border);
   background:
-    linear-gradient(145deg, rgba(139, 92, 246, 0.14), transparent 55%),
+    linear-gradient(145deg, var(--syncit-panel-accent-gradient), transparent 55%),
     var(--syncit-surface-elevated);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  box-shadow: var(--syncit-shadow-card-inset);
 }
 
 .syncit-admin-add-panel-head {
@@ -1416,7 +1527,7 @@ body.syncit.syncit-student-body {
   padding: 0.65rem 0.85rem;
   border-radius: 10px;
   border: 1px solid var(--syncit-border);
-  background: var(--syncit-bg);
+  background: var(--syncit-input-bg);
   color: var(--syncit-text);
   font-family: var(--font-body);
   font-size: 0.95rem;
@@ -1427,7 +1538,7 @@ body.syncit.syncit-student-body {
 .syncit-admin-add-select:focus {
   outline: none;
   border-color: var(--syncit-accent-strong);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.2);
+  box-shadow: 0 0 0 3px var(--syncit-focus-ring);
 }
 
 .syncit-admin-add-actions {
@@ -1439,7 +1550,7 @@ body.syncit.syncit-student-body {
   min-width: 11rem;
   padding: 0.65rem 1.35rem;
   border-radius: 999px;
-  box-shadow: 0 8px 28px rgba(139, 92, 246, 0.35);
+  box-shadow: var(--syncit-btn-shadow);
 }
 
 .syncit-admin-future-grid {
@@ -1454,7 +1565,7 @@ body.syncit.syncit-student-body {
   padding: 1rem 1.1rem 2.1rem;
   border-radius: 12px;
   border: 1px dashed var(--syncit-border);
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--syncit-future-card-bg);
 }
 
 .syncit-admin-future-title {
@@ -1522,11 +1633,11 @@ body.syncit.syncit-student-body {
 
 .syncit-module-section-btn.is-active {
   border-color: var(--syncit-accent-strong);
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.2) inset;
+  box-shadow: 0 0 0 2px var(--syncit-focus-ring) inset;
 }
 
 .syncit-module-section-btn.is-completed {
-  border-color: rgba(34, 197, 94, 0.55);
+  border-color: var(--syncit-success-border);
 }
 
 .syncit-module-section-state {
@@ -1692,13 +1803,13 @@ body.syncit.syncit-student-body {
 }
 
 .syncit-module-quiz-result--ok {
-  border-color: rgba(34, 197, 94, 0.45);
-  background: rgba(34, 197, 94, 0.08);
+  border-color: var(--syncit-success-border);
+  background: var(--syncit-success-bg);
 }
 
 .syncit-module-quiz-result--no {
-  border-color: rgba(248, 113, 113, 0.35);
-  background: rgba(248, 113, 113, 0.06);
+  border-color: var(--syncit-danger-border);
+  background: var(--syncit-danger-bg);
 }
 
 .syncit-module-quiz-result-title {
@@ -1779,8 +1890,8 @@ body.syncit.syncit-student-body {
 }
 
 .syncit-quiz-results-row-link:hover {
-  border-color: rgba(59, 130, 246, 0.45);
-  background: rgba(59, 130, 246, 0.06);
+  border-color: var(--syncit-info-border);
+  background: var(--syncit-info-bg);
 }
 
 .syncit-quiz-results-row-score {
@@ -1857,12 +1968,12 @@ body.syncit.syncit-student-body {
 .syncit-lesson-step.is-active {
   color: var(--syncit-text);
   border-color: var(--syncit-accent);
-  background: rgba(255, 140, 66, 0.12);
+  background: var(--syncit-active-step-bg);
 }
 
 .syncit-lesson-step.is-done {
-  color: var(--syncit-success, #6ee7a0);
-  border-color: rgba(110, 231, 160, 0.45);
+  color: var(--syncit-success-text);
+  border-color: var(--syncit-success-border);
 }
 
 .syncit-lesson-pane {
@@ -1879,4 +1990,10 @@ body.syncit.syncit-student-body {
   .syncit-module-layout {
     grid-template-columns: 1fr;
   }
+}
+
+.syncit-page-topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
 }

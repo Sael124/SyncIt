@@ -63,8 +63,15 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          # Top-level modules + tests/ (learning modules, quiz, progress tracking, recent-modules QA, etc.).
+          # Top-level modules + tests/ (learning modules, quiz, progress, recent-modules QA, theme QA, etc.).
           python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
+
+      - name: Verify theme static assets
+        run: |
+          test -f static/syncit-theme.css
+          test ! -e static/syncit-theme.js
+          grep -q 'syncit-theme.css' static/syncit.css
+          grep -q 'syncit-theme-checkbox' static/syncit-theme.css
 
       - name: Build summary
         if: success()
@@ -72,7 +79,7 @@ jobs:
           {
             echo "### Build"
             echo ""
-            echo "Build/compile step passed on Python **3.12**."
+            echo "Build/compile step passed on Python **3.12**. Theme assets: \`static/syncit-theme.css\` (imported by \`syncit.css\`); legacy \`syncit-theme.js\` removed."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -149,6 +156,11 @@ jobs:
       - name: QA — recently accessed modules (in-memory)
         run: python -m unittest tests.qa.test_recent_modules_qa -v -b
 
+      - name: QA — dark/light theme (in-memory)
+        run: |
+          python -m unittest tests.qa.test_theme_qa -v -b
+          python -m unittest tests.unit.test_theme_preference -v -b
+
       - name: Start server in background
         run: |
           nohup python main.py > server.log 2>&1 &
@@ -171,6 +183,13 @@ jobs:
           BASE="http://127.0.0.1:${PORT}"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
+          curl -fsS "${BASE}/login" | grep -q 'syncit-theme-checkbox'
+          curl -fsS "${BASE}/login" | grep -q 'loadThemeFromServer'
+          curl -fsS "${BASE}/login" | grep -q '/api/profile/theme'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/static/syncit-theme.css")" = "200"
+          curl -fsS "${BASE}/static/syncit-theme.css" | grep -q 'syncit-theme-toggle'
+          curl -fsS "${BASE}/static/syncit.css" | grep -q 'syncit-theme.css'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/profile/theme")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/session/me")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/modules")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/recent-modules")" = "401"
@@ -199,9 +218,22 @@ jobs:
           curl -s -c "$CJ" -b "$CJ" -X POST "${BASE}/api/users" \
             -H "Content-Type: application/json" \
             -d "{\"userName\":\"smokeprog\",\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+          LOGIN_JSON="$(mktemp)"
           curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
             -H "Content-Type: application/json" \
-            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" -o "$LOGIN_JSON"
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("theme") in ("dark","light"), d' "$LOGIN_JSON"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X PUT "${BASE}/api/profile/theme" \
+            -H "Content-Type: application/json" -d '{"theme":"light"}')" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/profile/theme" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("theme")=="light", d'
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("profile") or {}).get("theme")=="light", d'
+          curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/logout" >/dev/null
+          LOGIN_JSON2="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" -o "$LOGIN_JSON2"
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("theme")=="light", d' "$LOGIN_JSON2"
+          rm -f "$LOGIN_JSON" "$LOGIN_JSON2"
           # Visiting a section records position but does not count as a completed lesson.
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" \
@@ -279,7 +311,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **admin student analytics** smoke (\`/api/admin/students/<id>/analytics\`, learner 403), per-section practice questions + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, **theme QA** (\`test_theme_qa\`, \`test_theme_preference\`), server startup, MongoDB health, **theme smoke** (\`syncit-theme.css\`, checkbox on login, \`PUT/GET /api/profile/theme\`, theme survives logout/login, home profile theme), learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **admin student analytics** smoke (\`/api/admin/students/<id>/analytics\`, learner 403), per-section practice questions + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -372,7 +404,7 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\`, \`test_learning_questions\`, quiz score QA) and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Mongo-backed entity QA + lesson APIs + admin analytics run in **smoke**."
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_theme_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\`, \`test_learning_questions\`, quiz score QA), **theme** (\`test_theme_preference\`, \`app_core/theme_preference.py\`), and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Frontend theme uses \`static/syncit-theme.css\` (not \`syncit-theme.js\`). Mongo-backed entity QA + theme/live API smoke run in **smoke**."
             echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`app_core/learning/progress_service.py\`, \`app_core/learning/admin_analytics_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"

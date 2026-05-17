@@ -223,6 +223,7 @@ def _ensure_user_profiles_collection(db) -> None:
                 "displayName": {"bsonType": "string", "maxLength": 200},
                 "photoUrl": {"bsonType": "string", "maxLength": 2048},
                 "preferredLanguage": {"bsonType": "string", "minLength": 2, "maxLength": 32},
+                "theme": {"bsonType": "string", "enum": ["dark", "light"]},
                 "createdAt": {"bsonType": "date"},
                 "updatedAt": {"bsonType": "date"},
             },

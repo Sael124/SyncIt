@@ -3,15 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>Log in — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=24" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=29" />
   </head>
   <body class="syncit">
+    {% with fixed=true %}{% include 'partials/theme_toggle.html' %}{% endwith %}
     <div class="syncit-register-wrap">
       <header class="syncit-register-header" aria-label="SyncIt">
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-register-title">Log in</h1>
-        <p class="syncit-register-lead">Sign in with your email and password.</p>
         <p id="session-notice" class="syncit-register-hint" hidden></p>
       </header>
 
@@ -62,9 +63,6 @@
             <input type="checkbox" id="login-remember" name="rememberMe" />
             <span>Remember me on this device</span>
           </label>
-          <p class="syncit-register-hint syncit-remember-hint">
-            Saves your email for next time and keeps you signed in after you close the browser (for up to 24 hours).
-          </p>
           <button type="submit" class="syncit-register-submit">Sign in</button>
           <div class="error" role="alert" aria-live="polite"></div>
         </form>
@@ -199,6 +197,9 @@
                   } else {
                     localStorage.removeItem(REMEMBER_KEY);
                   }
+                  if (o.body.theme && window.SyncItTheme) {
+                    window.SyncItTheme.applyTheme(o.body.theme, { skipServer: true });
+                  }
                 } catch (err) {}
                 window.location.assign(o.body.redirect);
                 return;
@@ -214,5 +215,6 @@
         });
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>

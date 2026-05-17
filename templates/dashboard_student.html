@@ -10,8 +10,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>My dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=22" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=29" />
   </head>
   <body class="syncit syncit-student-body">
     <div class="syncit-student-shell">
@@ -29,6 +30,7 @@
             <p class="syncit-student-tagline" id="dash-welcome"></p>
           </div>
           <div class="syncit-student-header-actions">
+            {% include 'partials/theme_toggle.html' %}
             <button type="button" class="syncit-admin-btn-secondary" id="btn-profile">Profile</button>
             <button type="button" class="syncit-register-submit syncit-student-logout" id="btn-logout">Log out</button>
           </div>
@@ -526,5 +528,6 @@
         loadHome();
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>
