@@ -54,6 +54,9 @@ from app_core.learning.modules_service import (
     update_module_content,
 )
 from app_core.learning.progress_service import (
+    PROGRESS_STATUS_NOT_STARTED,
+    PROGRESS_STATUS_SOON,
+    attach_progress_status_to_modules,
     build_resume_snapshot,
     build_student_learning_progress_payload,
     mark_student_section_completed,
@@ -589,6 +592,21 @@ def create_app(
                 if (module.get("status") or "").lower() != "soon"
                 else "#"
             )
+        _try_resolve_learning_progress_collection()
+        user_doc, _ = _load_current_user_and_profile()
+        if user_doc and user_doc.get("_id") is not None:
+            attach_progress_status_to_modules(
+                modules,
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=user_doc["_id"],
+            )
+        else:
+            for module in modules:
+                st = (module.get("status") or "").lower()
+                module["progressStatus"] = (
+                    PROGRESS_STATUS_SOON if st == "soon" else PROGRESS_STATUS_NOT_STARTED
+                )
         return jsonify({"learningModules": modules}), 200
 
     @app.route("/api/student/modules/<module_id>", methods=["GET"])
@@ -1078,21 +1096,19 @@ def create_app(
                 user_id=user_doc["_id"],
             )
 
-        by_mid = {row["moduleId"]: row for row in (progress_snapshot.get("byModule") or [])}
-        for module in learning_modules:
-            mid = str(module.get("id") or "").strip()
-            row = by_mid.get(mid) if mid else None
-            if row:
-                module["completionPercent"] = int(row.get("completionPercent") or 0)
-                module["sectionsSeenCount"] = int(row.get("sectionsSeenCount") or 0)
-                module["sectionCount"] = int(row.get("sectionCount") or 0)
-                q = row.get("lastQuizScorePercent")
-                module["quizScorePercent"] = q if isinstance(q, int) else None
-            else:
-                module["completionPercent"] = 0
-                module["sectionsSeenCount"] = 0
-                module["sectionCount"] = 0
-                module["quizScorePercent"] = None
+        if user_doc and user_doc.get("_id") is not None:
+            attach_progress_status_to_modules(
+                learning_modules,
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=user_doc["_id"],
+            )
+        else:
+            for module in learning_modules:
+                st = (module.get("status") or "").lower()
+                module["progressStatus"] = (
+                    PROGRESS_STATUS_SOON if st == "soon" else PROGRESS_STATUS_NOT_STARTED
+                )
 
         return jsonify(
             {
