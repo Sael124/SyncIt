@@ -20,7 +20,6 @@ from werkzeug.utils import secure_filename
 
 from app_core.db import (
     AUDIT_LOGS_COLLECTION,
-    DATABASE_NAME,
     LEARNING_MODULES_COLLECTION,
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
@@ -32,6 +31,7 @@ from app_core.db import (
     USER_ROLES_COLLECTION,
     USERS_COLLECTION,
     MongoConnectionManager,
+    resolve_database_name,
 )
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -1391,7 +1391,7 @@ def create_app(
         payload: dict = {
             "status": "ok" if ok else "error",
             "mongodb": "reachable" if ok else "unreachable",
-            "database": DATABASE_NAME,
+            "database": resolve_database_name(),
             "collection": USERS_COLLECTION,
             "collections": {
                 "users": USERS_COLLECTION,

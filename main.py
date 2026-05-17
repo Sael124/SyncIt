@@ -1,7 +1,7 @@
 import os
 
 from app import create_app
-from app_core.db import DATABASE_NAME, MongoConnectionManager
+from app_core.db import MongoConnectionManager, resolve_database_name
 
 app = create_app()
 
@@ -22,7 +22,7 @@ if __name__ == "__main__":
     print(f"  DB check: {base}/api/health/db")
     _probe = MongoConnectionManager()
     if _probe.check_connection():
-        print(f"  [OK] MongoDB Atlas reachable — database «{DATABASE_NAME}».")
+        print(f"  [OK] MongoDB Atlas reachable — database «{resolve_database_name()}».")
     else:
         print("  [WARN] MongoDB Atlas not reachable — login, registration, and quizzes will fail.")
         print("         Set MONGO_URI in .env to your Atlas mongodb+srv://... URI and allow your IP in Atlas Network Access.")

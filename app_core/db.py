@@ -12,7 +12,17 @@ from pymongo.server_api import ServerApi
 load_dotenv()
 
 MONGO_URI = os.getenv("MONGO_URI")
-DATABASE_NAME = os.getenv("DATABASE_NAME", "syncit_db")
+
+
+def resolve_database_name(db_name: Optional[str] = None) -> str:
+    """Database name from explicit arg or ``DATABASE_NAME`` env (read on each call)."""
+    if db_name is not None and str(db_name).strip():
+        return str(db_name).strip()
+    return (os.getenv("DATABASE_NAME") or "syncit_db").strip() or "syncit_db"
+
+
+# Back-compat for imports; prefer resolve_database_name() when env may change (e.g. integration tests).
+DATABASE_NAME = resolve_database_name()
 
 USERS_COLLECTION = "users"
 ROLES_COLLECTION = "roles"
@@ -118,7 +128,7 @@ def get_database(
     """Connect using MONGO_URI from .env and return client + database."""
     uri = resolve_mongo_uri(mongo_uri)
     client = create_mongo_client(uri)
-    db = client[db_name or DATABASE_NAME]
+    db = client[resolve_database_name(db_name)]
     ping_mongo(client, atlas=_is_atlas_uri(uri))
     return client, db
 
@@ -132,10 +142,14 @@ class MongoConnectionManager:
         retry_delay_seconds: float = 1.0,
     ) -> None:
         self.mongo_uri = resolve_mongo_uri(mongo_uri)
-        self.db_name = db_name or DATABASE_NAME
+        self._db_name_explicit = db_name
         self.max_retries = max_retries
         self.retry_delay_seconds = retry_delay_seconds
         self._client: Optional[MongoClient] = None
+
+    @property
+    def db_name(self) -> str:
+        return resolve_database_name(self._db_name_explicit)
 
     def connect(self) -> MongoClient:
         if self._client is not None:

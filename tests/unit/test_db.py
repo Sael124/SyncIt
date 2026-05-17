@@ -1,9 +1,11 @@
+import os
 import unittest
 from unittest.mock import MagicMock, patch
 
 from pymongo.errors import PyMongoError
 
 from app_core.db import (
+    resolve_database_name,
     resolve_mongo_uri,
     AUDIT_LOGS_COLLECTION,
     LEARNING_MODULES_COLLECTION,
@@ -24,6 +26,18 @@ _TEST_ATLAS_URI = "mongodb+srv://unittest:pass@cluster.example.mongodb.net/?appN
 
 
 class MongoConnectionManagerTests(unittest.TestCase):
+    def test_resolve_database_name_reads_env_on_each_call(self):
+        prev = os.environ.get("DATABASE_NAME")
+        try:
+            os.environ["DATABASE_NAME"] = "integration_test_db"
+            self.assertEqual(resolve_database_name(), "integration_test_db")
+            self.assertEqual(resolve_database_name("override_db"), "override_db")
+        finally:
+            if prev is None:
+                os.environ.pop("DATABASE_NAME", None)
+            else:
+                os.environ["DATABASE_NAME"] = prev
+
     def test_resolve_mongo_uri_requires_atlas_env(self):
         with patch("app_core.db.MONGO_URI", None):
             with self.assertRaises(ValueError) as ctx:
@@ -31,8 +45,9 @@ class MongoConnectionManagerTests(unittest.TestCase):
         self.assertIn("MONGO_URI is not set", str(ctx.exception))
 
     def test_resolve_mongo_uri_rejects_non_atlas(self):
-        with self.assertRaises(ValueError) as ctx:
-            resolve_mongo_uri("mongodb://127.0.0.1:27017")
+        with patch("app_core.db._allow_local_mongo", return_value=False):
+            with self.assertRaises(ValueError) as ctx:
+                resolve_mongo_uri("mongodb://127.0.0.1:27017")
         self.assertIn("Atlas", str(ctx.exception))
 
     def test_connect_returns_cached_client_without_new_connection(self):
