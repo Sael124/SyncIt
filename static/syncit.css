@@ -355,12 +355,49 @@ body.syncit {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.syncit-register-label input.is-invalid,
+.syncit-password-field input.is-invalid {
+  border-color: var(--syncit-danger-border-strong);
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.15);
+}
+
+.syncit-field-error {
+  display: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 0;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  font-weight: 500;
+  color: #f87171;
+}
+
+[data-theme="light"] .syncit-field-error {
+  color: #dc2626;
+}
+
+.syncit-field-error.visible {
+  display: block;
+}
+
+.syncit-password-field + .syncit-field-error {
+  margin-top: 0.35rem;
+}
+
 .syncit-register-label input:focus,
 .syncit-register-label select:focus,
 .syncit-register-label textarea:focus {
   outline: none;
   border-color: var(--syncit-accent-strong);
   box-shadow: 0 0 0 3px var(--syncit-focus-ring);
+}
+
+.syncit-register-label input.is-invalid:focus,
+.syncit-password-field input.is-invalid:focus {
+  border-color: var(--syncit-danger-border-strong);
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.2);
 }
 
 .syncit-password-field {
