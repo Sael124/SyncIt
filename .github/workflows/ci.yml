@@ -181,12 +181,10 @@ jobs:
       - name: Smoke check core routes
         run: |
           BASE="http://127.0.0.1:${PORT}"
-          # Avoid curl exit 23 (SIGPIPE) when grep -q closes the pipe under bash pipefail.
+          # No pipe to grep (avoids curl 23 / echo "Broken pipe" under pipefail).
           smoke_body_grep() {
             local url="$1" pattern="$2"
-            local body
-            body="$(curl -fsS "$url")"
-            echo "$body" | grep -q "$pattern"
+            grep -qF "$pattern" <<< "$(curl -fsS "$url")"
           }
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
@@ -221,9 +219,7 @@ jobs:
           export BASE
           smoke_body_grep() {
             local url="$1" pattern="$2"
-            local body
-            body="$(curl -fsS "$url")"
-            echo "$body" | grep -q "$pattern"
+            grep -qF "$pattern" <<< "$(curl -fsS "$url")"
           }
           CJ="$(mktemp)"
           EMAIL="smoke-progress@example.com"
@@ -258,7 +254,7 @@ jobs:
             -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}')" = "200"
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("sectionsCompletedCount")==1, d'
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("progressStatus")=="in_progress", mods; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
-          smoke_body_grep "${BASE}/dashboard/student" 'dash-module-search'
+          grep -qF 'dash-module-search' <<< "$(curl -fsS -c "$CJ" -b "$CJ" "${BASE}/dashboard/student")"
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/modules" | python -c 'import json,sys; d=json.load(sys.stdin); mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("progressStatus")=="in_progress", mods'
           # Per-section practice questions (read → practice → quiz lesson flow).
           PRACTICE_JSON="$(mktemp)"
