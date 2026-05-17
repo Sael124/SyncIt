@@ -1,0 +1,102 @@
+<script>
+  (function (global) {
+    var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    var PASSWORD_MIN_LEN = 8;
+    var MSG = {
+      emailRequired: "Email is required.",
+      emailInvalid: "Please enter a valid email address.",
+      passwordRequired: "Password is required.",
+      passwordShort: "Password must be at least 8 characters.",
+    };
+
+    function validateEmail(value) {
+      var email = (value || "").trim();
+      if (!email) return MSG.emailRequired;
+      if (!EMAIL_RE.test(email)) return MSG.emailInvalid;
+      return null;
+    }
+
+    function validateEmailLive(value) {
+      var email = (value || "").trim();
+      if (!email) return null;
+      if (!EMAIL_RE.test(email)) return MSG.emailInvalid;
+      return null;
+    }
+
+    function validatePassword(value) {
+      var password = value || "";
+      if (!password) return MSG.passwordRequired;
+      if (password.length < PASSWORD_MIN_LEN) return MSG.passwordShort;
+      return null;
+    }
+
+    function validatePasswordLive(value) {
+      var password = value || "";
+      if (!password) return null;
+      if (password.length < PASSWORD_MIN_LEN) return MSG.passwordShort;
+      return null;
+    }
+
+    function setFieldError(input, errorEl, message) {
+      if (!errorEl) return;
+      if (message) {
+        errorEl.textContent = message;
+        errorEl.classList.add("visible");
+        errorEl.removeAttribute("hidden");
+        if (input) {
+          input.classList.add("is-invalid");
+          input.setAttribute("aria-invalid", "true");
+        }
+      } else {
+        errorEl.textContent = "";
+        errorEl.classList.remove("visible");
+        errorEl.setAttribute("hidden", "");
+        if (input) {
+          input.classList.remove("is-invalid");
+          input.removeAttribute("aria-invalid");
+        }
+      }
+    }
+
+    function bindField(input, errorEl, validateStrict, validateLive) {
+      if (!input || !errorEl) return;
+      var liveFn = validateLive || validateStrict;
+      input.addEventListener("input", function () {
+        setFieldError(input, errorEl, liveFn(input.value));
+      });
+      input.addEventListener("blur", function () {
+        setFieldError(input, errorEl, validateStrict(input.value));
+      });
+    }
+
+    function mapServerErrorToFields(serverError, fields) {
+      var msg = (serverError || "").toLowerCase();
+      if (!msg) return false;
+      if (msg.indexOf("email") !== -1 && msg.indexOf("invalid") !== -1) {
+        setFieldError(fields.emailInput, fields.emailError, MSG.emailInvalid);
+        if (fields.emailInput) fields.emailInput.focus();
+        return true;
+      }
+      if (
+        msg.indexOf("password") !== -1 &&
+        (msg.indexOf("8") !== -1 || msg.indexOf("at least") !== -1 || msg.indexOf("short") !== -1)
+      ) {
+        setFieldError(fields.passwordInput, fields.passwordError, MSG.passwordShort);
+        if (fields.passwordInput) fields.passwordInput.focus();
+        return true;
+      }
+      return false;
+    }
+
+    global.SyncItFormValidation = {
+      MSG: MSG,
+      validateEmail: validateEmail,
+      validateEmailLive: validateEmailLive,
+      validatePassword: validatePassword,
+      validatePasswordLive: validatePasswordLive,
+      setFieldError: setFieldError,
+      bindField: bindField,
+      mapServerErrorToFields: mapServerErrorToFields,
+    };
+  })(window);
+</script>
