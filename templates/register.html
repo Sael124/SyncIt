@@ -3,24 +3,31 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>Register — SyncIt</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
   </head>
   <body class="syncit">
+    {% with fixed=true %}{% include 'partials/theme_toggle.html' %}{% endwith %}
     <div class="syncit-register-wrap">
       <header class="syncit-register-header" aria-label="SyncIt">
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-register-title">Register</h1>
-        <p class="syncit-register-lead">
-          Create an account with your email, username, and password.
-        </p>
       </header>
 
       <main class="syncit-card syncit-register-card">
         <form class="syncit-register-form" novalidate>
-          <label class="syncit-register-label">
+          <label class="syncit-register-label" for="register-email">
             Email
-            <input name="email" type="email" autocomplete="email" required />
+            <input
+              id="register-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              required
+              aria-describedby="register-email-error"
+            />
+            <span class="syncit-field-error" id="register-email-error" role="alert" hidden></span>
           </label>
 
           <label class="syncit-register-label" for="register-password">
@@ -33,6 +40,7 @@
                 autocomplete="new-password"
                 required
                 minlength="8"
+                aria-describedby="register-password-error"
               />
               <button
                 type="button"
@@ -54,6 +62,7 @@
                 </svg>
               </button>
             </span>
+            <span class="syncit-field-error" id="register-password-error" role="alert" hidden></span>
           </label>
 
           <label class="syncit-register-label">
@@ -69,9 +78,6 @@
               spellcheck="false"
             />
           </label>
-          <p class="syncit-register-hint">
-            Letters, numbers, underscores, and hyphens; stored in lowercase. 2–50 characters.
-          </p>
 
           <button type="submit" class="syncit-register-submit">Create account</button>
           <div class="error" role="alert" aria-live="polite"></div>
@@ -84,13 +90,17 @@
         </p>
       </main>
     </div>
+    {% include 'partials/form_field_validation.html' %}
     <script>
       (function () {
+        var V = window.SyncItFormValidation;
         var apiUsersUrl = {{ url_for("create_user_endpoint") | tojson }};
         var loginPageUrl = {{ url_for("login_page") | tojson }};
         var form = document.querySelector(".syncit-register-form");
-        var emailInput = form.querySelector('input[name="email"]');
+        var emailInput = document.getElementById("register-email");
+        var emailError = document.getElementById("register-email-error");
         var passwordInput = document.getElementById("register-password");
+        var passwordError = document.getElementById("register-password-error");
         var passwordToggle = document.getElementById("register-password-toggle");
         var userNameInput = form.querySelector('input[name="userName"]');
         var submitBtn = form.querySelector(".syncit-register-submit");
@@ -105,32 +115,31 @@
           });
         }
 
-        function showError(message) {
+        V.bindField(emailInput, emailError, V.validateEmail, V.validateEmailLive);
+        V.bindField(passwordInput, passwordError, V.validatePassword, V.validatePasswordLive);
+
+        function showFormError(message) {
           errorBox.textContent = message;
           errorBox.classList.add("visible");
         }
 
-        function clearError() {
+        function clearFormError() {
           errorBox.textContent = "";
           errorBox.classList.remove("visible");
         }
 
         function validateClientSide() {
-          var email = (emailInput.value || "").trim();
-          var password = passwordInput.value || "";
-          var userName = (userNameInput.value || "").trim().toLowerCase();
+          var emailErr = V.validateEmail(emailInput.value);
+          var passwordErr = V.validatePassword(passwordInput.value);
+          V.setFieldError(emailInput, emailError, emailErr);
+          V.setFieldError(passwordInput, passwordError, passwordErr);
 
-          if (!email) {
-            return "Email is required.";
+          var userName = (userNameInput.value || "").trim().toLowerCase();
+          if (emailErr) {
+            return emailErr;
           }
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            return "Please enter a valid email address.";
-          }
-          if (!password) {
-            return "Password is required.";
-          }
-          if (password.length < 8) {
-            return "Password must be at least 8 characters.";
+          if (passwordErr) {
+            return passwordErr;
           }
           if (!userName) {
             return "Username is required.";
@@ -146,11 +155,17 @@
 
         form.addEventListener("submit", function (e) {
           e.preventDefault();
-          clearError();
+          clearFormError();
 
           var clientError = validateClientSide();
           if (clientError) {
-            showError(clientError);
+            if (V.validateEmail(emailInput.value)) {
+              emailInput.focus();
+            } else if (V.validatePassword(passwordInput.value)) {
+              passwordInput.focus();
+            } else {
+              showFormError(clientError);
+            }
             return;
           }
 
@@ -198,15 +213,27 @@
                 window.location.assign(next);
                 return;
               }
+              var serverError = body && body.error;
+              if (
+                V.mapServerErrorToFields(serverError, {
+                  emailInput: emailInput,
+                  emailError: emailError,
+                  passwordInput: passwordInput,
+                  passwordError: passwordError,
+                })
+              ) {
+                clearFormError();
+                return;
+              }
               var message =
-                (body && body.error) ||
+                serverError ||
                 (res.status === 409
                   ? "This email is already registered."
                   : "Registration failed. Please try again.");
               if (body && body.detail) {
                 message += " (" + body.detail + ")";
               }
-              showError(message);
+              showFormError(message);
             })
             .catch(function (err) {
               var hint =
@@ -214,7 +241,7 @@
               if (err && err.message) {
                 hint += " Details: " + err.message;
               }
-              showError(hint);
+              showFormError(hint);
             })
             .finally(function () {
               submitBtn.disabled = false;
@@ -222,5 +249,6 @@
         });
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>

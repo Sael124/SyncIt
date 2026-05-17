@@ -63,8 +63,23 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          # Top-level modules + tests/ (learning modules, quiz, progress tracking, recent-modules QA, etc.).
+          # Top-level modules + tests/ (learning modules, quiz, progress, recent-modules QA, theme QA, etc.).
           python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
+
+      - name: Verify theme static assets
+        run: |
+          test -f static/syncit-theme.css
+          test ! -e static/syncit-theme.js
+          grep -q 'syncit-theme.css' static/syncit.css
+          grep -q 'syncit-theme-checkbox' static/syncit-theme.css
+
+      - name: Verify registration validation assets
+        run: |
+          test -f templates/partials/form_field_validation.html
+          test ! -e static/syncit-form-validation.js
+          grep -q 'syncit-field-error' static/syncit.css
+          grep -q "partials/form_field_validation.html" templates/register.html
+          grep -q "partials/form_field_validation.html" templates/login.html
 
       - name: Build summary
         if: success()
@@ -72,7 +87,7 @@ jobs:
           {
             echo "### Build"
             echo ""
-            echo "Build/compile step passed on Python **3.12**."
+            echo "Build/compile step passed on Python **3.12**. Theme assets: \`static/syncit-theme.css\` (imported by \`syncit.css\`); legacy \`syncit-theme.js\` removed. Registration validation: inlined \`form_field_validation.html\` partial, \`syncit-field-error\` styles, no standalone validation \`.js\`."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -149,6 +164,14 @@ jobs:
       - name: QA — recently accessed modules (in-memory)
         run: python -m unittest tests.qa.test_recent_modules_qa -v -b
 
+      - name: QA — dark/light theme (in-memory)
+        run: |
+          python -m unittest tests.qa.test_theme_qa -v -b
+          python -m unittest tests.unit.test_theme_preference -v -b
+
+      - name: QA — registration field validation (in-memory)
+        run: python -m unittest tests.qa.test_registration_validation_qa -v -b
+
       - name: Start server in background
         run: |
           nohup python main.py > server.log 2>&1 &
@@ -169,8 +192,40 @@ jobs:
       - name: Smoke check core routes
         run: |
           BASE="http://127.0.0.1:${PORT}"
+          # No pipe to grep (avoids curl 23 / echo "Broken pipe" under pipefail).
+          smoke_body_grep() {
+            local url="$1" pattern="$2"
+            grep -qF "$pattern" <<< "$(curl -fsS "$url")"
+          }
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
+          smoke_body_grep "${BASE}/login" 'syncit-theme-checkbox'
+          smoke_body_grep "${BASE}/login" 'loadThemeFromServer'
+          smoke_body_grep "${BASE}/login" '/api/profile/theme'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/register")" = "200"
+          LOGIN_PAGE="$(mktemp)"
+          REGISTER_PAGE="$(mktemp)"
+          curl -fsS "${BASE}/login" -o "$LOGIN_PAGE"
+          curl -fsS "${BASE}/register" -o "$REGISTER_PAGE"
+          grep -q 'syncit-theme-checkbox' "$LOGIN_PAGE"
+          grep -q 'login-email-error' "$LOGIN_PAGE"
+          grep -q 'loadThemeFromServer' "$LOGIN_PAGE"
+          grep -q '/api/profile/theme' "$LOGIN_PAGE"
+          grep -q 'register-email-error' "$REGISTER_PAGE"
+          grep -q 'register-password-error' "$REGISTER_PAGE"
+          grep -q 'syncit-field-error' "$REGISTER_PAGE"
+          grep -q 'Password must be at least 8 characters' "$REGISTER_PAGE"
+          rm -f "$LOGIN_PAGE" "$REGISTER_PAGE"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d '{"userName":"civalidation","email":"not-an-email","password":"ValidPass99"}')" = "400"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d '{"userName":"cishortpw","email":"shortpw@example.com","password":"short"}')" = "400"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/static/syncit-theme.css")" = "200"
+          smoke_body_grep "${BASE}/static/syncit-theme.css" 'syncit-theme-toggle'
+          smoke_body_grep "${BASE}/static/syncit.css" 'syncit-theme.css'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/profile/theme")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/session/me")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/modules")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/recent-modules")" = "401"
@@ -193,15 +248,32 @@ jobs:
         run: |
           BASE="http://127.0.0.1:${PORT}"
           export BASE
+          smoke_body_grep() {
+            local url="$1" pattern="$2"
+            grep -qF "$pattern" <<< "$(curl -fsS "$url")"
+          }
           CJ="$(mktemp)"
           EMAIL="smoke-progress@example.com"
           PASS="StrongPass123"
           curl -s -c "$CJ" -b "$CJ" -X POST "${BASE}/api/users" \
             -H "Content-Type: application/json" \
             -d "{\"userName\":\"smokeprog\",\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+          LOGIN_JSON="$(mktemp)"
           curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
             -H "Content-Type: application/json" \
-            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" -o "$LOGIN_JSON"
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("theme") in ("dark","light"), d' "$LOGIN_JSON"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X PUT "${BASE}/api/profile/theme" \
+            -H "Content-Type: application/json" -d '{"theme":"light"}')" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/profile/theme" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("theme")=="light", d'
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("profile") or {}).get("theme")=="light", d'
+          curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/logout" >/dev/null
+          LOGIN_JSON2="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" -o "$LOGIN_JSON2"
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("theme")=="light", d' "$LOGIN_JSON2"
+          rm -f "$LOGIN_JSON" "$LOGIN_JSON2"
           # Visiting a section records position but does not count as a completed lesson.
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" \
@@ -212,24 +284,115 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}')" = "200"
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("sectionsCompletedCount")==1, d'
-          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("progressStatus")=="in_progress", mods; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
+          grep -qF 'dash-module-search' <<< "$(curl -fsS -c "$CJ" -b "$CJ" "${BASE}/dashboard/student")"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/modules" | python -c 'import json,sys; d=json.load(sys.stdin); mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("progressStatus")=="in_progress", mods'
           # Per-section practice questions (read → practice → quiz lesson flow).
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
+          # Per-section practice + quiz APIs (devops-intro). Use curl + heredoc Python (shell breaks on ['id'] in -c '').
           PRACTICE_JSON="$(mktemp)"
           curl -fsS -c "$CJ" -b "$CJ" \
-            "${BASE}/api/student/modules/syncit-vision/questions?sectionId=vision-problem&questionRole=practice" \
+            "${BASE}/api/student/modules/devops-intro/questions?sectionId=devops-overview&questionRole=practice" \
             -o "$PRACTICE_JSON"
-          python -c 'import json,sys; d=json.load(open(sys.argv[1])); qs=d.get("questions") or []; assert len(qs)>=1, d; assert qs[0].get("sectionId")=="vision-problem", d; assert qs[0].get("questionRole")=="practice", d' "$PRACTICE_JSON"
-          QID="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["questions"][0]["id"])' "$PRACTICE_JSON")"
+          QID="$(python3 - "$PRACTICE_JSON" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              data = json.load(fh)
+          qs = data.get("questions") or []
+          assert len(qs) >= 1, data
+          row = qs[0]
+          assert row.get("sectionId") == "devops-overview", row
+          assert row.get("questionRole") == "practice", row
+          print(row["id"])
+          PY
+          )"
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST \
-            "${BASE}/api/student/modules/syncit-vision/sections/vision-problem/practice-check" \
+            "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
             -H "Content-Type: application/json" \
             -d "{\"answers\":[{\"questionId\":\"${QID}\",\"selectedOptionId\":\"a\"}]}")" = "200"
           curl -fsS -c "$CJ" -b "$CJ" -X POST \
-            "${BASE}/api/student/modules/syncit-vision/sections/vision-problem/practice-check" \
+            "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
             -H "Content-Type: application/json" \
             -d "{\"answers\":[{\"questionId\":\"${QID}\",\"selectedOptionId\":\"a\"}]}" \
-            | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("summary") or {}).get("allCorrect") is True, d'
-          rm -f "$PRACTICE_JSON" "$CJ"
+            | python3 -c "import json,sys; d=json.load(sys.stdin); assert (d.get('summary') or {}).get('allCorrect') is True, d"
+          QUIZ_JSON="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" \
+            "${BASE}/api/student/modules/devops-intro/questions?sectionId=devops-overview&questionRole=quiz" \
+            -o "$QUIZ_JSON"
+          python3 - "$QUIZ_JSON" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              data = json.load(fh)
+          qs = data.get("questions") or []
+          assert len(qs) >= 1, data
+          row = qs[0]
+          assert row.get("sectionId") == "devops-overview", row
+          assert row.get("questionRole") == "quiz", row
+          PY
+          rm -f "$PRACTICE_JSON" "$QUIZ_JSON"
+          # Learn page serves lesson panes (read / practice / quiz) for devops-intro.
+          LEARN_HTML="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/learn/devops-intro" -o "$LEARN_HTML"
+          python3 - "$LEARN_HTML" <<'PY'
+          import sys
+
+          with open(sys.argv[1], "rb") as fh:
+              h = fh.read()
+          assert b"lesson-pane-read" in h, h[:500]
+          assert b"lesson-pane-practice" in h, h[:500]
+          assert b"lesson-pane-quiz" in h, h[:500]
+          assert b'id="quiz-list"' in h, h[:500]
+          PY
+          rm -f "$LEARN_HTML"
+          # Resume after a visit (not completed) should point at the last section.
+          CJ2="$(mktemp)"
+          EMAIL2="smoke-resume-quiz@example.com"
+          curl -s -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d "{\"userName\":\"smokeres\",\"email\":\"${EMAIL2}\",\"password\":\"${PASS}\"}" >/dev/null
+          curl -fsS -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${EMAIL2}\",\"password\":\"${PASS}\"}" >/dev/null
+          curl -fsS -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" \
+            -d '{"moduleId":"devops-intro","sectionId":"devops-pipeline"}' >/dev/null
+          RESUME_JSON="$(mktemp)"
+          curl -fsS -c "$CJ2" -b "$CJ2" "${BASE}/api/student/home" -o "$RESUME_JSON"
+          RESUME_HREF="$(python3 - "$RESUME_JSON" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              home = json.load(fh)
+          r = home.get("resume") or {}
+          assert r.get("available"), home
+          href = r.get("resumeHref") or ""
+          assert "devops-pipeline" in href, href
+          print(href)
+          PY
+          )"
+          RESUME_URL="${RESUME_HREF}"
+          if [[ "$RESUME_URL" != http* ]]; then
+            RESUME_URL="${BASE}${RESUME_HREF}"
+          fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ2" -b "$CJ2" "${RESUME_URL}")" = "200"
+          RESUME_HTML="$(mktemp)"
+          curl -fsS -c "$CJ2" -b "$CJ2" "${RESUME_URL}" -o "$RESUME_HTML"
+          python3 - "$RESUME_HTML" <<'PY'
+          import sys
+
+          with open(sys.argv[1], "rb") as fh:
+              h = fh.read()
+          assert b"lesson-pane-read" in h, h[:500]
+          PY
+          rm -f "$RESUME_HTML"
+          rm -f "$RESUME_JSON"
+          rm -f "$CJ2"
+          rm -f "$CJ"
 
       - name: Smoke check admin student analytics APIs (Mongo-backed)
         env:
@@ -279,7 +442,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **admin student analytics** smoke (\`/api/admin/students/<id>/analytics\`, learner 403), per-section practice questions + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, **theme QA** (\`test_theme_qa\`, \`test_theme_preference\`), **registration validation QA** (\`test_registration_validation_qa\`), server startup, MongoDB health, **theme smoke** (\`syncit-theme.css\`, checkbox on login, \`PUT/GET /api/profile/theme\`, theme survives logout/login, home profile theme), **register/login field-error smoke** (per-field markup, API 400 for invalid email/short password), learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **admin student analytics** smoke (\`/api/admin/students/<id>/analytics\`, learner 403), per-section practice questions + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -372,7 +535,7 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\`, \`test_learning_questions\`, quiz score QA) and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Mongo-backed entity QA + lesson APIs + admin analytics run in **smoke**."
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_theme_qa\`, \`test_registration_validation_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\`, \`test_learning_questions\`, quiz score QA), **theme** (\`test_theme_preference\`, \`app_core/theme_preference.py\`), **registration validation** (\`validate_new_user_payload\`, field errors on register/login), and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Frontend theme uses \`static/syncit-theme.css\` (not \`syncit-theme.js\`); validation is inlined via \`form_field_validation.html\` (no \`syncit-form-validation.js\`). Mongo-backed entity QA + theme/validation live API smoke run in **smoke**."
             echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`app_core/learning/progress_service.py\`, \`app_core/learning/admin_analytics_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"

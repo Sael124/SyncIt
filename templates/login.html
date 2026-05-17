@@ -3,15 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>Log in — SyncIt</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
   </head>
   <body class="syncit">
+    {% with fixed=true %}{% include 'partials/theme_toggle.html' %}{% endwith %}
     <div class="syncit-register-wrap">
       <header class="syncit-register-header" aria-label="SyncIt">
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-register-title">Log in</h1>
-        <p class="syncit-register-lead">Sign in with your email and password.</p>
         <p id="session-notice" class="syncit-register-hint" hidden></p>
       </header>
 
@@ -25,7 +26,9 @@
               type="email"
               autocomplete="username"
               required
+              aria-describedby="login-email-error"
             />
+            <span class="syncit-field-error" id="login-email-error" role="alert" hidden></span>
           </label>
           <label class="syncit-register-label" for="login-password">
             Password
@@ -36,6 +39,7 @@
                 type="password"
                 autocomplete="current-password"
                 required
+                aria-describedby="login-password-error"
               />
               <button
                 type="button"
@@ -57,14 +61,12 @@
                 </svg>
               </button>
             </span>
+            <span class="syncit-field-error" id="login-password-error" role="alert" hidden></span>
           </label>
           <label class="syncit-remember-me">
             <input type="checkbox" id="login-remember" name="rememberMe" />
             <span>Remember me on this device</span>
           </label>
-          <p class="syncit-register-hint syncit-remember-hint">
-            Saves your email for next time and keeps you signed in after you close the browser (for up to 24 hours).
-          </p>
           <button type="submit" class="syncit-register-submit">Sign in</button>
           <div class="error" role="alert" aria-live="polite"></div>
         </form>
@@ -75,8 +77,10 @@
         </p>
       </main>
     </div>
+    {% include 'partials/form_field_validation.html' %}
     <script>
       (function () {
+        var V = window.SyncItFormValidation;
         var loginUrl = {{ url_for("session_login") | tojson }};
         var sp = new URLSearchParams(window.location.search || "");
         var notice = document.getElementById("session-notice");
@@ -99,10 +103,29 @@
           emailInput.value = emailFromUrl;
         }
         var passwordInput = document.getElementById("login-password");
+        var emailError = document.getElementById("login-email-error");
+        var passwordError = document.getElementById("login-password-error");
         var rememberCheckbox = document.getElementById("login-remember");
         var passwordToggle = document.getElementById("login-password-toggle");
         var submitBtn = form.querySelector(".syncit-register-submit");
         var errorBox = form.querySelector(".error");
+
+        V.bindField(
+          emailInput,
+          emailError,
+          V.validateEmail,
+          V.validateEmailLive
+        );
+        V.bindField(
+          passwordInput,
+          passwordError,
+          function (value) {
+            return value ? null : V.MSG.passwordRequired;
+          },
+          function (value) {
+            return value ? null : null;
+          }
+        );
 
         function bindPasswordToggle(input, toggleBtn) {
           if (!input || !toggleBtn) {
@@ -139,18 +162,11 @@
         }
 
         function validateClientSide() {
-          var email = (emailInput.value || "").trim();
-          var password = passwordInput.value || "";
-          if (!email) {
-            return "Email is required.";
-          }
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            return "Please enter a valid email address.";
-          }
-          if (!password) {
-            return "Password is required.";
-          }
-          return null;
+          var emailErr = V.validateEmail(emailInput.value);
+          var passwordErr = passwordInput.value ? null : V.MSG.passwordRequired;
+          V.setFieldError(emailInput, emailError, emailErr);
+          V.setFieldError(passwordInput, passwordError, passwordErr);
+          return emailErr || passwordErr;
         }
 
         form.addEventListener("submit", function (e) {
@@ -158,7 +174,7 @@
           clearError();
           var clientError = validateClientSide();
           if (clientError) {
-            showError(clientError);
+            (emailError.classList.contains("visible") ? emailInput : passwordInput).focus();
             return;
           }
           var email = (emailInput.value || "").trim();
@@ -199,6 +215,9 @@
                   } else {
                     localStorage.removeItem(REMEMBER_KEY);
                   }
+                  if (o.body.theme && window.SyncItTheme) {
+                    window.SyncItTheme.applyTheme(o.body.theme, { skipServer: true });
+                  }
                 } catch (err) {}
                 window.location.assign(o.body.redirect);
                 return;
@@ -214,5 +233,6 @@
         });
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>

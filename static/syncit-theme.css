@@ -1,0 +1,125 @@
+/* Dark / light mode: toggle control (theme tokens live in syncit.css) */
+
+.syncit-theme-slot {
+  display: inline-flex;
+}
+
+.syncit-theme-checkbox {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.syncit-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+  color: var(--syncit-text-muted);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.syncit-theme-toggle:hover {
+  border-color: var(--syncit-accent);
+  color: var(--syncit-text);
+  background: var(--syncit-surface);
+}
+
+.syncit-theme-checkbox:focus-visible + .syncit-theme-toggle {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--syncit-focus-ring);
+}
+
+.syncit-theme-toggle-icons {
+  display: inline-flex;
+  width: 1.1rem;
+  height: 1.1rem;
+  position: relative;
+}
+
+.syncit-theme-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+[data-theme="dark"] .syncit-theme-icon--sun {
+  opacity: 1;
+  transform: scale(1);
+}
+
+[data-theme="dark"] .syncit-theme-icon--moon {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+[data-theme="light"] .syncit-theme-icon--sun {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+[data-theme="light"] .syncit-theme-icon--moon {
+  opacity: 1;
+  transform: scale(1);
+}
+
+[data-theme="dark"] .syncit-theme-toggle-label::after {
+  content: "Light";
+}
+
+[data-theme="light"] .syncit-theme-toggle-label::after {
+  content: "Dark";
+}
+
+.syncit-theme-toggle-label {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.syncit-theme-slot--fixed {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 200;
+}
+
+.syncit-theme-slot--fixed .syncit-theme-toggle {
+  box-shadow: var(--syncit-shadow-card);
+}
+
+@media (max-width: 520px) {
+  .syncit-theme-toggle--fixed .syncit-theme-toggle-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .syncit-theme-toggle--fixed {
+    padding: 0.55rem;
+  }
+}

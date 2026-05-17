@@ -3,11 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>{{ module_title }} — SyncIt</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
   </head>
   <body class="syncit syncit-student-body">
     <main class="syncit-student-shell">
+      <div class="syncit-page-topbar">
+        <span class="syncit-theme-slot">{% include 'partials/theme_toggle.html' %}</span>
+      </div>
       <section class="syncit-student-section">
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-student-h1">{{ module_title }}</h1>
@@ -856,5 +860,6 @@
         loadAllQuestions();
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>

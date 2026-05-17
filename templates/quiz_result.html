@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>Quiz result — SyncIt</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
   </head>
@@ -15,6 +16,7 @@
           <p class="syncit-student-tagline" id="qr-module-line" hidden></p>
         </div>
         <div class="syncit-student-header-actions">
+          <span class="syncit-theme-slot">{% include 'partials/theme_toggle.html' %}</span>
           <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ quiz_results_list_url }}">All results</a>
           <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ dashboard_url }}">Dashboard</a>
         </div>
@@ -216,5 +218,6 @@
         load();
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>

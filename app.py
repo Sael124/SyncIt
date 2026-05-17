@@ -54,12 +54,21 @@ from app_core.learning.modules_service import (
     update_module_content,
 )
 from app_core.learning.progress_service import (
+    PROGRESS_STATUS_NOT_STARTED,
+    PROGRESS_STATUS_SOON,
+    attach_progress_status_to_modules,
     build_resume_snapshot,
     build_student_learning_progress_payload,
     mark_student_section_completed,
     upsert_student_section_progress,
 )
 from app_core.system_entities import append_audit_log
+from app_core.theme_preference import (
+    DEFAULT_THEME,
+    get_user_theme,
+    set_user_theme,
+    theme_from_profile,
+)
 from app_core.user_service import (
     DEFAULT_REGISTRATION_ROLE,
     PRIVILEGED_ROLES,
@@ -76,6 +85,9 @@ from app_core.user_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+THEME_COOKIE = "syncit_theme"
+THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 
 ROLE_FALLBACK_PERMISSIONS = {
     "student": {"dashboard.view_student", "modules.view", "modules.navigate"},
@@ -198,6 +210,19 @@ def create_app(
             except Exception:
                 profile = None
         return user, profile
+
+    def _attach_theme_cookie(response, theme: str):
+        from app_core.theme_preference import normalize_theme
+
+        value = normalize_theme(theme) or DEFAULT_THEME
+        response.set_cookie(
+            THEME_COOKIE,
+            value,
+            max_age=THEME_COOKIE_MAX_AGE,
+            httponly=False,
+            samesite="Lax",
+        )
+        return response
 
     def _normalize_photo_url(value: Any):
         raw = str(value or "").strip()
@@ -567,6 +592,21 @@ def create_app(
                 if (module.get("status") or "").lower() != "soon"
                 else "#"
             )
+        _try_resolve_learning_progress_collection()
+        user_doc, _ = _load_current_user_and_profile()
+        if user_doc and user_doc.get("_id") is not None:
+            attach_progress_status_to_modules(
+                modules,
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=user_doc["_id"],
+            )
+        else:
+            for module in modules:
+                st = (module.get("status") or "").lower()
+                module["progressStatus"] = (
+                    PROGRESS_STATUS_SOON if st == "soon" else PROGRESS_STATUS_NOT_STARTED
+                )
         return jsonify({"learningModules": modules}), 200
 
     @app.route("/api/student/modules/<module_id>", methods=["GET"])
@@ -923,7 +963,15 @@ def create_app(
                 actor_email=data.get("email"),
                 ip_address=_client_ip(),
             )
-        return (
+        _ensure_profiles_audit()
+        user_theme = DEFAULT_THEME
+        if profiles_coll is not None and data.get("id"):
+            try:
+                user_theme = get_user_theme(profiles_coll, ObjectId(data["id"]))
+            except (InvalidId, TypeError):
+                user_theme = DEFAULT_THEME
+
+        resp = make_response(
             jsonify(
                 {
                     "email": data["email"],
@@ -931,10 +979,12 @@ def create_app(
                     "role": data["role"],
                     "redirect": data["redirect"],
                     "id": data.get("id", ""),
+                    "theme": user_theme,
                 }
             ),
             200,
         )
+        return _attach_theme_cookie(resp, user_theme)
 
     @app.route("/api/session/logout", methods=["POST"])
     def session_logout():
@@ -972,6 +1022,7 @@ def create_app(
                 "role": role,
                 "profile": {
                     "photoUrl": (profile or {}).get("photoUrl"),
+                    "theme": theme_from_profile(profile),
                 },
                 "modules": modules,
             }
@@ -1045,21 +1096,19 @@ def create_app(
                 user_id=user_doc["_id"],
             )
 
-        by_mid = {row["moduleId"]: row for row in (progress_snapshot.get("byModule") or [])}
-        for module in learning_modules:
-            mid = str(module.get("id") or "").strip()
-            row = by_mid.get(mid) if mid else None
-            if row:
-                module["completionPercent"] = int(row.get("completionPercent") or 0)
-                module["sectionsSeenCount"] = int(row.get("sectionsSeenCount") or 0)
-                module["sectionCount"] = int(row.get("sectionCount") or 0)
-                q = row.get("lastQuizScorePercent")
-                module["quizScorePercent"] = q if isinstance(q, int) else None
-            else:
-                module["completionPercent"] = 0
-                module["sectionsSeenCount"] = 0
-                module["sectionCount"] = 0
-                module["quizScorePercent"] = None
+        if user_doc and user_doc.get("_id") is not None:
+            attach_progress_status_to_modules(
+                learning_modules,
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=user_doc["_id"],
+            )
+        else:
+            for module in learning_modules:
+                st = (module.get("status") or "").lower()
+                module["progressStatus"] = (
+                    PROGRESS_STATUS_SOON if st == "soon" else PROGRESS_STATUS_NOT_STARTED
+                )
 
         return jsonify(
             {
@@ -1070,6 +1119,7 @@ def create_app(
                     "userName": user_name,
                     "role": role,
                     "photoUrl": (profile or {}).get("photoUrl"),
+                    "theme": theme_from_profile(profile),
                 },
                 "stats": {
                     "lessonsCompleted": progress_snapshot.get("lessonsCompleted") or 0,
@@ -1151,6 +1201,7 @@ def create_app(
                         "role": _current_role(),
                         "displayName": (profile or {}).get("displayName") or session.get("userName", ""),
                         "photoUrl": (profile or {}).get("photoUrl"),
+                        "theme": theme_from_profile(profile),
                     }
                 ),
                 200,
@@ -1187,6 +1238,31 @@ def create_app(
             profiles_coll.insert_one(new_doc)
 
         return jsonify({"ok": True, "photoUrl": normalized_photo_url}), 200
+
+    @app.route("/api/profile/theme", methods=["GET", "PUT"])
+    def api_profile_theme():
+        """BE: read / save the signed-in user's dark or light theme preference."""
+        email = _session_email()
+        if not email:
+            return jsonify({"error": "authentication required."}), 401
+
+        user, profile = _load_current_user_and_profile()
+        if user is None:
+            return jsonify({"error": "user not found."}), 404
+
+        if request.method == "GET":
+            theme = theme_from_profile(profile)
+            resp = make_response(jsonify({"theme": theme}), 200)
+            return _attach_theme_cookie(resp, theme)
+
+        payload = request.get_json(silent=True) or {}
+        _ensure_profiles_audit()
+        result = set_user_theme(profiles_coll, user.get("_id"), payload.get("theme"))
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        theme = result["theme"]
+        resp = make_response(jsonify({"ok": True, "theme": theme}), 200)
+        return _attach_theme_cookie(resp, theme)
 
     @app.route("/api/profile/photo", methods=["POST"])
     def api_profile_photo_upload():
