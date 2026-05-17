@@ -192,8 +192,16 @@ jobs:
       - name: Smoke check core routes
         run: |
           BASE="http://127.0.0.1:${PORT}"
+          # No pipe to grep (avoids curl 23 / echo "Broken pipe" under pipefail).
+          smoke_body_grep() {
+            local url="$1" pattern="$2"
+            grep -qF "$pattern" <<< "$(curl -fsS "$url")"
+          }
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
+          smoke_body_grep "${BASE}/login" 'syncit-theme-checkbox'
+          smoke_body_grep "${BASE}/login" 'loadThemeFromServer'
+          smoke_body_grep "${BASE}/login" '/api/profile/theme'
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/register")" = "200"
           LOGIN_PAGE="$(mktemp)"
           REGISTER_PAGE="$(mktemp)"
@@ -215,8 +223,8 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{"userName":"cishortpw","email":"shortpw@example.com","password":"short"}')" = "400"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/static/syncit-theme.css")" = "200"
-          curl -fsS "${BASE}/static/syncit-theme.css" | grep -q 'syncit-theme-toggle'
-          curl -fsS "${BASE}/static/syncit.css" | grep -q 'syncit-theme.css'
+          smoke_body_grep "${BASE}/static/syncit-theme.css" 'syncit-theme-toggle'
+          smoke_body_grep "${BASE}/static/syncit.css" 'syncit-theme.css'
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/profile/theme")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/session/me")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/modules")" = "401"
@@ -240,6 +248,10 @@ jobs:
         run: |
           BASE="http://127.0.0.1:${PORT}"
           export BASE
+          smoke_body_grep() {
+            local url="$1" pattern="$2"
+            grep -qF "$pattern" <<< "$(curl -fsS "$url")"
+          }
           CJ="$(mktemp)"
           EMAIL="smoke-progress@example.com"
           PASS="StrongPass123"
@@ -272,6 +284,10 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}')" = "200"
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("sectionsCompletedCount")==1, d'
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("progressStatus")=="in_progress", mods; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
+          grep -qF 'dash-module-search' <<< "$(curl -fsS -c "$CJ" -b "$CJ" "${BASE}/dashboard/student")"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/modules" | python -c 'import json,sys; d=json.load(sys.stdin); mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("progressStatus")=="in_progress", mods'
+          # Per-section practice questions (read → practice → quiz lesson flow).
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
           # Per-section practice + quiz APIs (devops-intro). Use curl + heredoc Python (shell breaks on ['id'] in -c '').
           PRACTICE_JSON="$(mktemp)"

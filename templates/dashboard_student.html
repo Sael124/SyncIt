@@ -12,7 +12,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {% include 'partials/theme_head.html' %}
     <title>My dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=29" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=30" />
   </head>
   <body class="syncit syncit-student-body">
     <div class="syncit-student-shell">
@@ -61,6 +61,35 @@
         <section class="syncit-student-section" aria-labelledby="modules-heading">
           <h2 class="syncit-student-section-title" id="modules-heading">Learning modules</h2>
           <p class="syncit-student-section-lead">Jump into a module. More content will connect here as the course grows.</p>
+          <div class="syncit-module-toolbar" id="dash-module-toolbar" hidden>
+            <label class="syncit-module-search-wrap">
+              <span class="visually-hidden">Search modules</span>
+              <input
+                type="search"
+                class="syncit-module-search-input"
+                id="dash-module-search"
+                placeholder="Search courses, modules, or topics…"
+                autocomplete="off"
+              />
+            </label>
+            <div class="syncit-module-filters" id="dash-module-filters" role="tablist" aria-label="Filter modules">
+              <button type="button" class="syncit-module-filter-btn is-active" data-filter="all" role="tab" aria-selected="true">
+                All Courses
+              </button>
+              <button type="button" class="syncit-module-filter-btn" data-filter="in_progress" role="tab" aria-selected="false">
+                In Progress
+              </button>
+              <button type="button" class="syncit-module-filter-btn" data-filter="completed" role="tab" aria-selected="false">
+                Completed
+              </button>
+              <button type="button" class="syncit-module-filter-btn" data-filter="recommended" role="tab" aria-selected="false">
+                Recommended
+              </button>
+            </div>
+          </div>
+          <p class="syncit-student-history-empty" id="dash-modules-empty" role="status" hidden>
+            No modules match this filter. Try another filter or clear your search.
+          </p>
           <div class="syncit-student-modules" id="dash-modules"></div>
         </section>
 
@@ -143,6 +172,14 @@
         var elMain = document.getElementById("dash-main");
         var profileDialog = document.getElementById("profile-dialog");
         var profilePhotoError = document.getElementById("profile-photo-error");
+        var allModules = [];
+        var activeModuleFilter = "all";
+        var moduleSearchQuery = "";
+        var elModuleToolbar = document.getElementById("dash-module-toolbar");
+        var elModuleSearch = document.getElementById("dash-module-search");
+        var elModuleFilters = document.getElementById("dash-module-filters");
+        var elModulesEmpty = document.getElementById("dash-modules-empty");
+        var elModulesRoot = document.getElementById("dash-modules");
 
         function parseJsonResponse(r) {
           return r.text().then(function (text) {
@@ -205,8 +242,91 @@
           });
         }
 
+        function moduleMatchesFilter(m) {
+          var st = (m.progressStatus || "").toLowerCase();
+          if (activeModuleFilter === "all") {
+            return true;
+          }
+          if (activeModuleFilter === "in_progress") {
+            return st === "in_progress";
+          }
+          if (activeModuleFilter === "completed") {
+            return st === "completed";
+          }
+          if (activeModuleFilter === "recommended") {
+            return st === "not_started";
+          }
+          return true;
+        }
+
+        function moduleMatchesSearch(m) {
+          var q = (moduleSearchQuery || "").trim().toLowerCase();
+          if (!q) {
+            return true;
+          }
+          var title = (m.title || "").toLowerCase();
+          var desc = (m.description || "").toLowerCase();
+          var id = (m.id || "").toLowerCase();
+          return title.indexOf(q) !== -1 || desc.indexOf(q) !== -1 || id.indexOf(q) !== -1;
+        }
+
+        function filteredModulesList() {
+          return (allModules || []).filter(function (m) {
+            return moduleMatchesFilter(m) && moduleMatchesSearch(m);
+          });
+        }
+
+        function applyModuleFiltersAndRender() {
+          var visible = filteredModulesList();
+          renderModules(visible);
+          if (elModulesEmpty) {
+            elModulesEmpty.hidden = visible.length > 0;
+          }
+          if (elModulesRoot) {
+            elModulesRoot.hidden = visible.length === 0;
+          }
+        }
+
+        function setActiveModuleFilter(next) {
+          activeModuleFilter = next || "all";
+          if (!elModuleFilters) {
+            return;
+          }
+          var buttons = elModuleFilters.querySelectorAll(".syncit-module-filter-btn");
+          buttons.forEach(function (btn) {
+            var on = (btn.getAttribute("data-filter") || "") === activeModuleFilter;
+            btn.classList.toggle("is-active", on);
+            btn.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          applyModuleFiltersAndRender();
+        }
+
+        function initModuleToolbar() {
+          if (!elModuleToolbar) {
+            return;
+          }
+          elModuleToolbar.hidden = false;
+          if (elModuleSearch && !elModuleSearch.__bound) {
+            elModuleSearch.__bound = true;
+            elModuleSearch.addEventListener("input", function () {
+              moduleSearchQuery = elModuleSearch.value || "";
+              applyModuleFiltersAndRender();
+            });
+          }
+          if (elModuleFilters && !elModuleFilters.__bound) {
+            elModuleFilters.__bound = true;
+            elModuleFilters.addEventListener("click", function (ev) {
+              var btn = ev.target.closest(".syncit-module-filter-btn");
+              if (!btn) {
+                return;
+              }
+              setActiveModuleFilter(btn.getAttribute("data-filter") || "all");
+            });
+          }
+        }
+
         function renderModules(mods) {
-          var root = document.getElementById("dash-modules");
+          var root = elModulesRoot || document.getElementById("dash-modules");
           root.innerHTML = "";
           (mods || []).forEach(function (m) {
             var card = document.createElement("article");
@@ -484,7 +604,14 @@
               }
 
               loadModulesWithFallback(b).then(function (mods) {
-                renderModules(mods);
+                allModules = mods || [];
+                activeModuleFilter = "all";
+                moduleSearchQuery = "";
+                if (elModuleSearch) {
+                  elModuleSearch.value = "";
+                }
+                initModuleToolbar();
+                setActiveModuleFilter("all");
                 loadRecentModules().then(function (recent) {
                   renderRecentModules(recent);
                   renderHistory(b.history);
