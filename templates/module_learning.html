@@ -5,18 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {% include 'partials/theme_head.html' %}
     <title>{{ module_title }} — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=33" />
   </head>
-  <body class="syncit syncit-student-body">
+  <body class="syncit syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
     <main class="syncit-student-shell">
-      <div class="syncit-page-topbar">
-        <span class="syncit-theme-slot">{% include 'partials/theme_toggle.html' %}</span>
-      </div>
-      <section class="syncit-student-section">
+      <header class="syncit-page-heading">
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-student-h1">{{ module_title }}</h1>
         <p class="syncit-student-tagline">{{ module_description }}</p>
-      </section>
+      </header>
 
       <section class="syncit-student-section syncit-module-layout" aria-label="Module sections">
         <aside class="syncit-module-sidebar">

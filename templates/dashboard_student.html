@@ -12,9 +12,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {% include 'partials/theme_head.html' %}
     <title>My dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=33" />
   </head>
-  <body class="syncit syncit-student-body">
+  <body class="syncit syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
     <div class="syncit-student-shell">
       <p class="syncit-dash-loading" id="dash-loading" role="status">Loading your dashboard…</p>
       <div class="syncit-dash-error-box" id="dash-error" hidden>
@@ -23,17 +24,10 @@
       </div>
 
       <div id="dash-main" hidden>
-        <header class="syncit-student-header">
-          <div class="syncit-student-header-text">
-            <p class="syncit-register-logo">SYNCIT</p>
-            <h1 class="syncit-student-h1">My dashboard</h1>
-            <p class="syncit-student-tagline" id="dash-welcome"></p>
-          </div>
-          <div class="syncit-student-header-actions">
-            {% include 'partials/theme_toggle.html' %}
-            <button type="button" class="syncit-admin-btn-secondary" id="btn-profile">Profile</button>
-            <button type="button" class="syncit-register-submit syncit-student-logout" id="btn-logout">Log out</button>
-          </div>
+        <header class="syncit-page-heading">
+          <p class="syncit-register-logo">SYNCIT</p>
+          <h1 class="syncit-student-h1">My dashboard</h1>
+          <p class="syncit-student-tagline" id="dash-welcome"></p>
         </header>
 
         <section class="syncit-student-section" aria-labelledby="stats-heading">
@@ -58,7 +52,7 @@
           </p>
         </section>
 
-        <section class="syncit-student-section" aria-labelledby="modules-heading">
+        <section class="syncit-student-section" id="student-modules" aria-labelledby="modules-heading">
           <h2 class="syncit-student-section-title" id="modules-heading">Learning modules</h2>
           <p class="syncit-student-section-lead">Jump into a module. More content will connect here as the course grows.</p>
           <div class="syncit-module-toolbar" id="dash-module-toolbar" hidden>
@@ -635,17 +629,24 @@
         }
 
         document.getElementById("dash-retry").addEventListener("click", loadHome);
-        document.getElementById("btn-logout").addEventListener("click", function () {
-          fetch(logoutUrl, { method: "POST", credentials: "same-origin" }).finally(function () {
-            window.location.assign(indexUrl);
+        function openProfileDialog() {
+          if (profileDialog && typeof profileDialog.showModal === "function") {
+            profileDialog.showModal();
+          }
+        }
+
+        document.querySelectorAll("[data-syncit-open-profile]").forEach(function (el) {
+          el.addEventListener("click", function (ev) {
+            if (window.location.pathname.indexOf("/dashboard/student") !== -1) {
+              ev.preventDefault();
+              openProfileDialog();
+            }
           });
         });
 
-        document.getElementById("btn-profile").addEventListener("click", function () {
-          if (typeof profileDialog.showModal === "function") {
-            profileDialog.showModal();
-          }
-        });
+        if (/[?&]profile=1(?:&|$)/.test(window.location.search)) {
+          openProfileDialog();
+        }
         document.getElementById("profile-close").addEventListener("click", function () {
           profileDialog.close();
         });

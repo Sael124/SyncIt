@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {% include 'partials/theme_head.html' %}
     <title>Admin dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=33" />
   </head>
-  <body class="syncit syncit-admin-body">
+  <body class="syncit syncit-admin-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
     <div class="syncit-admin-shell">
       <p class="syncit-dash-loading" id="dash-api-loading" role="status">Loading dashboard…</p>
       <div class="syncit-dash-error-box" id="dash-api-error" hidden>
@@ -16,22 +17,15 @@
       </div>
 
       <div id="admin-dash-loaded" hidden>
-        <header class="syncit-admin-page-header">
-          <div class="syncit-admin-page-header-text">
-            <p class="syncit-register-logo">SYNCIT</p>
-            <h1 class="syncit-admin-h1">Admin dashboard</h1>
-            <p class="syncit-admin-tagline" id="dash-welcome"></p>
-            <p class="syncit-admin-identity">
-              <span id="dash-name"></span>
-              <span class="syncit-admin-identity-sep">·</span>
-              <span id="dash-role"></span>
-            </p>
-          </div>
-          <div class="syncit-admin-page-actions">
-            <span class="syncit-theme-slot">{% include 'partials/theme_toggle.html' %}</span>
-            <button type="button" class="syncit-admin-btn-secondary" id="btn-profile">Profile</button>
-            <button type="button" class="syncit-register-submit syncit-student-logout" id="dash-logout">Log out</button>
-          </div>
+        <header class="syncit-page-heading" id="admin-nav-dashboard">
+          <p class="syncit-register-logo">SYNCIT</p>
+          <h1 class="syncit-admin-h1">Admin dashboard</h1>
+          <p class="syncit-admin-tagline" id="dash-welcome"></p>
+          <p class="syncit-admin-identity">
+            <span id="dash-name"></span>
+            <span class="syncit-admin-identity-sep">·</span>
+            <span id="dash-role"></span>
+          </p>
         </header>
 
         <div class="syncit-admin-work-block" id="admin-work-area">
@@ -71,12 +65,12 @@
           </section>
 
           <section class="syncit-admin-future-grid" aria-label="Planned features">
-            <article class="syncit-admin-future-card">
+            <article class="syncit-admin-future-card" id="learning-modules">
               <h3 class="syncit-admin-future-title">Learning modules</h3>
               <p class="syncit-admin-future-body">Reserved for creating, editing, and ordering course modules.</p>
               <span class="syncit-admin-future-badge">Placeholder</span>
             </article>
-            <article class="syncit-admin-future-card syncit-admin-future-card--live">
+            <article class="syncit-admin-future-card syncit-admin-future-card--live" id="student-analytics">
               <h3 class="syncit-admin-future-title">Student analytics</h3>
               <p class="syncit-admin-future-body">
                 Click a <strong>student</strong> name in the table below to view their progress, module completion, and quiz results.
@@ -942,11 +936,14 @@
           loadDashboard();
         });
 
-        document.getElementById("btn-profile").addEventListener("click", function () {
-          if (typeof profileDialog.showModal === "function") {
-            profileDialog.showModal();
-          }
-        });
+        var profileBtn = document.getElementById("btn-profile");
+        if (profileBtn) {
+          profileBtn.addEventListener("click", function () {
+            if (typeof profileDialog.showModal === "function") {
+              profileDialog.showModal();
+            }
+          });
+        }
         document.getElementById("admin-profile-close").addEventListener("click", function () {
           profileDialog.close();
         });
@@ -957,12 +954,6 @@
         });
 
         loadDashboard();
-
-        document.getElementById("dash-logout").addEventListener("click", function () {
-          fetch(logoutUrl, { method: "POST", credentials: "same-origin" }).finally(function () {
-            window.location.assign(homeUrl);
-          });
-        });
       })();
     </script>
     {% include 'partials/theme_foot.html' %}

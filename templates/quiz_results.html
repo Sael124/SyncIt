@@ -5,20 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {% include 'partials/theme_head.html' %}
     <title>Quiz results — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=33" />
   </head>
-  <body class="syncit syncit-student-body">
+  <body class="syncit syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
     <main class="syncit-student-shell">
-      <header class="syncit-student-header syncit-quiz-results-header">
-        <div class="syncit-student-header-text">
-          <p class="syncit-register-logo">SYNCIT</p>
-          <h1 class="syncit-student-h1">Quiz results</h1>
-          <p class="syncit-student-tagline">Scores and summaries from your module quizzes.</p>
-        </div>
-        <div class="syncit-student-header-actions">
-          <span class="syncit-theme-slot">{% include 'partials/theme_toggle.html' %}</span>
-          <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ dashboard_url }}">Dashboard</a>
-        </div>
+      <header class="syncit-page-heading">
+        <p class="syncit-register-logo">SYNCIT</p>
+        <h1 class="syncit-student-h1">Quiz results</h1>
+        <p class="syncit-student-tagline">Scores and summaries from your module quizzes.</p>
       </header>
 
       <p class="syncit-dash-loading" id="qr-loading" role="status">Loading results…</p>
