@@ -8,6 +8,7 @@ from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.learning.progress_service import (
     build_resume_snapshot,
     build_student_learning_progress_payload,
+    mark_student_section_completed,
     upsert_student_section_progress,
 )
 from app_core.user_service import hash_password
@@ -70,14 +71,44 @@ class ProgressServiceTests(unittest.TestCase):
         )
         row = progress.docs[0]
         self.assertEqual(row.get("sectionIdsSeen"), ["devops-overview", "devops-pipeline"])
-        self.assertEqual(row.get("moduleCompletionPercent"), 66)
+        self.assertEqual(row.get("moduleCompletionPercent"), 0)
+        self.assertNotIn("sectionIdsCompleted", row)
         self.assertIn("createdAt", row)
+
+    def test_mark_completed_updates_percent_and_lessons(self):
+        modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        progress = FakeLearningProgressCollection()
+        uid = ObjectId()
+        upsert_student_section_progress(
+            progress,
+            modules,
+            user_id=uid,
+            module_id="devops-intro",
+            section_id="devops-overview",
+        )
+        mark_student_section_completed(
+            progress,
+            modules,
+            user_id=uid,
+            module_id="devops-intro",
+            section_id="devops-overview",
+        )
+        row = progress.docs[0]
+        self.assertEqual(row.get("sectionIdsCompleted"), ["devops-overview"])
+        self.assertEqual(row.get("moduleCompletionPercent"), 33)
 
     def test_build_student_learning_progress_payload_aggregates(self):
         modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
         progress = FakeLearningProgressCollection()
         uid = ObjectId()
         upsert_student_section_progress(
+            progress,
+            modules,
+            user_id=uid,
+            module_id="devops-intro",
+            section_id="devops-overview",
+        )
+        mark_student_section_completed(
             progress,
             modules,
             user_id=uid,
@@ -92,6 +123,7 @@ class ProgressServiceTests(unittest.TestCase):
         self.assertIsNotNone(devops)
         self.assertEqual(devops.get("completionPercent"), 33)
         self.assertEqual(devops.get("sectionsSeenCount"), 1)
+        self.assertEqual(devops.get("sectionsCompletedCount"), 1)
         n = len(payload["byModule"])
         self.assertGreater(n, 0)
         self.assertEqual(payload.get("overallProgressPercent"), round(33 / n))
@@ -163,7 +195,11 @@ class StudentProgressApiTests(unittest.TestCase):
         )
         self.client.post(
             "/api/student/learning-progress",
-            json={"moduleId": "devops-intro", "sectionId": "devops-overview"},
+            json={
+                "moduleId": "devops-intro",
+                "sectionId": "devops-overview",
+                "sectionCompleted": True,
+            },
         )
         r = self.client.get("/api/student/learning-progress")
         self.assertEqual(r.status_code, 200)
@@ -184,11 +220,19 @@ class StudentProgressApiTests(unittest.TestCase):
         )
         self.client.post(
             "/api/student/learning-progress",
-            json={"moduleId": "devops-intro", "sectionId": "devops-overview"},
+            json={
+                "moduleId": "devops-intro",
+                "sectionId": "devops-overview",
+                "sectionCompleted": True,
+            },
         )
         self.client.post(
             "/api/student/learning-progress",
-            json={"moduleId": "devops-intro", "sectionId": "devops-pipeline"},
+            json={
+                "moduleId": "devops-intro",
+                "sectionId": "devops-pipeline",
+                "sectionCompleted": True,
+            },
         )
         home = self.client.get("/api/student/home")
         prog = self.client.get("/api/student/learning-progress")

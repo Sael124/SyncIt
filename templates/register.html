@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Register — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=15" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=24" />
   </head>
   <body class="syncit">
     <div class="syncit-register-wrap">
@@ -23,15 +23,37 @@
             <input name="email" type="email" autocomplete="email" required />
           </label>
 
-          <label class="syncit-register-label">
+          <label class="syncit-register-label" for="register-password">
             Password
-            <input
-              name="password"
-              type="password"
-              autocomplete="new-password"
-              required
-              minlength="8"
-            />
+            <span class="syncit-password-field">
+              <input
+                id="register-password"
+                name="password"
+                type="password"
+                autocomplete="new-password"
+                required
+                minlength="8"
+              />
+              <button
+                type="button"
+                class="syncit-password-toggle"
+                id="register-password-toggle"
+                aria-label="Show password"
+                aria-pressed="false"
+                aria-controls="register-password"
+              >
+                <svg class="syncit-eye-icon syncit-eye-icon--show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg class="syncit-eye-icon syncit-eye-icon--hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+              </button>
+            </span>
           </label>
 
           <label class="syncit-register-label">
@@ -65,13 +87,23 @@
     <script>
       (function () {
         var apiUsersUrl = {{ url_for("create_user_endpoint") | tojson }};
-        var welcomeUrl = {{ url_for("welcome_page") | tojson }};
+        var loginPageUrl = {{ url_for("login_page") | tojson }};
         var form = document.querySelector(".syncit-register-form");
         var emailInput = form.querySelector('input[name="email"]');
-        var passwordInput = form.querySelector('input[name="password"]');
+        var passwordInput = document.getElementById("register-password");
+        var passwordToggle = document.getElementById("register-password-toggle");
         var userNameInput = form.querySelector('input[name="userName"]');
         var submitBtn = form.querySelector(".syncit-register-submit");
         var errorBox = form.querySelector(".error");
+
+        if (passwordInput && passwordToggle) {
+          passwordToggle.addEventListener("click", function () {
+            var show = passwordInput.type === "password";
+            passwordInput.type = show ? "text" : "password";
+            passwordToggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+            passwordToggle.setAttribute("aria-pressed", show ? "true" : "false");
+          });
+        }
 
         function showError(message) {
           errorBox.textContent = message;
@@ -158,7 +190,12 @@
               var res = _ref.res;
               var body = _ref.body;
               if (res.ok) {
-                window.location.assign(welcomeUrl);
+                var email = (emailInput.value || "").trim();
+                var next =
+                  loginPageUrl +
+                  "?registered=1" +
+                  (email ? "&email=" + encodeURIComponent(email) : "");
+                window.location.assign(next);
                 return;
               }
               var message =

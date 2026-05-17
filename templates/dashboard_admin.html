@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Admin dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=21" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=22" />
   </head>
   <body class="syncit syncit-admin-body">
     <div class="syncit-admin-shell">
@@ -78,10 +78,11 @@
               <p class="syncit-admin-future-body">Reserved for creating, editing, and ordering course modules.</p>
               <span class="syncit-admin-future-badge">Placeholder</span>
             </article>
-            <article class="syncit-admin-future-card">
+            <article class="syncit-admin-future-card syncit-admin-future-card--live">
               <h3 class="syncit-admin-future-title">Student analytics</h3>
-              <p class="syncit-admin-future-body">Per-student statistics and progress views will connect here.</p>
-              <span class="syncit-admin-future-badge">Placeholder</span>
+              <p class="syncit-admin-future-body">
+                Click a <strong>student</strong> name in the table below to view their progress, module completion, and quiz results.
+              </p>
             </article>
           </section>
 
@@ -112,7 +113,7 @@
                   <tr>
                     <th scope="col">Photo</th>
                     <th scope="col">Email</th>
-                    <th scope="col">Username</th>
+                    <th scope="col">Name</th>
                     <th scope="col">Role</th>
                     <th scope="col" class="syncit-admin-col-actions">Actions</th>
                   </tr>
@@ -163,6 +164,54 @@
       </div>
     </dialog>
 
+    <dialog class="syncit-admin-dialog syncit-admin-dialog--wide" id="student-detail-dialog" aria-labelledby="student-detail-title">
+      <div class="syncit-admin-dialog-inner syncit-admin-student-detail-inner">
+        <h2 class="syncit-admin-dialog-title" id="student-detail-title">Student profile</h2>
+        <p class="syncit-admin-users-loading" id="student-detail-loading" hidden>Loading student data…</p>
+        <p class="syncit-admin-field-error" id="student-detail-error" role="alert" hidden></p>
+        <div id="student-detail-content" hidden>
+          <div class="syncit-admin-student-detail-head">
+            <img id="student-detail-photo" class="syncit-admin-user-photo syncit-admin-student-detail-photo" alt="" />
+            <dl class="syncit-student-profile-dl syncit-admin-student-detail-dl">
+              <div>
+                <dt>Name</dt>
+                <dd id="student-detail-name"></dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd id="student-detail-email"></dd>
+              
+              </div>
+            </dl>
+          </div>
+          <section class="syncit-admin-student-detail-section" aria-labelledby="student-detail-progress-heading">
+            <h3 class="syncit-admin-student-detail-heading" id="student-detail-progress-heading">Learning progress</h3>
+            <p class="syncit-student-progress-label">
+              <span id="student-detail-progress-pct">0</span>% overall ·
+              <span id="student-detail-lessons">0</span> lessons completed ·
+              <span id="student-detail-modules-started">0</span> modules started
+            </p>
+            <div class="syncit-student-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="student-detail-progress-bar-wrap">
+              <div class="syncit-student-progress-fill" id="student-detail-progress-fill" style="width: 0%"></div>
+            </div>
+            <ul class="syncit-admin-student-module-list" id="student-detail-modules"></ul>
+          </section>
+          <section class="syncit-admin-student-detail-section" aria-labelledby="student-detail-quiz-heading">
+            <h3 class="syncit-admin-student-detail-heading" id="student-detail-quiz-heading">Quiz results</h3>
+            <p class="syncit-admin-users-empty" id="student-detail-quiz-empty" hidden>No quiz submissions yet.</p>
+            <ul class="syncit-quiz-results-list syncit-admin-student-quiz-list" id="student-detail-quiz-list" hidden></ul>
+            <div id="student-detail-quiz-detail" class="syncit-admin-student-quiz-detail" hidden>
+              <h4 class="syncit-admin-student-quiz-detail-title" id="student-detail-quiz-detail-title"></h4>
+              <ul class="syncit-module-quiz-result-list" id="student-detail-quiz-attempts"></ul>
+            </div>
+          </section>
+        </div>
+        <div class="syncit-admin-dialog-actions">
+          <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="student-detail-close">Close</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog class="syncit-admin-dialog" id="admin-edit-dialog" aria-labelledby="admin-edit-title">
       <form method="dialog" class="syncit-admin-dialog-inner" id="admin-edit-form">
         <h2 class="syncit-admin-dialog-title" id="admin-edit-title">Edit user</h2>
@@ -205,6 +254,20 @@
         var homeUrl = {{ url_for("index") | tojson }};
         var loginUrl = {{ url_for("login_page") | tojson }};
         var apiUsersBase = "/api/users/";
+        var adminStudentAnalyticsBase = "/api/admin/students/";
+        var moduleTitles = {{ module_titles | tojson }};
+        var defaultAvatarSvg =
+          "data:image/svg+xml;utf8," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" fill="#1f2937"/><circle cx="36" cy="28" r="14" fill="#9ca3af"/><rect x="16" y="46" width="40" height="18" rx="9" fill="#9ca3af"/></svg>'
+          );
+
+        var studentDetailDialog = document.getElementById("student-detail-dialog");
+        var studentDetailLoading = document.getElementById("student-detail-loading");
+        var studentDetailError = document.getElementById("student-detail-error");
+        var studentDetailContent = document.getElementById("student-detail-content");
+        var studentDetailQuizDetail = document.getElementById("student-detail-quiz-detail");
+        var activeStudentId = "";
 
         var dashApiLoading = document.getElementById("dash-api-loading");
         var dashApiError = document.getElementById("dash-api-error");
@@ -357,6 +420,229 @@
           document.getElementById("summary-students").textContent = String(s.students != null ? s.students : 0);
         }
 
+        function moduleTitleFor(mid) {
+          var key = (mid || "").trim();
+          if (!key) return "Module";
+          return moduleTitles[key] || key;
+        }
+
+        function formatQuizWhen(iso) {
+          if (!iso) return "";
+          try {
+            var d = new Date(iso);
+            if (isNaN(d.getTime())) return iso;
+            return d.toLocaleString();
+          } catch (e) {
+            return iso;
+          }
+        }
+
+        function resetStudentDetailDialog() {
+          studentDetailLoading.hidden = true;
+          studentDetailError.hidden = true;
+          studentDetailError.textContent = "";
+          studentDetailContent.hidden = true;
+          studentDetailQuizDetail.hidden = true;
+          document.getElementById("student-detail-quiz-list").innerHTML = "";
+          document.getElementById("student-detail-modules").innerHTML = "";
+          document.getElementById("student-detail-quiz-attempts").innerHTML = "";
+        }
+
+        function renderStudentDetail(data) {
+          var student = (data && data.student) || {};
+          var progress = (data && data.progress) || {};
+          var quizResults = (data && data.quizResults) || [];
+          var pct = parseInt(progress.overallProgressPercent, 10) || 0;
+          pct = Math.max(0, Math.min(100, pct));
+
+          document.getElementById("student-detail-title").textContent =
+            (student.userName || student.email || "Student") + " — progress";
+          document.getElementById("student-detail-name").textContent = student.userName || "—";
+          document.getElementById("student-detail-email").textContent = student.email || "—";
+          var photo = (student.photoUrl || "").trim();
+          document.getElementById("student-detail-photo").src = photo || defaultAvatarSvg;
+          document.getElementById("student-detail-progress-pct").textContent = String(pct);
+          document.getElementById("student-detail-lessons").textContent = String(
+            progress.lessonsCompleted != null ? progress.lessonsCompleted : 0
+          );
+          document.getElementById("student-detail-modules-started").textContent = String(
+            progress.modulesStarted != null ? progress.modulesStarted : 0
+          );
+          var fill = document.getElementById("student-detail-progress-fill");
+          fill.style.width = pct + "%";
+          var bar = document.getElementById("student-detail-progress-bar-wrap");
+          bar.setAttribute("aria-valuenow", String(pct));
+
+          var modUl = document.getElementById("student-detail-modules");
+          modUl.innerHTML = "";
+          (progress.byModule || []).forEach(function (m) {
+            var li = document.createElement("li");
+            li.className = "syncit-admin-student-module-row";
+            var title = document.createElement("span");
+            title.className = "syncit-admin-student-module-title";
+            title.textContent = m.title || moduleTitleFor(m.moduleId);
+            var meta = document.createElement("span");
+            meta.className = "syncit-admin-student-module-meta";
+            var mp = parseInt(m.completionPercent, 10) || 0;
+            var parts = [mp + "% complete"];
+            if (m.sectionsCompletedCount != null && m.sectionCount != null) {
+              parts.push(m.sectionsCompletedCount + "/" + m.sectionCount + " sections");
+            }
+            if (typeof m.lastQuizScorePercent === "number") {
+              parts.push("last quiz " + m.lastQuizScorePercent + "%");
+            }
+            meta.textContent = parts.join(" · ");
+            track = document.createElement("div");
+            track.className = "syncit-student-progress-track syncit-admin-student-module-track";
+            track.setAttribute("role", "progressbar");
+            track.setAttribute("aria-valuemin", "0");
+            track.setAttribute("aria-valuemax", "100");
+            track.setAttribute("aria-valuenow", String(mp));
+            var inner = document.createElement("div");
+            inner.className = "syncit-student-progress-fill";
+            inner.style.width = mp + "%";
+            track.appendChild(inner);
+            li.appendChild(title);
+            li.appendChild(meta);
+            li.appendChild(track);
+            modUl.appendChild(li);
+          });
+
+          var quizEmpty = document.getElementById("student-detail-quiz-empty");
+          var quizList = document.getElementById("student-detail-quiz-list");
+          quizList.innerHTML = "";
+          studentDetailQuizDetail.hidden = true;
+          if (!quizResults.length) {
+            quizEmpty.hidden = false;
+            quizList.hidden = true;
+          } else {
+            quizEmpty.hidden = true;
+            quizList.hidden = false;
+            quizResults.forEach(function (q) {
+              var li = document.createElement("li");
+              li.className = "syncit-quiz-results-row";
+              var btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "syncit-quiz-results-row-link syncit-admin-student-quiz-btn";
+              var score = document.createElement("span");
+              score.className = "syncit-quiz-results-row-score";
+              score.textContent = (q.scorePercent != null ? q.scorePercent : 0) + "%";
+              var meta = document.createElement("span");
+              meta.className = "syncit-quiz-results-row-meta";
+              var h = document.createElement("span");
+              h.className = "syncit-quiz-results-row-title";
+              h.textContent = moduleTitleFor(q.moduleId);
+              var sub = document.createElement("span");
+              sub.className = "syncit-quiz-results-row-sub";
+              sub.textContent =
+                (q.correct != null ? q.correct : 0) +
+                "/" +
+                (q.graded != null ? q.graded : 0) +
+                " correct · " +
+                formatQuizWhen(q.submittedAt);
+              meta.appendChild(h);
+              meta.appendChild(sub);
+              btn.appendChild(score);
+              btn.appendChild(meta);
+              btn.addEventListener("click", function () {
+                loadStudentQuizDetail(activeStudentId, q.submissionId, q);
+              });
+              li.appendChild(btn);
+              quizList.appendChild(li);
+            });
+          }
+
+          studentDetailContent.hidden = false;
+        }
+
+        function loadStudentQuizDetail(userId, submissionId, summary) {
+          if (!userId || !submissionId) return;
+          studentDetailQuizDetail.hidden = true;
+          document.getElementById("student-detail-quiz-attempts").innerHTML = "";
+          var title =
+            moduleTitleFor((summary && summary.moduleId) || "") +
+            " — " +
+            ((summary && summary.scorePercent != null ? summary.scorePercent : 0) + "%");
+          document.getElementById("student-detail-quiz-detail-title").textContent = title;
+          fetch(
+            adminStudentAnalyticsBase +
+              encodeURIComponent(userId) +
+              "/quiz-results/" +
+              encodeURIComponent(submissionId),
+            { credentials: "same-origin" }
+          )
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                document.getElementById("student-detail-quiz-detail-title").textContent =
+                  (o.body && o.body.error) || "Could not load quiz detail.";
+                studentDetailQuizDetail.hidden = false;
+                return;
+              }
+              var attempts = ((o.body && o.body.attempts) || []);
+              var ul = document.getElementById("student-detail-quiz-attempts");
+              ul.innerHTML = "";
+              attempts.forEach(function (att, idx) {
+                var li = document.createElement("li");
+                li.className =
+                  "syncit-module-quiz-result " +
+                  (att.correct ? "syncit-module-quiz-result--ok" : "syncit-module-quiz-result--no");
+                var t = document.createElement("p");
+                t.className = "syncit-module-quiz-result-title";
+                t.textContent = "Question " + (idx + 1);
+                var fb = document.createElement("p");
+                fb.className = "syncit-module-quiz-result-feedback";
+                fb.textContent = att.correct ? "Correct" : "Incorrect";
+                li.appendChild(t);
+                li.appendChild(fb);
+                ul.appendChild(li);
+              });
+              studentDetailQuizDetail.hidden = false;
+            })
+            .catch(function () {
+              document.getElementById("student-detail-quiz-detail-title").textContent =
+                "Network error while loading quiz detail.";
+              studentDetailQuizDetail.hidden = false;
+            });
+        }
+
+        function openStudentDetail(userId, displayLabel) {
+          if (!userId) return;
+          activeStudentId = userId;
+          resetStudentDetailDialog();
+          if (typeof studentDetailDialog.showModal !== "function") {
+            window.alert("Your browser does not support dialogs.");
+            return;
+          }
+          document.getElementById("student-detail-title").textContent =
+            (displayLabel || "Student") + " — loading…";
+          studentDetailDialog.showModal();
+          studentDetailLoading.hidden = false;
+          fetch(adminStudentAnalyticsBase + encodeURIComponent(userId) + "/analytics", {
+            credentials: "same-origin",
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              studentDetailLoading.hidden = true;
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                studentDetailError.textContent =
+                  (o.body && o.body.error) || "Could not load student data.";
+                studentDetailError.hidden = false;
+                return;
+              }
+              renderStudentDetail(o.body || {});
+            })
+            .catch(function () {
+              studentDetailLoading.hidden = true;
+              studentDetailError.textContent = "Network error while loading student data.";
+              studentDetailError.hidden = false;
+            });
+        }
+
         function fillRoleCell(td, role) {
           td.innerHTML = "";
           var wrap = document.createElement("div");
@@ -465,7 +751,19 @@
                 var tdEmail = document.createElement("td");
                 tdEmail.textContent = email;
                 var tdUn = document.createElement("td");
-                tdUn.textContent = un;
+                if (role === "student" && id) {
+                  var nameBtn = document.createElement("button");
+                  nameBtn.type = "button";
+                  nameBtn.className = "syncit-admin-student-name-btn";
+                  nameBtn.textContent = un || email || "Student";
+                  nameBtn.title = "View progress and quiz results";
+                  nameBtn.addEventListener("click", function () {
+                    openStudentDetail(id, un || email);
+                  });
+                  tdUn.appendChild(nameBtn);
+                } else {
+                  tdUn.textContent = un;
+                }
                 var tdRole = document.createElement("td");
                 fillRoleCell(tdRole, role);
 
@@ -656,6 +954,9 @@
         });
         document.getElementById("admin-profile-photo-upload").addEventListener("click", uploadProfilePhoto);
         document.getElementById("admin-profile-photo-save").addEventListener("click", saveProfilePhoto);
+        document.getElementById("student-detail-close").addEventListener("click", function () {
+          studentDetailDialog.close();
+        });
 
         loadDashboard();
 

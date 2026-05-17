@@ -51,12 +51,18 @@ def build_student_learning_progress_payload(
         doc = progress_by_mid.get(mid)
         pct = 0
         seen = 0
+        completed_count = 0
         last_sid: Optional[str] = None
         quiz_pct: Optional[int] = None
         last_active: Optional[str] = None
         if isinstance(doc, dict):
-            pct = max(0, min(100, int(doc.get("moduleCompletionPercent") or 0)))
+            completed_ids = list(doc.get("sectionIdsCompleted") or [])
             seen = len(doc.get("sectionIdsSeen") or [])
+            completed_count = len(completed_ids)
+            if total_sec > 0:
+                pct = min(100, int(100 * completed_count / total_sec))
+            else:
+                pct = 0
             ls = str(doc.get("lastSectionId") or "").strip()
             last_sid = ls or None
             q = doc.get("lastQuizScorePercent")
@@ -64,7 +70,7 @@ def build_student_learning_progress_payload(
                 quiz_pct = max(0, min(100, q))
             last_active = _dt_iso_z(doc.get("updatedAt"))
             modules_started += 1
-        lessons_done += seen
+        lessons_done += completed_count
         sum_pct += pct
         by_module.append(
             {
@@ -73,6 +79,7 @@ def build_student_learning_progress_payload(
                 "status": str(m.get("status") or ""),
                 "sectionCount": total_sec,
                 "sectionsSeenCount": seen,
+                "sectionsCompletedCount": completed_count,
                 "completionPercent": pct,
                 "lastSectionId": last_sid,
                 "lastQuizScorePercent": quiz_pct,
@@ -130,9 +137,13 @@ def upsert_student_section_progress(
     if isinstance(existing, dict):
         prev_seen = list(existing.get("sectionIdsSeen") or [])
     section_ids_seen = list(dict.fromkeys(prev_seen + [sid]))
-
+    prev_completed: list = []
+    if isinstance(existing, dict):
+        prev_completed = list(existing.get("sectionIdsCompleted") or [])
     if total_sections > 0:
-        module_completion_percent = min(100, int(100 * len(section_ids_seen) / total_sections))
+        module_completion_percent = min(
+            100, int(100 * len(prev_completed) / total_sections)
+        )
     else:
         module_completion_percent = 0
 
@@ -143,6 +154,70 @@ def upsert_student_section_progress(
                 "lastSectionId": sid,
                 "updatedAt": now,
                 "sectionIdsSeen": section_ids_seen,
+                "moduleCompletionPercent": module_completion_percent,
+            },
+            "$setOnInsert": {"userId": user_id, "moduleId": mid, "createdAt": now},
+        },
+        upsert=True,
+    )
+    return {"ok": True, "status": 200}
+
+
+def mark_student_section_completed(
+    progress_collection: Any,
+    modules_collection: Any,
+    *,
+    user_id: Any,
+    module_id: str,
+    section_id: str,
+) -> Dict[str, Any]:
+    """Record that the learner finished a section (Next or quiz), not merely opened it."""
+    mid = (module_id or "").strip()
+    sid = (section_id or "").strip()
+    if not mid or not sid:
+        return {"ok": False, "status": 400, "error": "moduleId and sectionId are required."}
+
+    module = get_published_module(modules_collection, mid)
+    if not module:
+        return {"ok": False, "status": 404, "error": "module not found."}
+
+    section_ok = False
+    for s in module.get("sections") or []:
+        sid_candidate = str(s.get("sectionId") or s.get("id") or "").strip()
+        if sid_candidate == sid:
+            section_ok = True
+            break
+    if not section_ok:
+        return {"ok": False, "status": 400, "error": "section not found in module."}
+
+    sections = module.get("sections") or []
+    total_sections = len(sections)
+    now = datetime.now(timezone.utc)
+
+    existing = progress_collection.find_one({"userId": user_id, "moduleId": mid})
+    prev_completed: list = []
+    prev_seen: list = []
+    if isinstance(existing, dict):
+        prev_completed = list(existing.get("sectionIdsCompleted") or [])
+        prev_seen = list(existing.get("sectionIdsSeen") or [])
+    section_ids_completed = list(dict.fromkeys(prev_completed + [sid]))
+    section_ids_seen = list(dict.fromkeys(prev_seen + [sid]))
+
+    if total_sections > 0:
+        module_completion_percent = min(
+            100, int(100 * len(section_ids_completed) / total_sections)
+        )
+    else:
+        module_completion_percent = 0
+
+    progress_collection.update_one(
+        {"userId": user_id, "moduleId": mid},
+        {
+            "$set": {
+                "lastSectionId": sid,
+                "updatedAt": now,
+                "sectionIdsSeen": section_ids_seen,
+                "sectionIdsCompleted": section_ids_completed,
                 "moduleCompletionPercent": module_completion_percent,
             },
             "$setOnInsert": {"userId": user_id, "moduleId": mid, "createdAt": now},

@@ -932,6 +932,26 @@ class ApiTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             self.assertFalse(sess.permanent)
 
+    def test_login_remember_me_uses_persistent_session(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "rememberme",
+                "email": "rememberme@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={
+                "email": "rememberme@example.com",
+                "password": "StrongPass123",
+                "rememberMe": True,
+            },
+        )
+        with self.client.session_transaction() as sess:
+            self.assertTrue(sess.permanent)
+
     def test_dashboard_student_redirects_unauthenticated(self):
         response = self.client.get("/dashboard/student", follow_redirects=False)
         self.assertEqual(response.status_code, 302)

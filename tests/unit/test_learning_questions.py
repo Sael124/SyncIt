@@ -3,6 +3,7 @@ from typing import List
 
 from app import create_app
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
+from app_core.learning.questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
 from bson import ObjectId
 from tests.fake_collection import (
     FakeLearningModulesCollection,
@@ -95,7 +96,7 @@ class LearningQuestionsApiTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         body = res.get_json()
         qs = body.get("questions") or []
-        self.assertEqual(len(qs), 3)
+        self.assertEqual(len(qs), len(BUILTIN_QUESTIONS_BY_MODULE["devops-intro"]))
         self.assertTrue(all("prompt" in q for q in qs))
         self.assertGreater(len(self.questions._docs), 0)
 

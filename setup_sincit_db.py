@@ -1,15 +1,19 @@
 import os
 from datetime import datetime, timezone
 
-from pymongo import ASCENDING, MongoClient
+from pymongo import ASCENDING
 
 from app_core.user_service import DEFAULT_REGISTRATION_ROLE, hash_password, normalize_role
 
-from app_core.learning.questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
+from app_core.learning.questions_defaults import (
+    BUILTIN_QUESTIONS_BY_MODULE,
+    seed_all_builtin_learning_questions,
+)
 
 from app_core.db import (
     AUDIT_LOGS_COLLECTION,
     DATABASE_NAME,
+    get_database,
     LEARNING_MODULES_COLLECTION,
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
@@ -382,10 +386,7 @@ def _seed_user_roles_from_existing_users(db) -> None:
 
 
 def main() -> None:
-    mongo_uri = os.getenv("MONGO_URI", "mongodb://localhost:27017")
-    db_name = os.getenv("DATABASE_NAME", DATABASE_NAME)
-    client = MongoClient(mongo_uri)
-    db = client[db_name]
+    client, db = get_database()
 
     users_schema_validator = {
         "$jsonSchema": {
@@ -613,6 +614,8 @@ def main() -> None:
             "properties": {
                 "_id": {"bsonType": "objectId"},
                 "moduleId": {"bsonType": "string", "minLength": 1},
+                "sectionId": {"bsonType": "string", "minLength": 1},
+                "questionRole": {"enum": ["practice", "quiz"]},
                 "order": {"bsonType": "int"},
                 "prompt": {"bsonType": "string", "minLength": 1},
                 "type": {"enum": ["single_choice"]},
@@ -732,6 +735,10 @@ def main() -> None:
                     "bsonType": "array",
                     "items": {"bsonType": "string", "minLength": 1},
                 },
+                "sectionIdsCompleted": {
+                    "bsonType": "array",
+                    "items": {"bsonType": "string", "minLength": 1},
+                },
                 "moduleCompletionPercent": {"bsonType": "int", "minimum": 0, "maximum": 100},
                 "lastQuizScorePercent": {"bsonType": "int", "minimum": 0, "maximum": 100},
                 "lastQuizSubmittedAt": {"bsonType": "date"},
@@ -769,21 +776,40 @@ def main() -> None:
     db[LEARNING_PROGRESS_COLLECTION].create_index([("userId", ASCENDING), ("updatedAt", ASCENDING)])
 
     qcoll = db[LEARNING_QUESTIONS_COLLECTION]
-    _devops_seed = BUILTIN_QUESTIONS_BY_MODULE.get("devops-intro") or []
-    if _devops_seed and qcoll.count_documents({"moduleId": "devops-intro"}) == 0:
-        qcoll.insert_many([dict(row) for row in _devops_seed])
-        print("[OK] Seeded sample questions for module 'devops-intro'.")
+    refresh_questions = os.getenv("REFRESH_LEARNING_QUESTIONS", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    seeded = seed_all_builtin_learning_questions(qcoll, refresh=refresh_questions)
+    total_q = sum(seeded.values())
+    for mid, n in sorted(seeded.items()):
+        action = "Refreshed" if refresh_questions and n else "Seeded"
+        if n and qcoll.count_documents({"moduleId": mid}) == n:
+            print(f"[OK] {action} {n} quiz question(s) for module '{mid}'.")
+    if total_q:
+        print(f"[OK] learning_questions: {total_q} question(s) across {len(seeded)} module(s).")
+    elif not refresh_questions:
+        existing_total = qcoll.count_documents({})
+        if existing_total:
+            print(f"[OK] learning_questions already has {existing_total} document(s); use REFRESH_LEARNING_QUESTIONS=1 to replace.")
 
     mcoll = db[LEARNING_MODULES_COLLECTION]
     for module in BUILTIN_LEARNING_MODULES:
         module_id = module.get("moduleId")
         if not module_id:
             continue
-        if mcoll.count_documents({"moduleId": module_id}) == 0:
-            mcoll.insert_one(dict(module))
+        row = dict(module)
+        existing = mcoll.find_one({"moduleId": module_id})
+        if existing:
+            row["_id"] = existing["_id"]
+            mcoll.replace_one({"_id": existing["_id"]}, row)
+            print(f"[OK] Updated learning module '{module_id}'.")
+        else:
+            mcoll.insert_one(row)
             print(f"[OK] Seeded learning module '{module_id}'.")
 
-    print(f"\nDatabase '{db_name}' is ready.")
+    print(f"\nDatabase '{db.name}' is ready.")
     client.close()
 
 

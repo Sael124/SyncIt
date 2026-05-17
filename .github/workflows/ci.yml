@@ -137,6 +137,8 @@ jobs:
           PY
 
       - name: Initialize SincIt database (collections + seed)
+        env:
+          REFRESH_LEARNING_QUESTIONS: "1"
         run: python setup_sincit_db.py
 
       - name: QA — entity creation & relationship integrity (Mongo)
@@ -176,16 +178,21 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/learning-progress")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" -d '{"moduleId":"devops-intro","sectionId":"devops-overview"}')" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
+            -H "Content-Type: application/json" -d '{"answers":[]}')" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/health/db")" = "200"
           curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "learning_progress" in c, d; assert "learning_question_attempts" in c, d; assert "learning_quiz_results" in c, d; assert "roles" in c and "user_roles" in c and "role_permissions" in c and "user_profiles" in c and "audit_logs" in c, d'
           # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/learn/devops-intro")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/quiz-results")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/quiz-results")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/admin/students/507f1f77bcf86cd799439011/analytics")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/admin/students/507f1f77bcf86cd799439011/quiz-results/507f1f77bcf86cd799439012")" = "401"
 
-      - name: Smoke check learner progress API (Mongo-backed)
+      - name: Smoke check learner progress and lesson APIs (Mongo-backed)
         run: |
           BASE="http://127.0.0.1:${PORT}"
+          export BASE
           CJ="$(mktemp)"
           EMAIL="smoke-progress@example.com"
           PASS="StrongPass123"
@@ -195,12 +202,63 @@ jobs:
           curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
             -H "Content-Type: application/json" \
             -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+          # Visiting a section records position but does not count as a completed lesson.
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" \
             -d '{"moduleId":"devops-intro","sectionId":"devops-overview"}')" = "200"
-          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d'
-          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d'
-          rm -f "$CJ"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("lessonsCompleted")==0, d'
+          # Completing a lesson requires sectionCompleted (e.g. after quiz), not a mere visit.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" \
+            -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}')" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("sectionsCompletedCount")==1, d'
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
+          # Per-section practice questions (read → practice → quiz lesson flow).
+          PRACTICE_JSON="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" \
+            "${BASE}/api/student/modules/syncit-vision/questions?sectionId=vision-problem&questionRole=practice" \
+            -o "$PRACTICE_JSON"
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); qs=d.get("questions") or []; assert len(qs)>=1, d; assert qs[0].get("sectionId")=="vision-problem", d; assert qs[0].get("questionRole")=="practice", d' "$PRACTICE_JSON"
+          QID="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["questions"][0]["id"])' "$PRACTICE_JSON")"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST \
+            "${BASE}/api/student/modules/syncit-vision/sections/vision-problem/practice-check" \
+            -H "Content-Type: application/json" \
+            -d "{\"answers\":[{\"questionId\":\"${QID}\",\"selectedOptionId\":\"a\"}]}")" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" -X POST \
+            "${BASE}/api/student/modules/syncit-vision/sections/vision-problem/practice-check" \
+            -H "Content-Type: application/json" \
+            -d "{\"answers\":[{\"questionId\":\"${QID}\",\"selectedOptionId\":\"a\"}]}" \
+            | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("summary") or {}).get("allCorrect") is True, d'
+          rm -f "$PRACTICE_JSON" "$CJ"
+
+      - name: Smoke check admin student analytics APIs (Mongo-backed)
+        env:
+          DEFAULT_ADMIN_EMAIL: admin@sincit.local
+          DEFAULT_ADMIN_PASSWORD: ChangeMe123!
+        run: |
+          BASE="http://127.0.0.1:${PORT}"
+          ADMIN_CJ="$(mktemp)"
+          STU_EMAIL="smoke-admin-analytics@example.com"
+          STU_PASS="StrongPass123"
+          export STU_EMAIL
+          curl -s -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d "{\"userName\":\"smokeadmstu\",\"email\":\"${STU_EMAIL}\",\"password\":\"${STU_PASS}\"}" >/dev/null
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${DEFAULT_ADMIN_EMAIL}\",\"password\":\"${DEFAULT_ADMIN_PASSWORD}\"}" >/dev/null
+          STU_ID="$(curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/users" | python -c 'import json,sys,os; users=(json.load(sys.stdin).get("users") or []); email=os.environ["STU_EMAIL"].lower(); row=next((u for u in users if (u.get("email") or "").lower()==email), None); assert row and row.get("id"), users; print(row["id"])')"
+          export STU_ID
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$ADMIN_CJ" -b "$ADMIN_CJ" \
+            "${BASE}/api/admin/students/${STU_ID}/analytics")" = "200"
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/students/${STU_ID}/analytics" | python -c 'import json,sys; d=json.load(sys.stdin); assert "student" in d and "progress" in d and "quizResults" in d, d; assert d["student"]["email"].lower()==__import__("os").environ["STU_EMAIL"].lower(), d'
+          LEARNER_CJ="$(mktemp)"
+          curl -fsS -c "$LEARNER_CJ" -b "$LEARNER_CJ" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${STU_EMAIL}\",\"password\":\"${STU_PASS}\"}" >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$LEARNER_CJ" -b "$LEARNER_CJ" \
+            "${BASE}/api/admin/students/${STU_ID}/analytics")" = "403"
+          rm -f "$ADMIN_CJ" "$LEARNER_CJ"
 
       - name: Show server log on failure
         if: failure()
@@ -221,7 +279,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "DB bootstrap, **Mongo entity/relationship QA** (\`MongoEntityIntegrityQATests\`), **recent-modules QA** (\`test_recent_modules_qa\`), server startup, MongoDB health (\`/api/health/db\` incl. \`learning_progress\` and RBAC collections), learner progress API smoke (register → save section → GET progress + home), unauthenticated 401s (modules, recent-modules, home, learning-progress, quiz-results), HTML redirects, and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **admin student analytics** smoke (\`/api/admin/students/<id>/analytics\`, learner 403), per-section practice questions + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -290,9 +348,11 @@ jobs:
             tests.unit.test_db \
             tests.unit.test_learning_modules_service \
             tests.unit.test_learning_progress \
+            tests.unit.test_admin_analytics_service \
+            tests.unit.test_admin_student_analytics \
             tests.unit.test_entrypoints
           coverage report --data-file=.coverage.unit \
-            --include="app_core/db.py,app_core/learning/modules_service.py,app_core/learning/progress_service.py,main.py,wsgi.py" \
+            --include="app_core/db.py,app_core/learning/modules_service.py,app_core/learning/progress_service.py,app_core/learning/admin_analytics_service.py,main.py,wsgi.py" \
             --show-missing --skip-empty --fail-under=75
 
       - name: Job summary
@@ -301,8 +361,8 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration** under \`tests/integration/\`. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, etc.) and learning progress unit/QA (\`test_learning_progress\`, \`test_student_progress_qa\`, quiz score QA). Mongo-backed entity QA runs in **smoke** (\`MongoEntityIntegrityQATests\`)."
-            echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`app_core/learning/progress_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\`, \`test_learning_questions\`, quiz score QA) and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Mongo-backed entity QA + lesson APIs + admin analytics run in **smoke**."
+            echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`app_core/learning/progress_service.py\`, \`app_core/learning/admin_analytics_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"

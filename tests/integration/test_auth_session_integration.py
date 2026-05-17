@@ -3,20 +3,23 @@ import unittest
 import uuid
 from io import BytesIO
 
-from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
 import setup_sincit_db
 from app import create_app
-from app_core.db import MongoConnectionManager, USER_PROFILES_COLLECTION, USERS_COLLECTION
+from app_core.db import (
+    MongoConnectionManager,
+    USER_PROFILES_COLLECTION,
+    USERS_COLLECTION,
+    create_mongo_client,
+)
 
 
 class AuthSessionIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.mongo_uri = os.getenv("MONGO_URI", "mongodb://localhost:27017")
         cls.db_name = f"SincIt_auth_integration_{uuid.uuid4().hex[:10]}"
-        cls.client = MongoClient(cls.mongo_uri, serverSelectionTimeoutMS=1500)
+        cls.client = create_mongo_client(server_selection_timeout_ms=1500)
         try:
             cls.client.admin.command("ping")
         except PyMongoError as exc:

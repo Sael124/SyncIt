@@ -1,145 +1,289 @@
-# BS-PMC-26-Team3
+# BS-PMC-26-Team3 (SyncIt)
 
-## MongoDB setup (`SincIt`)
+Flask learning platform with role-based dashboards, module lessons, quizzes, and admin tools for lecturers.
 
-1. Install dependencies:
-   - `pip install -r requirements.txt` (includes `pymongo`)
-2. Optional: set custom Mongo URI:
-   - PowerShell: `$env:MONGO_URI="mongodb://localhost:27017"`
-3. Optional: set database name (defaults to `SincIt`):
-   - PowerShell: `$env:DATABASE_NAME="SincIt"`
-4. Run the bootstrap script:
-   - `python setup_sincit_db.py`
+## Quick start
 
-The script creates/updates the `SincIt` database (name from `DATABASE_NAME`) with:
+1. **Python 3.12** and a virtual environment:
 
-- **Core collections:** `users` (with validators and indexes), `user_profiles`, `audit_logs`
-- **RBAC:** `roles`, `permissions`, `user_roles`, `role_permissions` (seeded with built-in roles/permissions and mappings)
-- **Learning:** `learning_modules`, `learning_questions`, `learning_question_attempts`, `learning_quiz_results`, `learning_progress` (seeded with built-in modules and sample questions where applicable)
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate   # Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
 
-It also seeds a default **admin** account (override with `DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD`).
+2. **MongoDB Atlas** (see below) — create a `.env` file in the project root with your connection string.
 
-User documents use `userName`, `email`, `passwordHash`, and `role` (`admin` or `student`; legacy `user` → `student`, legacy `lecturer` → `admin` at runtime). For a file-level map of features to modules, see **[docs/FILE_MAP.md](docs/FILE_MAP.md)**.
+3. **Bootstrap the database** (collections, indexes, seed data, default admin):
+
+   ```bash
+   python setup_sincit_db.py
+   ```
+
+4. **Run the app:**
+
+   ```bash
+   python main.py
+   ```
+
+5. Open in the browser (default port **8001**):
+
+   | Page | URL |
+   |------|-----|
+   | Home | `http://127.0.0.1:8001/` |
+   | Login | `http://127.0.0.1:8001/login` |
+   | Register | `http://127.0.0.1:8001/join` |
+   | Student dashboard | `http://127.0.0.1:8001/dashboard/student` |
+   | Admin dashboard (lecturers) | `http://127.0.0.1:8001/dashboard/admin` |
+
+On startup, `main.py` prints whether Atlas is reachable. If you see a MongoDB warning, fix `.env` and [Atlas Network Access](#mongodb-atlas-not-local) before testing login or quizzes.
+
+---
+
+## MongoDB Atlas (not local)
+
+**Local development uses MongoDB Atlas only.** The app does **not** connect to `mongodb://localhost:27017` on your machine unless `CI=true` (GitHub Actions). Everyone on the team should use the same Atlas cluster (or a dedicated Atlas database per developer) via `MONGO_URI`.
+
+### 1. Create or use a cluster on Atlas
+
+1. Sign in at [MongoDB Atlas](https://www.mongodb.com/cloud/atlas).
+2. Create a cluster (free tier is fine) or use the team cluster.
+3. **Database Access** — create a database user with read/write on your database.
+4. **Network Access** — add your current IP (or `0.0.0.0/0` only for short local testing; prefer IP allowlist for real use).
+5. **Connect** → **Drivers** → copy the connection string (`mongodb+srv://...`).
+
+### 2. Configure `.env`
+
+Create a file named `.env` in the project root (never commit real passwords):
+
+```env
+# Required — Atlas connection string
+MONGO_URI=mongodb+srv://<user>:<password>@<cluster-host>/?retryWrites=true&w=majority&appName=SyncIt
+
+# Optional — database name on that cluster (default: syncit_db)
+DATABASE_NAME=syncit_db
+
+# Optional — first admin created by setup_sincit_db.py if none exists
+DEFAULT_ADMIN_EMAIL=admin@sincit.local
+DEFAULT_ADMIN_PASSWORD=ChangeMe123!
+
+# Optional — Flask session signing (set in production)
+FLASK_SECRET_KEY=change-me-in-production
+
+# Optional — server port (default 8001)
+PORT=8001
+```
+
+Replace `<user>`, `<password>`, and `<cluster-host>` with your Atlas values. URL-encode special characters in the password.
+
+### 3. Bootstrap / update the database
+
+Run whenever you set up a new machine, new Atlas database, or need schema + seed data refreshed:
+
+```bash
+python setup_sincit_db.py
+```
+
+This connects to Atlas using `MONGO_URI` and ensures:
+
+| Area | Collections |
+|------|-------------|
+| **Users & audit** | `users`, `user_profiles`, `audit_logs` |
+| **RBAC** | `roles`, `permissions`, `user_roles`, `role_permissions` |
+| **Learning** | `learning_modules`, `learning_questions`, `learning_question_attempts`, `learning_quiz_results`, `learning_progress` |
+
+It also:
+
+- Applies collection validators and indexes.
+- Seeds built-in roles, permissions, and learning modules.
+- Seeds quiz questions (per module) when collections are empty.
+- Creates a default **admin** account if no admin exists yet (`DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD`).
+
+To **replace** seeded quiz questions with the latest built-in set:
+
+```bash
+REFRESH_LEARNING_QUESTIONS=1 python setup_sincit_db.py
+```
+
+User documents use `userName`, `email`, `passwordHash`, and `role` (`admin` or `student`). Legacy `user` → `student` and `lecturer` → `admin` at runtime.
+
+### 4. Verify connection
+
+```bash
+# After starting the server:
+curl http://127.0.0.1:8001/api/health/db
+```
+
+Expect `"mongodb": "reachable"` and a `collections` map listing the collections above.
+
+### CI vs local
+
+| Environment | MongoDB |
+|-------------|---------|
+| **Your laptop** | Atlas via `MONGO_URI` in `.env` (`mongodb+srv://...`) |
+| **GitHub Actions** | Local MongoDB 7 service (`CI=true`, `MONGO_URI=mongodb://127.0.0.1:27017`) |
+
+---
 
 ## Roles and permissions
 
-See **[docs/ROLES_AND_PERMISSIONS.md](docs/ROLES_AND_PERMISSIONS.md)** for the defined roles (`student`, `admin`) and what each role can do in the UI and API.
+See **[docs/ROLES_AND_PERMISSIONS.md](docs/ROLES_AND_PERMISSIONS.md)** for the full matrix.
 
-## Sprint reports
+| Role | Dashboard | Typical capabilities |
+|------|-----------|----------------------|
+| **student** | `/dashboard/student` | Modules, progress, quizzes, own profile |
+| **admin** (lecturer) | `/dashboard/admin` | User management, **view each student’s progress and quiz results** |
 
-- [Sprint 1 summary](docs/SPRINT_1_SUMMARY.md)
+Legacy `lecturer` accounts behave as **admin** in the UI and API.
 
-## Run the system (Frontend flow)
+---
 
-1. Install dependencies:
-   - `pip install -r requirements.txt`
-2. Start the server:
-   - `python main.py`
-3. Open the app in your browser (default port `8001`):
-   - Home: `http://127.0.0.1:8001/`
-   - Login: `http://127.0.0.1:8001/login`
-   - Register: `http://127.0.0.1:8001/join`
-   - Student dashboard: `http://127.0.0.1:8001/dashboard/student`
-   - Admin dashboard: `http://127.0.0.1:8001/dashboard/admin`
+## Features (current)
 
-Notes:
-- Dashboards are visible only for authenticated sessions.
-- After login, users are redirected to the dashboard that matches their role.
+### Students
 
-## Project structure (files and folders)
+- **Dashboard** — overall progress, stats, learning modules, resume link, quiz results list.
+- **Modules** — `GET /learn/<module_id>` with sections, practice checks, and module quizzes.
+- **Progress** — stored in `learning_progress` (sections seen/completed, last quiz score per module).
+- **Quiz results** — stored in `learning_quiz_results` / `learning_question_attempts`; view at `/quiz-results`.
 
-Top-level files:
-- `main.py` — local entry point for running the Flask app (`python main.py`), default port `8001`.
-- `app.py` — main Flask application: routes, session handling, dashboard APIs, and role guards.
-- `setup_sincit_db.py` — database bootstrap script (creates/updates schema, indexes, and seed admin user).
-- `wsgi.py` — WSGI entry point for production servers.
-- `requirements.txt` — Python dependencies used by app and CI.
+### Admins / lecturers
 
-Folders:
-- `app_core/` — core backend modules:
-  - `db.py` — MongoDB connection manager and database constants.
-  - `user_service.py` — user/domain logic: validation, auth, role normalization, user CRUD helpers.
-  - `integrity_rules.py` / `system_entities.py` — validation and shared entity/audit helpers.
-- `app_core/learning/` — learning modules + quiz defaults/services.
-- `templates/` — server-rendered HTML pages (Flask/Jinja):
-  - `home.html` — landing page.
-  - `login.html` / `register.html` / `welcome.html` — auth flow pages.
-  - `dashboard_student.html` — student dashboard UI.
-  - `dashboard_admin.html` — admin dashboard and user-management UI.
-  - `module_learning.html` — module entry page (learning flow start).
-- `static/` — static assets:
-  - `syncit.css` — shared stylesheet for all pages/dashboards.
-- `tests/` — automated test suite:
-  - `tests/unit/` — fast unit tests (API doubles, services, rules).
-  - `tests/integration/` — Mongo-backed integration tests (`test_*_integration.py`).
-  - `tests/qa/` — longer QA / integrity checks (entity integrity, module/quiz QA).
-  - `fake_collection.py` — in-memory fake Mongo collection shared by unit tests.
-- `docs/` — project documentation:
-  - `ROLES_AND_PERMISSIONS.md` — role model and permission matrix.
-- `.github/workflows/` — CI configuration:
-  - `ci.yml` — GitHub Actions pipeline (`build` then `test`).
+- **User management** — list, create, edit, delete users (`/api/admin/users`, dashboard table).
+- **Student analytics** — on the admin dashboard, click a **student’s name** in the registered-users table to open a panel with:
+  - Profile (name, email, photo)
+  - Per-module completion and overall progress
+  - Quiz submissions (click a row for question-level correct/incorrect detail)
+
+APIs (admin session required):
+
+- `GET /api/admin/students/<user_id>/analytics`
+- `GET /api/admin/students/<user_id>/quiz-results/<submission_id>`
+
+---
+
+## Environment variables
+
+| Variable | Required | Default | Purpose |
+|----------|----------|---------|---------|
+| `MONGO_URI` | Yes (local dev) | — | Atlas `mongodb+srv://...` connection string |
+| `DATABASE_NAME` | No | `syncit_db` | Database name on the cluster |
+| `DEFAULT_ADMIN_EMAIL` | No | `admin@sincit.local` | Seed admin email |
+| `DEFAULT_ADMIN_PASSWORD` | No | `ChangeMe123!` | Seed admin password |
+| `FLASK_SECRET_KEY` / `SECRET_KEY` | Production | dev placeholder | Session cookie signing |
+| `PORT` | No | `8001` | HTTP port for `main.py` |
+| `SESSION_LIFETIME_HOURS` | No | `24` | Max session lifetime if permanent sessions are enabled |
+| `REFRESH_LEARNING_QUESTIONS` | No | — | Set to `1` when running `setup_sincit_db.py` to refresh quiz seeds |
+
+---
+
+## Backend API (summary)
+
+Base URL: `http://127.0.0.1:8001` (or your `PORT`).
+
+**Auth**
+
+- `POST /api/users` — register (always `student`)
+- `POST /api/session/login` — returns `role`, `redirect`
+- `GET /api/session/me` — current session
+- `POST /api/session/logout`
+
+**Student (learner session)**
+
+- `GET /api/student/home` — dashboard payload (progress, modules, resume)
+- `GET /api/student/learning-progress` — aggregate progress; `POST` to save section position / completion
+- `GET /api/student/modules` — published modules
+- `GET /api/student/modules/<module_id>` — module + section progress
+- `GET /api/student/modules/<module_id>/questions` — quiz/practice questions
+- `POST /api/student/modules/<module_id>/answers` — submit module quiz
+- `GET /api/student/quiz-results` — list submissions
+- `GET /api/student/quiz-results/<submission_id>` — one submission detail
+
+**Admin**
+
+- `GET|POST /api/admin/users` — list/create users (+ `summary` counts)
+- `GET /api/admin/students/<user_id>/analytics` — student progress + quiz list
+- `GET /api/admin/students/<user_id>/quiz-results/<submission_id>` — quiz detail for staff
+- `PUT /api/users/<user_id>` / `DELETE /api/users/<user_id>` — admin only
+
+**Health**
+
+- `GET /api/health/db` — MongoDB reachability and collection names
+
+**Session cookies:** browser-session style (sign in again after closing the browser in normal use). Logout clears the session immediately.
+
+---
 
 ## System flow (high-level)
 
 ```mermaid
 flowchart TD
-    A[Open Home / Login page] --> B[POST /api/session/login]
-    B --> C{Credentials valid?}
-    C -- No --> D[Show login error]
-    C -- Yes --> E[Create session cookie]
-    E --> F{Role}
-    F -- student --> G[GET /dashboard/student]
-    F -- admin --> H[GET /dashboard/admin]
-    G --> I[GET /api/student/home]
-    I --> J[Render learning modules list]
-    J --> K[Select module]
-    K --> L[GET /learn/<module_id>]
+    A[Login] --> B{Role}
+    B -- student --> C[Student dashboard]
+    C --> D[Learn module / quiz]
+    D --> E[(Atlas: learning_progress + quiz_results)]
+    B -- admin --> F[Admin dashboard]
+    F --> G[Click student name]
+    G --> H[GET /api/admin/students/id/analytics]
+    H --> E
 ```
 
-Notes:
-- Module list is shown only for authenticated student sessions.
-- Admin sessions are redirected to the admin dashboard and do not use student module flow.
+---
 
-## Backend API
+## Project structure
 
-1. Install dependencies:
-   - `pip install -r requirements.txt`
-2. Run API server:
-   - `python main.py`
-3. Endpoints:
-   - `POST /api/users` with JSON body: `userName`, `email`, `password`. Optional legacy `name` / `fullName` are not stored; self-registration always creates `student`.
-   - `POST /api/session/login` with JSON body: `email`, `password` — returns `role`, `userName`, `email`, and `redirect` (`/dashboard/student` for students, `/dashboard/admin` for admins); sets a session cookie
-   - `GET /api/dashboard` — **authenticated session only** (`401` if not signed in). JSON: `welcomeText`, `displayName`, `email`, `userName`, `role`, and `modules` (usually an empty list: the student dashboard and admin dashboard pages already provide navigation and tools, so duplicate links are omitted).
-   - `GET /api/student/home` — **student session only** (`401` if not signed in, `403` for admin). JSON for the student dashboard: `welcomeText`, `displayName`, `profile` (`email`, `userName`, `role`), `stats` (lesson/module/hour/streak counters — placeholders until tied to course data), `progressPercent`, `history` (activity log; empty until recorded), and `learningModules` (navigation targets; placeholders marked `status: "soon"` until routes exist).
-   - `GET /api/session/me` — current session (`authenticated`, `role`, …)
-   - `POST /api/session/logout` — clears session
-  - `GET /api/admin/users` — **admin** session; JSON `{ "users": [ { "id", "email", "userName", "role" }, ... ], "summary": { "total", "admins", "students" } }` (legacy `lecturer` and `user` are normalized).
-   - `POST /api/admin/users` — same session; create user JSON: `email`, `role` (`admin` or `student`), `password` (8+ chars), and `name` and/or `userName` (username rules apply; name is used to derive a handle when needed). Duplicate email/username → `409`.
-   - `GET /api/users?email=<value>` or `GET /api/users?user_id=<value>`
-   - `PUT /api/users/<user_id>` — **admin** only; JSON body: `userName`, `email`, `password` (optional), `role` (`admin` or `student`). Duplicate email/username on another account → `409`.
-   - `DELETE /api/users/<user_id>` — **admin** only; deleting your own account is rejected (`403`). Successful create/update/delete are logged (`AUDIT …`) server-side.
-   - `GET /api/health/db` for database connection health
+| Path | Purpose |
+|------|---------|
+| `main.py` | Run locally (`python main.py`) |
+| `app.py` | Flask routes, sessions, APIs |
+| `setup_sincit_db.py` | Atlas bootstrap (schema + seeds) |
+| `app_core/db.py` | Atlas connection (`MONGO_URI`, `DATABASE_NAME`) |
+| `app_core/user_service.py` | Users, auth, roles |
+| `app_core/learning/` | Modules, questions, progress, admin analytics |
+| `templates/` | HTML dashboards and learning UI |
+| `static/syncit.css` | Shared styles |
+| `tests/unit/` | Fast tests (in-memory fakes) |
+| `tests/integration/` | Mongo-backed `*_integration.py` |
+| `tests/qa/` | QA / integrity suites |
+| `docs/` | Roles, file map, sprint notes |
+| `.github/workflows/ci.yml` | CI: build, smoke (Atlas-like flows on CI Mongo), unit tests, integration |
 
-Web UI: `GET /login`, `GET /dashboard/student`, `GET /dashboard/admin` (dashboards require an active session; wrong role is redirected). Legacy `GET /dashboard/lecturer` still redirects to the same admin area. Set `FLASK_SECRET_KEY` or `SECRET_KEY` in production for session signing.
+See **[docs/FILE_MAP.md](docs/FILE_MAP.md)** for a fuller file map.
 
-**Session lifetime:** The login cookie is a **browser session** cookie (not “remember me”): closing the **browser** typically ends the session, so the next visit requires signing in again. **Log out** always clears the session immediately. (Keeping one tab open or only closing a tab may still leave the browser process running, so the cookie can remain until the whole browser is closed.)
-
-Database connection handling:
-- Uses `MONGO_URI` environment variable (default: `mongodb://localhost:27017`)
-- Retries MongoDB connection automatically before failing
-- Returns graceful `503` API responses when DB is unavailable
+---
 
 ## Tests
 
-- Run all tests (recurses into `unit/`, `integration/`, `qa/`):
-  - `python -m unittest discover -s tests -p "test_*.py"`
+```bash
+# All unit + QA tests (excludes *integration* by convention in CI; locally you can run all):
+python -m unittest discover -s tests -p "test_*.py"
+
+# Admin student analytics only:
+python -m unittest tests.unit.test_admin_analytics_service tests.unit.test_admin_student_analytics -v
+```
+
+Integration tests need a reachable MongoDB (`MONGO_URI` + `DATABASE_NAME`); use Atlas or CI-style local Mongo with `CI=true`.
+
+---
 
 ## Continuous integration (GitHub Actions)
 
-The workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs automatically when you **push** commits to any branch and when you open or update a **pull request** against this repository. You can also run it manually from the GitHub **Actions** tab (**Run workflow**).
+Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 
-Each run installs dependencies from `requirements.txt`, performs a build/syntax check (`compileall`), runs a smoke startup/routes check, and executes the unit test suite on Python **3.12**.
+Runs on push/PR and manually. Jobs:
 
-After all CI jobs pass, the workflow creates and uploads a downloadable build artifact (`syncit-<commit-sha>.zip`) from the run page.
+| Job | What it does |
+|-----|----------------|
+| **build** | Install deps, `compileall` |
+| **smoke** | CI Mongo + `setup_sincit_db.py`, server startup, learner progress, **admin student analytics** smoke |
+| **test** | All `tests/**/test_*.py` except `*_integration.py`; coverage gate on core modules |
+| **integration** | `tests/**/test_*_integration.py` against CI Mongo |
+| **package** | Upload `syncit-<sha>.zip` artifact |
 
-Fix any failing job before merging; the summary appears in the workflow run and in the job summary panel.
+Fix failing jobs before merging; download the artifact from the Actions run if needed.
+
+---
+
+## Sprint reports
+
+- [Sprint 1 summary](docs/SPRINT_1_SUMMARY.md)

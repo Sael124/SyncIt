@@ -36,7 +36,12 @@ from app_core.db import (
 from bson import ObjectId
 from bson.errors import InvalidId
 
+from app_core.learning.admin_analytics_service import (
+    get_student_analytics_for_admin,
+    get_student_quiz_result_for_admin,
+)
 from app_core.learning.questions_service import (
+    evaluate_practice_answers,
     evaluate_submission,
     get_quiz_result_detail,
     list_questions_for_module,
@@ -51,6 +56,7 @@ from app_core.learning.modules_service import (
 from app_core.learning.progress_service import (
     build_resume_snapshot,
     build_student_learning_progress_payload,
+    mark_student_section_completed,
     upsert_student_section_progress,
 )
 from app_core.system_entities import append_audit_log
@@ -85,9 +91,11 @@ ROLE_FALLBACK_PERMISSIONS = {
 
 # Display titles for learning module ids (aligned with `/learn/<module_id>`).
 LEARNING_MODULE_TITLES = {
+    "syncit-vision": "SYNCIT product vision",
     "devops-intro": "DevOps fundamentals",
     "git-collab": "Git collaboration",
-    "cicd-lab": "CI/CD lab",
+    "cicd-lab": "CI/CD pipeline lab",
+    "platform-mvp": "SYNCIT platform features",
 }
 
 
@@ -417,7 +425,12 @@ def create_app(
         role = _current_role()
         if role not in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_student"))
-        return _html_no_cache("dashboard_admin.html")
+        response = make_response(
+            render_template("dashboard_admin.html", module_titles=LEARNING_MODULE_TITLES)
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return response
 
     @app.route("/learn/<module_id>", methods=["GET"])
     def student_module_page(module_id: str):
@@ -567,7 +580,30 @@ def create_app(
         module = get_published_module(learning_modules_coll, module_id)
         if not module:
             return jsonify({"error": "module not found."}), 404
-        return jsonify(module), 200
+        progress_payload: dict = {
+            "sectionIdsSeen": [],
+            "sectionIdsCompleted": [],
+            "lastSectionId": None,
+        }
+        _try_resolve_learning_progress_collection()
+        active_user, _p = _load_current_user_and_profile()
+        if (
+            active_user
+            and learning_progress_coll is not None
+            and active_user.get("_id") is not None
+        ):
+            row = learning_progress_coll.find_one(
+                {"userId": active_user["_id"], "moduleId": (module_id or "").strip()}
+            )
+            if isinstance(row, dict):
+                progress_payload = {
+                    "sectionIdsSeen": list(row.get("sectionIdsSeen") or []),
+                    "sectionIdsCompleted": list(row.get("sectionIdsCompleted") or []),
+                    "lastSectionId": row.get("lastSectionId"),
+                }
+        payload = dict(module)
+        payload["progress"] = progress_payload
+        return jsonify(payload), 200
 
     @app.route("/api/student/recent-modules", methods=["GET"])
     def api_student_recent_modules():
@@ -625,7 +661,36 @@ def create_app(
         err = _resolve_learning_questions_collections()
         if err:
             return err
-        result = list_questions_for_module(learning_q_coll, module_id)
+        section_id = (request.args.get("sectionId") or "").strip()
+        question_role = (request.args.get("questionRole") or "").strip()
+        result = list_questions_for_module(
+            learning_q_coll,
+            module_id,
+            section_id=section_id or None,
+            question_role=question_role or None,
+        )
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
+    @app.route(
+        "/api/student/modules/<module_id>/sections/<section_id>/practice-check",
+        methods=["POST"],
+    )
+    def api_student_section_practice_check(module_id: str, section_id: str):
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_questions_collections()
+        if err:
+            return err
+        payload = request.get_json(silent=True) or {}
+        result = evaluate_practice_answers(
+            learning_q_coll,
+            module_id=module_id,
+            section_id=section_id,
+            payload=payload,
+        )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         return jsonify(result["data"]), result["status"]
@@ -840,7 +905,8 @@ def create_app(
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         data = result["data"]
-        session.permanent = False
+        remember_me = bool(payload.get("rememberMe"))
+        session.permanent = remember_me
         session["email"] = data["email"]
         session["userName"] = data.get("userName", "")
         session["role"] = data["role"]
@@ -1044,13 +1110,24 @@ def create_app(
             return jsonify(payload), 200
 
         body = request.get_json(silent=True) or {}
-        result = upsert_student_section_progress(
-            learning_progress_coll,
-            learning_modules_coll,
-            user_id=active_user["_id"],
-            module_id=str(body.get("moduleId") or ""),
-            section_id=str(body.get("sectionId") or ""),
-        )
+        mid = str(body.get("moduleId") or "")
+        sid = str(body.get("sectionId") or "")
+        if body.get("sectionCompleted") is True:
+            result = mark_student_section_completed(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=active_user["_id"],
+                module_id=mid,
+                section_id=sid,
+            )
+        else:
+            result = upsert_student_section_progress(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=active_user["_id"],
+                module_id=mid,
+                section_id=sid,
+            )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         return jsonify({"ok": True}), 200
@@ -1221,6 +1298,89 @@ def create_app(
                 except Exception:
                     prof = {}
                 row["photoUrl"] = prof.get("photoUrl")
+        return jsonify(result["data"]), result["status"]
+
+    @app.route("/api/admin/students/<user_id>/analytics", methods=["GET"])
+    def api_admin_student_analytics(user_id: str):
+        """Staff: profile, module progress, and quiz summaries for one student."""
+        denied = _privileged_session_error()
+        if denied:
+            return denied
+        if not _has_permission("users.read"):
+            return jsonify({"error": "forbidden."}), 403
+        active_collection, error_response = _get_collection_or_error()
+        if error_response:
+            return error_response
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        _try_resolve_learning_progress_collection()
+        err = _resolve_learning_collections()
+        if err:
+            return err
+        if learning_progress_coll is None:
+            return jsonify({"error": "progress tracking unavailable."}), 503
+        _ensure_profiles_audit()
+        limit_raw = request.args.get("limit")
+        limit_val = 50
+        if limit_raw is not None and str(limit_raw).strip() != "":
+            try:
+                limit_val = int(limit_raw)
+            except ValueError:
+                return jsonify({"error": "limit must be an integer."}), 400
+        try:
+            result = get_student_analytics_for_admin(
+                active_collection,
+                user_id=user_id,
+                progress_collection=learning_progress_coll,
+                modules_collection=learning_modules_coll,
+                quiz_results_collection=learning_results_coll,
+                profiles_collection=profiles_coll,
+                quiz_limit=limit_val,
+            )
+        except Exception as exc:
+            logger.exception("api_admin_student_analytics failed")
+            body: dict = {"error": "Unexpected server error while loading student analytics."}
+            if current_app.debug:
+                body["detail"] = str(exc)
+            return jsonify(body), 500
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
+    @app.route(
+        "/api/admin/students/<user_id>/quiz-results/<submission_id>",
+        methods=["GET"],
+    )
+    def api_admin_student_quiz_result_detail(user_id: str, submission_id: str):
+        """Staff: one quiz submission with per-question attempts for a student."""
+        denied = _privileged_session_error()
+        if denied:
+            return denied
+        if not _has_permission("users.read"):
+            return jsonify({"error": "forbidden."}), 403
+        active_collection, error_response = _get_collection_or_error()
+        if error_response:
+            return error_response
+        err = _resolve_learning_collections()
+        if err:
+            return err
+        try:
+            result = get_student_quiz_result_for_admin(
+                active_collection,
+                user_id=user_id,
+                submission_id=submission_id,
+                quiz_results_collection=learning_results_coll,
+                attempts_collection=learning_att_coll,
+            )
+        except Exception as exc:
+            logger.exception("api_admin_student_quiz_result_detail failed")
+            body: dict = {"error": "Unexpected server error while loading quiz result."}
+            if current_app.debug:
+                body["detail"] = str(exc)
+            return jsonify(body), 500
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
         return jsonify(result["data"]), result["status"]
 
     @app.route("/api/health", methods=["GET"])

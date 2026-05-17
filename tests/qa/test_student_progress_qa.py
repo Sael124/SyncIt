@@ -59,7 +59,7 @@ class StudentProgressTrackingQaTests(unittest.TestCase):
         self.assertEqual(len(self.progress.docs), 1)
         row = self.progress.docs[0]
         self.assertEqual(set(row.get("sectionIdsSeen") or []), {"devops-overview", "devops-release"})
-        self.assertEqual(row.get("moduleCompletionPercent"), 66)
+        self.assertEqual(row.get("moduleCompletionPercent"), 0)
 
     def test_get_progress_reflects_persisted_doc(self):
         self._login()
@@ -69,7 +69,11 @@ class StudentProgressTrackingQaTests(unittest.TestCase):
         )
         self.client.post(
             "/api/student/learning-progress",
-            json={"moduleId": "devops-intro", "sectionId": "devops-pipeline"},
+            json={
+                "moduleId": "devops-intro",
+                "sectionId": "devops-pipeline",
+                "sectionCompleted": True,
+            },
         )
         g = self.client.get("/api/student/learning-progress")
         self.assertEqual(g.status_code, 200)
@@ -77,8 +81,9 @@ class StudentProgressTrackingQaTests(unittest.TestCase):
         row = next((x for x in body.get("byModule") or [] if x.get("moduleId") == "devops-intro"), None)
         self.assertIsNotNone(row)
         self.assertEqual(row.get("sectionsSeenCount"), 2)
-        self.assertEqual(row.get("completionPercent"), 66)
-        self.assertEqual(body.get("lessonsCompleted"), 2)
+        self.assertEqual(row.get("sectionsCompletedCount"), 1)
+        self.assertEqual(row.get("completionPercent"), 33)
+        self.assertEqual(body.get("lessonsCompleted"), 1)
 
     def test_home_and_progress_endpoint_agree(self):
         self._login()

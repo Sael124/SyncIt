@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Log in — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=16" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=24" />
   </head>
   <body class="syncit">
     <div class="syncit-register-wrap">
@@ -29,14 +29,42 @@
           </label>
           <label class="syncit-register-label" for="login-password">
             Password
-            <input
-              id="login-password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              required
-            />
+            <span class="syncit-password-field">
+              <input
+                id="login-password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                class="syncit-password-toggle"
+                id="login-password-toggle"
+                aria-label="Show password"
+                aria-pressed="false"
+                aria-controls="login-password"
+              >
+                <svg class="syncit-eye-icon syncit-eye-icon--show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg class="syncit-eye-icon syncit-eye-icon--hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+              </button>
+            </span>
           </label>
+          <label class="syncit-remember-me">
+            <input type="checkbox" id="login-remember" name="rememberMe" />
+            <span>Remember me on this device</span>
+          </label>
+          <p class="syncit-register-hint syncit-remember-hint">
+            Saves your email for next time and keeps you signed in after you close the browser (for up to 24 hours).
+          </p>
           <button type="submit" class="syncit-register-submit">Sign in</button>
           <div class="error" role="alert" aria-live="polite"></div>
         </form>
@@ -51,19 +79,55 @@
       (function () {
         var loginUrl = {{ url_for("session_login") | tojson }};
         var sp = new URLSearchParams(window.location.search || "");
-        if (sp.get("reason") === "session") {
-          var notice = document.getElementById("session-notice");
-          if (notice) {
+        var notice = document.getElementById("session-notice");
+        if (notice) {
+          if (sp.get("registered") === "1") {
+            notice.textContent =
+              "Account created successfully. Sign in with your email and password.";
+            notice.removeAttribute("hidden");
+          } else if (sp.get("reason") === "session") {
             notice.textContent =
               "Your session expired or you were signed out. Please sign in again.";
             notice.removeAttribute("hidden");
           }
         }
+        var REMEMBER_KEY = "syncit_remember_login";
         var form = document.querySelector(".syncit-login-form");
         var emailInput = document.getElementById("login-email");
+        var emailFromUrl = (sp.get("email") || "").trim();
+        if (emailFromUrl && emailInput) {
+          emailInput.value = emailFromUrl;
+        }
         var passwordInput = document.getElementById("login-password");
+        var rememberCheckbox = document.getElementById("login-remember");
+        var passwordToggle = document.getElementById("login-password-toggle");
         var submitBtn = form.querySelector(".syncit-register-submit");
         var errorBox = form.querySelector(".error");
+
+        function bindPasswordToggle(input, toggleBtn) {
+          if (!input || !toggleBtn) {
+            return;
+          }
+          toggleBtn.addEventListener("click", function () {
+            var show = input.type === "password";
+            input.type = show ? "text" : "password";
+            toggleBtn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+            toggleBtn.setAttribute("aria-pressed", show ? "true" : "false");
+          });
+        }
+        bindPasswordToggle(passwordInput, passwordToggle);
+
+        if (!emailFromUrl) {
+          try {
+            var saved = JSON.parse(localStorage.getItem(REMEMBER_KEY) || "null");
+            if (saved && saved.email && emailInput) {
+              emailInput.value = saved.email;
+              if (rememberCheckbox) {
+                rememberCheckbox.checked = true;
+              }
+            }
+          } catch (err) {}
+        }
 
         function showError(msg) {
           errorBox.textContent = msg;
@@ -99,11 +163,16 @@
           }
           var email = (emailInput.value || "").trim();
           var password = passwordInput.value || "";
+          var rememberMe = !!(rememberCheckbox && rememberCheckbox.checked);
           submitBtn.disabled = true;
           fetch(loginUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: email, password: password }),
+            body: JSON.stringify({
+              email: email,
+              password: password,
+              rememberMe: rememberMe,
+            }),
             credentials: "same-origin",
           })
             .then(function (res) {
@@ -121,6 +190,16 @@
             })
             .then(function (o) {
               if (o.res.ok && o.body.redirect) {
+                try {
+                  if (rememberMe) {
+                    localStorage.setItem(
+                      REMEMBER_KEY,
+                      JSON.stringify({ email: email, remember: true })
+                    );
+                  } else {
+                    localStorage.removeItem(REMEMBER_KEY);
+                  }
+                } catch (err) {}
                 window.location.assign(o.body.redirect);
                 return;
               }

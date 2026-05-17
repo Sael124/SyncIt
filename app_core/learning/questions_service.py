@@ -153,7 +153,7 @@ def sanitize_question(doc: Dict[str, Any]) -> Dict[str, Any]:
         label = (opt.get("label") or "").strip()
         if oid_opt and label:
             safe_options.append({"id": oid_opt, "label": label})
-    return {
+    out = {
         "id": qid,
         "moduleId": (doc.get("moduleId") or "").strip(),
         "order": int(doc.get("order") or 0),
@@ -161,15 +161,37 @@ def sanitize_question(doc: Dict[str, Any]) -> Dict[str, Any]:
         "type": (doc.get("type") or "single_choice").strip(),
         "options": safe_options,
     }
+    sid = (doc.get("sectionId") or "").strip()
+    if sid:
+        out["sectionId"] = sid
+    role = (doc.get("questionRole") or "").strip()
+    if role:
+        out["questionRole"] = role
+    return out
 
 
-def list_questions_for_module(questions_collection: Any, module_id: str) -> Dict[str, Any]:
+def list_questions_for_module(
+    questions_collection: Any,
+    module_id: str,
+    *,
+    section_id: Optional[str] = None,
+    question_role: Optional[str] = None,
+) -> Dict[str, Any]:
     mid = (module_id or "").strip()
     if not mid:
         return {"ok": False, "error": "module_id is required.", "status": 400}
+    sid = (section_id or "").strip()
+    role = (question_role or "").strip().lower()
+    if role and role not in ("practice", "quiz"):
+        return {"ok": False, "error": "questionRole must be practice or quiz.", "status": 400}
     try:
         seed_builtin_questions_if_empty(questions_collection, mid)
-        cursor = questions_collection.find({"moduleId": mid}).sort([("order", 1), ("_id", 1)])
+        query: Dict[str, Any] = {"moduleId": mid}
+        if sid:
+            query["sectionId"] = sid
+        if role:
+            query["questionRole"] = role
+        cursor = questions_collection.find(query).sort([("order", 1), ("_id", 1)])
         raw = list(cursor)
     except Exception as exc:
         logger.exception("list_questions_for_module failed")
@@ -177,6 +199,110 @@ def list_questions_for_module(questions_collection: Any, module_id: str) -> Dict
 
     questions = [sanitize_question(d) for d in raw if d.get("prompt")]
     return {"ok": True, "data": {"moduleId": mid, "questions": questions}, "status": 200}
+
+
+def evaluate_practice_answers(
+    questions_collection: Any,
+    *,
+    module_id: str,
+    section_id: str,
+    payload: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Grade practice questions for one lesson without persisting quiz results."""
+    mid = (module_id or "").strip()
+    sid = (section_id or "").strip()
+    if not mid or not sid:
+        return {"ok": False, "error": "module_id and section_id are required.", "status": 400}
+
+    seed_builtin_questions_if_empty(questions_collection, mid)
+
+    answers = payload.get("answers")
+    if not isinstance(answers, list) or not answers:
+        return {"ok": False, "error": "answers must be a non-empty list.", "status": 400}
+
+    by_id = _load_question_map(questions_collection, mid)
+    results: List[Dict[str, Any]] = []
+    correct_count = 0
+    graded_n = 0
+
+    for item in answers:
+        if not isinstance(item, dict):
+            continue
+        qid_raw = (item.get("questionId") or "").strip()
+        selected = (item.get("selectedOptionId") or "").strip()
+        try:
+            oid = ObjectId(qid_raw)
+        except InvalidId:
+            results.append(
+                {
+                    "questionId": qid_raw,
+                    "correct": False,
+                    "feedback": "Unknown or invalid question.",
+                }
+            )
+            continue
+
+        key = str(oid)
+        doc = by_id.get(key)
+        if not doc:
+            results.append(
+                {
+                    "questionId": qid_raw,
+                    "correct": False,
+                    "feedback": "Question not found in this module.",
+                }
+            )
+            continue
+        if (doc.get("questionRole") or "").strip() != "practice":
+            results.append(
+                {
+                    "questionId": key,
+                    "correct": False,
+                    "feedback": "This question is not a practice item for this lesson.",
+                }
+            )
+            continue
+        if (doc.get("sectionId") or "").strip() != sid:
+            results.append(
+                {
+                    "questionId": key,
+                    "correct": False,
+                    "feedback": "Question does not belong to this lesson.",
+                }
+            )
+            continue
+
+        graded_n += 1
+        is_correct, validation_error = _validate_answer(doc, selected)
+        if is_correct:
+            correct_count += 1
+
+        fb_ok = (doc.get("feedbackCorrect") or "").strip() or "Correct — nice work."
+        fb_bad = (doc.get("feedbackIncorrect") or "").strip() or "Not quite — review the material and try again."
+        if is_correct:
+            feedback = fb_ok
+        else:
+            feedback = _feedback_with_suggestion(validation_error or fb_bad, doc.get("prompt") or "")
+
+        results.append({"questionId": key, "correct": is_correct, "feedback": feedback})
+
+    if graded_n == 0:
+        return {"ok": False, "error": "no valid practice answers to grade.", "status": 400}
+
+    return {
+        "ok": True,
+        "status": 200,
+        "data": {
+            "moduleId": mid,
+            "sectionId": sid,
+            "summary": {
+                "graded": graded_n,
+                "correct": correct_count,
+                "allCorrect": correct_count == graded_n,
+            },
+            "results": results,
+        },
+    }
 
 
 def _load_question_map(questions_collection: Any, module_id: str) -> Dict[str, Dict[str, Any]]:
@@ -257,6 +383,7 @@ def evaluate_submission(
     modules_collection: Optional[Any] = None,
 ) -> Dict[str, Any]:
     mid = (module_id or "").strip()
+    section_filter = (payload.get("sectionId") or "").strip()
     if not mid:
         return {"ok": False, "error": "module_id is required.", "status": 400}
 
@@ -310,6 +437,26 @@ def evaluate_submission(
             )
             continue
 
+        role = (doc.get("questionRole") or "quiz").strip()
+        if role == "practice":
+            results.append(
+                {
+                    "questionId": key,
+                    "correct": False,
+                    "feedback": "Use practice check for practice questions, not the lesson quiz.",
+                }
+            )
+            continue
+        if section_filter and (doc.get("sectionId") or "").strip() != section_filter:
+            results.append(
+                {
+                    "questionId": key,
+                    "correct": False,
+                    "feedback": "Question does not belong to this lesson.",
+                }
+            )
+            continue
+
         is_correct, validation_error = _validate_answer(doc, selected)
 
         if is_correct:
@@ -358,6 +505,19 @@ def evaluate_submission(
                 "detail": str(exc),
             }
 
+        if section_filter:
+            total_in_module = sum(
+                1
+                for d in by_id.values()
+                if (d.get("questionRole") or "quiz") == "quiz"
+                and (d.get("sectionId") or "").strip() == section_filter
+            )
+        else:
+            total_in_module = sum(
+                1
+                for d in by_id.values()
+                if (d.get("questionRole") or "quiz") != "practice"
+            )
         summary_doc = {
             "_id": submission_id,
             "userEmail": email,
@@ -367,9 +527,11 @@ def evaluate_submission(
             "correct": correct_count,
             "incorrect": incorrect_n,
             "scorePercent": score_percent,
-            "totalInModule": len(by_id),
+            "totalInModule": total_in_module or graded_n,
             "answerCount": len(answers),
         }
+        if section_filter:
+            summary_doc["sectionId"] = section_filter
         try:
             quiz_results_collection.insert_one(summary_doc)
         except Exception as exc:

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{{ module_title }} — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=21" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=25" />
   </head>
   <body class="syncit syncit-student-body">
     <main class="syncit-student-shell">
@@ -42,16 +42,62 @@
             <div class="syncit-student-progress-fill" id="module-progress-fill" style="width: 0%"></div>
           </div>
 
-          <article class="syncit-module-content">
-            <h2 class="syncit-student-section-title" id="module-section-title">{{ module_sections[0].title }}</h2>
-            <p class="syncit-student-section-lead" id="module-section-body">{{ module_sections[0].content }}</p>
-          </article>
+          <div class="syncit-lesson-flow" id="lesson-flow">
+            <nav class="syncit-lesson-stepper" id="lesson-stepper" aria-label="Lesson steps">
+              <span class="syncit-lesson-step is-active" data-step="read">1. Read</span>
+              <span class="syncit-lesson-step" data-step="practice">2. Practice</span>
+              <span class="syncit-lesson-step" data-step="quiz">3. Quiz</span>
+            </nav>
+            <div class="syncit-lesson-pane" id="lesson-pane-read">
+              <article class="syncit-module-content">
+                <h2 class="syncit-student-section-title" id="module-section-title">{{ module_sections[0].title }}</h2>
+                <p class="syncit-student-section-lead" id="module-section-body">{{ module_sections[0].content }}</p>
+              </article>
+              <p class="syncit-lesson-hint">Read the material above, then continue to practice questions.</p>
+              <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="lesson-to-practice-btn">
+                Continue to practice
+              </button>
+            </div>
+            <div class="syncit-lesson-pane" id="lesson-pane-practice" hidden>
+              <h2 class="syncit-student-section-title">Practice questions</h2>
+              <p class="syncit-student-section-lead">Check your understanding before the graded quiz.</p>
+              <p class="syncit-module-quiz-status" id="practice-status" role="status" aria-live="polite"></p>
+              <div class="syncit-module-quiz-error" id="practice-error" hidden></div>
+              <form class="syncit-module-quiz-form" id="practice-form">
+                <ol class="syncit-module-quiz-list" id="practice-list"></ol>
+                <div class="syncit-module-quiz-actions">
+                  <button type="submit" class="syncit-register-submit syncit-admin-btn-inline" id="practice-check-btn">
+                    Check answers
+                  </button>
+                </div>
+              </form>
+              <div class="syncit-module-quiz-feedback" id="practice-feedback" hidden aria-live="polite"></div>
+              <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="lesson-to-quiz-btn" hidden disabled>
+                Continue to quiz
+              </button>
+            </div>
+            <div class="syncit-lesson-pane" id="lesson-pane-quiz" hidden>
+              <h2 class="syncit-student-section-title">Lesson quiz</h2>
+              <p class="syncit-student-section-lead">Submit your answer to complete this lesson.</p>
+              <p class="syncit-module-quiz-status" id="quiz-status" role="status" aria-live="polite"></p>
+              <div class="syncit-module-quiz-error" id="quiz-error" hidden></div>
+              <form class="syncit-module-quiz-form" id="quiz-form">
+                <ol class="syncit-module-quiz-list" id="quiz-list"></ol>
+                <div class="syncit-module-quiz-actions">
+                  <button type="submit" class="syncit-register-submit syncit-admin-btn-inline" id="quiz-submit-btn">
+                    Submit quiz
+                  </button>
+                </div>
+              </form>
+              <div class="syncit-module-quiz-feedback" id="quiz-feedback" hidden aria-live="polite"></div>
+            </div>
+          </div>
 
           <p class="syncit-module-boundary" id="module-boundary-msg" role="status" aria-live="polite"></p>
 
           <div class="syncit-module-nav-actions">
             <button type="button" class="syncit-admin-btn-secondary" id="module-prev-btn">Previous</button>
-            <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="module-next-btn">Next</button>
+            <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="module-next-btn" disabled>Next lesson</button>
           </div>
           <p>
             <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ url_for('dashboard_student') }}">
@@ -59,28 +105,6 @@
             </a>
           </p>
 
-          <section class="syncit-module-quiz" aria-labelledby="module-quiz-heading">
-            <h2 class="syncit-student-section-title" id="module-quiz-heading">Check your knowledge</h2>
-            <p class="syncit-student-section-lead" id="module-quiz-lead">
-              Answer the questions for this module, then submit to see feedback.
-            </p>
-            <p class="syncit-module-quiz-status" id="module-quiz-status" role="status" aria-live="polite"></p>
-            <div class="syncit-module-quiz-error" id="module-quiz-error" hidden></div>
-            <form class="syncit-module-quiz-form" id="module-quiz-form" hidden>
-              <ol class="syncit-module-quiz-list" id="module-quiz-list"></ol>
-              <div class="syncit-module-quiz-actions">
-                <button type="submit" class="syncit-register-submit syncit-admin-btn-inline" id="module-quiz-submit">
-                  Submit answers
-                </button>
-              </div>
-            </form>
-            <div
-              class="syncit-module-quiz-feedback"
-              id="module-quiz-feedback"
-              hidden
-              aria-live="polite"
-            ></div>
-          </section>
         </div>
       </section>
     </main>
@@ -97,7 +121,93 @@
         var total = sections.length;
         var current = 0;
         var completed = {};
+        var completedStorageKey = "syncit_module_sections_completed_" + moduleIdStr;
         var saveTimer = null;
+
+        function sectionIdAt(index) {
+          var sec = sections[index] || {};
+          return sec.sectionId || sec.id || "";
+        }
+
+        function sectionIndexFromId(sid) {
+          if (!sid) {
+            return -1;
+          }
+          for (var i = 0; i < sections.length; i++) {
+            if (sectionIdAt(i) === sid) {
+              return i;
+            }
+          }
+          return -1;
+        }
+
+        function applyCompletedSectionIds(ids) {
+          if (!Array.isArray(ids)) {
+            return;
+          }
+          ids.forEach(function (sid) {
+            var idx = sectionIndexFromId(sid);
+            if (idx >= 0) {
+              completed[idx] = true;
+            }
+          });
+        }
+
+        function loadCompletedFromStorage() {
+          try {
+            var raw = sessionStorage.getItem(completedStorageKey);
+            if (!raw) {
+              return;
+            }
+            applyCompletedSectionIds(JSON.parse(raw));
+          } catch (e) {}
+        }
+
+        function persistCompletedToStorage() {
+          try {
+            var ids = [];
+            Object.keys(completed).forEach(function (key) {
+              if (!completed[key]) {
+                return;
+              }
+              var idx = parseInt(key, 10);
+              var sid = sectionIdAt(idx);
+              if (sid) {
+                ids.push(sid);
+              }
+            });
+            sessionStorage.setItem(completedStorageKey, JSON.stringify(ids));
+          } catch (e) {}
+        }
+
+        function markSectionCompleted(index) {
+          if (index < 0 || index >= total) {
+            return;
+          }
+          completed[index] = true;
+          persistCompletedToStorage();
+          saveSectionCompletedToServer(index);
+        }
+
+        function saveSectionCompletedToServer(index) {
+          if (!progressSaveUrl || !moduleIdStr) {
+            return;
+          }
+          var sid = sectionIdAt(index);
+          if (!sid) {
+            return;
+          }
+          fetch(progressSaveUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              moduleId: moduleIdStr,
+              sectionId: sid,
+              sectionCompleted: true,
+            }),
+          }).catch(function () {});
+        }
 
         var titleEl = document.getElementById("module-section-title");
         var bodyEl = document.getElementById("module-section-body");
@@ -114,7 +224,12 @@
         var moduleLead = document.querySelector(".syncit-student-tagline");
 
         function updateProgress() {
-          var done = Object.keys(completed).length;
+          var done = 0;
+          Object.keys(completed).forEach(function (key) {
+            if (completed[key]) {
+              done += 1;
+            }
+          });
           var pct = total ? Math.round((done / total) * 100) : 0;
           pctEl.textContent = String(pct);
           textEl.textContent = done + " / " + total + " sections completed";
@@ -124,7 +239,7 @@
 
         function updateButtons() {
           prevBtn.disabled = current <= 0;
-          nextBtn.disabled = current >= total - 1;
+          nextBtn.disabled = current >= total - 1 || !completed[current];
         }
 
         function updateSectionStates() {
@@ -144,7 +259,7 @@
             btn.addEventListener("click", function () {
               var idx = parseInt(btn.getAttribute("data-section-index"), 10);
               if (!isNaN(idx)) {
-                goTo(idx);
+                goTo(idx, { save: true });
               }
             });
           });
@@ -183,9 +298,17 @@
           updateSectionStates();
           updateButtons();
           updateProgress();
+          if (typeof refreshLessonQuestions === "function") {
+            var sectionChanged = lastLessonSectionIndex !== current;
+            lastLessonSectionIndex = current;
+            refreshLessonQuestions();
+            if (sectionChanged) {
+              initLessonStepForCurrentSection();
+            }
+          }
         }
 
-        function scheduleProgressSave() {
+        function scheduleProgressSave(onSaved) {
           if (!progressSaveUrl || !moduleIdStr) {
             return;
           }
@@ -204,7 +327,13 @@
               credentials: "same-origin",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ moduleId: moduleIdStr, sectionId: sid }),
-            }).catch(function () {});
+            })
+              .then(function (res) {
+                if (res.ok && typeof onSaved === "function") {
+                  onSaved();
+                }
+              })
+              .catch(function () {});
           }, 450);
         }
 
@@ -236,7 +365,6 @@
 
         function goTo(index, opts) {
           opts = opts || {};
-          var markPrev = opts.markPreviousComplete !== false;
           var doSave = opts.save !== false;
           if (!total) {
             return;
@@ -248,9 +376,6 @@
           if (index >= total) {
             showBoundaryMessage("You have reached the final section.");
             return;
-          }
-          if (markPrev) {
-            completed[current] = true;
           }
           current = index;
           showBoundaryMessage("");
@@ -277,10 +402,13 @@
         }
 
         prevBtn.addEventListener("click", function () {
-          goTo(current - 1);
+          goTo(current - 1, { save: true });
         });
         nextBtn.addEventListener("click", function () {
-          goTo(current + 1);
+          if (current >= total - 1 || !completed[current]) {
+            return;
+          }
+          goTo(current + 1, { save: true });
         });
 
         function loadModuleDetails() {
@@ -306,6 +434,10 @@
                 titleEl.textContent = "No sections available";
                 bodyEl.textContent = "This module has no published section content yet.";
               }
+              completed = {};
+              var serverCompleted = (mod.progress && mod.progress.sectionIdsCompleted) || [];
+              applyCompletedSectionIds(serverCompleted);
+              persistCompletedToStorage();
               render();
               applyInitialSectionFromUrl();
               if (total) {
@@ -314,6 +446,10 @@
             })
             .catch(function () {
               renderSectionList();
+              completed = {};
+              var serverCompleted = (mod.progress && mod.progress.sectionIdsCompleted) || [];
+              applyCompletedSectionIds(serverCompleted);
+              persistCompletedToStorage();
               render();
               applyInitialSectionFromUrl();
               if (total) {
@@ -322,17 +458,31 @@
             });
         }
 
+        loadCompletedFromStorage();
         bindSectionButtons();
         render();
         loadModuleDetails();
 
-        /* Module quiz: load questions, collect answers, show graded feedback */
-        var quizStatus = document.getElementById("module-quiz-status");
-        var quizError = document.getElementById("module-quiz-error");
-        var quizForm = document.getElementById("module-quiz-form");
-        var quizList = document.getElementById("module-quiz-list");
-        var quizFeedback = document.getElementById("module-quiz-feedback");
-        var quizSubmit = document.getElementById("module-quiz-submit");
+        var lessonStep = "read";
+        var lastLessonSectionIndex = -1;
+        var allQuestions = [];
+        var paneRead = document.getElementById("lesson-pane-read");
+        var panePractice = document.getElementById("lesson-pane-practice");
+        var paneQuiz = document.getElementById("lesson-pane-quiz");
+        var stepper = document.getElementById("lesson-stepper");
+        var toPracticeBtn = document.getElementById("lesson-to-practice-btn");
+        var toQuizBtn = document.getElementById("lesson-to-quiz-btn");
+        var practiceForm = document.getElementById("practice-form");
+        var practiceList = document.getElementById("practice-list");
+        var practiceStatus = document.getElementById("practice-status");
+        var practiceError = document.getElementById("practice-error");
+        var practiceFeedback = document.getElementById("practice-feedback");
+        var quizForm = document.getElementById("quiz-form");
+        var quizList = document.getElementById("quiz-list");
+        var quizStatus = document.getElementById("quiz-status");
+        var quizError = document.getElementById("quiz-error");
+        var quizFeedback = document.getElementById("quiz-feedback");
+        var quizSubmitBtn = document.getElementById("quiz-submit-btn");
 
         function parseJsonResponse(r) {
           return r.text().then(function (text) {
@@ -348,14 +498,108 @@
           });
         }
 
-        function setQuizError(msg) {
-          if (!msg) {
-            quizError.hidden = true;
-            quizError.textContent = "";
+        function setInlineError(el, msg) {
+          if (!el) {
             return;
           }
-          quizError.hidden = false;
-          quizError.textContent = msg;
+          if (!msg) {
+            el.hidden = true;
+            el.textContent = "";
+            return;
+          }
+          el.hidden = false;
+          el.textContent = msg;
+        }
+
+        function practiceCheckUrl(sectionId) {
+          return (
+            "/api/student/modules/" +
+            encodeURIComponent(moduleIdStr) +
+            "/sections/" +
+            encodeURIComponent(sectionId) +
+            "/practice-check"
+          );
+        }
+
+        function questionsForSection(sectionId, role) {
+          return allQuestions.filter(function (q) {
+            return (q.sectionId || "") === sectionId && (q.questionRole || "quiz") === role;
+          });
+        }
+
+        function showLessonStep(step) {
+          lessonStep = step;
+          if (paneRead) {
+            paneRead.hidden = step !== "read";
+          }
+          if (panePractice) {
+            panePractice.hidden = step !== "practice";
+          }
+          if (paneQuiz) {
+            paneQuiz.hidden = step !== "quiz";
+          }
+          if (stepper) {
+            var steps = stepper.querySelectorAll(".syncit-lesson-step");
+            steps.forEach(function (el) {
+              el.classList.toggle("is-active", el.getAttribute("data-step") === step);
+              el.classList.toggle(
+                "is-done",
+                (step === "practice" && el.getAttribute("data-step") === "read") ||
+                  (step === "quiz" &&
+                    (el.getAttribute("data-step") === "read" ||
+                      el.getAttribute("data-step") === "practice"))
+              );
+            });
+          }
+        }
+
+        function fillQuestionList(listEl, questions) {
+          if (!listEl) {
+            return;
+          }
+          listEl.innerHTML = "";
+          questions.forEach(function (q, i) {
+            listEl.appendChild(renderQuestionItem(q, i));
+          });
+        }
+
+        function initLessonStepForCurrentSection() {
+          lessonStep = "read";
+          if (completed[current]) {
+            showLessonStep("quiz");
+          } else {
+            showLessonStep("read");
+          }
+          if (toQuizBtn) {
+            toQuizBtn.hidden = true;
+            toQuizBtn.disabled = true;
+          }
+        }
+
+        function refreshLessonQuestions() {
+          var sid = sectionIdAt(current);
+          setInlineError(practiceError, "");
+          setInlineError(quizError, "");
+          if (practiceFeedback) {
+            practiceFeedback.hidden = true;
+            practiceFeedback.innerHTML = "";
+          }
+          if (quizFeedback) {
+            quizFeedback.hidden = true;
+            quizFeedback.innerHTML = "";
+          }
+          var practiceQs = questionsForSection(sid, "practice");
+          var quizQs = questionsForSection(sid, "quiz");
+          fillQuestionList(practiceList, practiceQs);
+          fillQuestionList(quizList, quizQs);
+          if (practiceStatus) {
+            practiceStatus.textContent = practiceQs.length
+              ? ""
+              : "No practice questions for this lesson yet.";
+          }
+          if (quizStatus) {
+            quizStatus.textContent = quizQs.length ? "" : "No quiz for this lesson yet.";
+          }
         }
 
         function renderQuestionItem(q, index) {
@@ -389,169 +633,227 @@
           return li;
         }
 
-        function loadQuestions() {
-          quizStatus.textContent = "Loading questions…";
-          setQuizError("");
-          quizForm.hidden = true;
-          quizFeedback.hidden = true;
-          quizFeedback.innerHTML = "";
-
-          fetch(questionsUrl, { credentials: "same-origin" })
-            .then(parseJsonResponse)
-            .then(function (o) {
-              if (!o.ok) {
-                if (o.status === 401) {
-                  quizStatus.textContent = "";
-                  setQuizError("Please log in again to view questions.");
-                  return;
-                }
-                if (o.status === 403) {
-                  quizStatus.textContent = "";
-                  setQuizError("This area is for learners only.");
-                  return;
-                }
-                quizStatus.textContent = "";
-                setQuizError((o.body && o.body.error) || "Could not load questions.");
-                return;
-              }
-              var qs = (o.body && o.body.questions) || [];
-              quizList.innerHTML = "";
-              if (!qs.length) {
-                quizStatus.textContent = "No quiz questions are published for this module yet.";
-                return;
-              }
-              qs.forEach(function (q, i) {
-                quizList.appendChild(renderQuestionItem(q, i));
-              });
-              quizStatus.textContent = "";
-              quizForm.hidden = false;
-            })
-            .catch(function () {
-              quizStatus.textContent = "";
-              setQuizError("Network error while loading questions.");
-            });
-        }
-
-        quizForm.addEventListener("submit", function (ev) {
-          ev.preventDefault();
-          setQuizError("");
-          quizFeedback.hidden = true;
-          quizFeedback.innerHTML = "";
-
-          var inputs = quizList.querySelectorAll('input[type="radio"]:checked');
+        function collectAnswers(listEl) {
           var answers = [];
+          if (!listEl) {
+            return answers;
+          }
+          var inputs = listEl.querySelectorAll('input[type="radio"]:checked');
           for (var i = 0; i < inputs.length; i++) {
             var inp = inputs[i];
-            var name = inp.name || "";
-            var qid = name.replace(/^question-/, "");
+            var qid = (inp.name || "").replace(/^question-/, "");
             if (qid) {
               answers.push({ questionId: qid, selectedOptionId: inp.value });
             }
           }
-          if (!answers.length) {
-            setQuizError("Select an answer for each question before submitting.");
+          return answers;
+        }
+
+        function showResultFeedback(container, results, summary) {
+          if (!container) {
             return;
           }
+          container.innerHTML = "";
+          var head = document.createElement("p");
+          head.className = "syncit-module-quiz-summary";
+          var correct = (summary && summary.correct) || 0;
+          var graded = (summary && summary.graded) || results.length;
+          head.textContent = "You got " + String(correct) + " out of " + String(graded) + " correct.";
+          container.appendChild(head);
+          var ul = document.createElement("ul");
+          ul.className = "syncit-module-quiz-result-list";
+          results.forEach(function (r) {
+            var li = document.createElement("li");
+            li.className =
+              "syncit-module-quiz-result " +
+              (r.correct ? "syncit-module-quiz-result--ok" : "syncit-module-quiz-result--no");
+            var title = document.createElement("p");
+            title.className = "syncit-module-quiz-result-title";
+            title.textContent = r.correct ? "Correct" : "Incorrect";
+            var fb = document.createElement("p");
+            fb.className = "syncit-module-quiz-result-feedback";
+            fb.textContent = r.feedback || "";
+            li.appendChild(title);
+            li.appendChild(fb);
+            ul.appendChild(li);
+          });
+          container.appendChild(ul);
+          container.hidden = false;
+        }
 
-          quizSubmit.disabled = true;
-          quizStatus.textContent = "Checking your answers…";
-
-          fetch(answersUrl, {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ answers: answers }),
-          })
+        function loadAllQuestions() {
+          fetch(questionsUrl, { credentials: "same-origin" })
             .then(parseJsonResponse)
             .then(function (o) {
-              quizSubmit.disabled = false;
-              quizStatus.textContent = "";
               if (!o.ok) {
-                setQuizError((o.body && o.body.error) || "Could not submit answers.");
+                setInlineError(
+                  quizError,
+                  (o.body && o.body.error) || "Could not load lesson questions."
+                );
+                return;
+              }
+              allQuestions = (o.body && o.body.questions) || [];
+              refreshLessonQuestions();
+            })
+            .catch(function () {
+              setInlineError(quizError, "Network error while loading questions.");
+            });
+        }
+
+        if (toPracticeBtn) {
+          toPracticeBtn.addEventListener("click", function () {
+            showLessonStep("practice");
+            if (panePractice) {
+              panePractice.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+          });
+        }
+        if (toQuizBtn) {
+          toQuizBtn.addEventListener("click", function () {
+            showLessonStep("quiz");
+          });
+        }
+
+        if (practiceForm) {
+          practiceForm.addEventListener("submit", function (ev) {
+            ev.preventDefault();
+            setInlineError(practiceError, "");
+            if (practiceFeedback) {
+              practiceFeedback.hidden = true;
+              practiceFeedback.innerHTML = "";
+            }
+            var sid = sectionIdAt(current);
+            var answers = collectAnswers(practiceList);
+            if (!answers.length) {
+              setInlineError(practiceError, "Select an answer before checking.");
+              return;
+            }
+            if (practiceStatus) {
+              practiceStatus.textContent = "Checking…";
+            }
+            fetch(practiceCheckUrl(sid), {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ answers: answers }),
+            })
+              .then(parseJsonResponse)
+              .then(function (o) {
+                if (practiceStatus) {
+                  practiceStatus.textContent = "";
+                }
+                if (!o.ok) {
+                  setInlineError(
+                    practiceError,
+                    (o.body && o.body.error) || "Could not check practice answers."
+                  );
+                  return;
+                }
+                var summary = (o.body && o.body.summary) || {};
+                var results = (o.body && o.body.results) || [];
+                showResultFeedback(practiceFeedback, results, summary);
+                if (summary.allCorrect) {
+                  if (toQuizBtn) {
+                    toQuizBtn.hidden = false;
+                    toQuizBtn.disabled = false;
+                  }
+                } else {
+                  setInlineError(
+                    practiceError,
+                    "Fix incorrect answers, then check again before the quiz."
+                  );
+                }
+              })
+              .catch(function () {
+                if (practiceStatus) {
+                  practiceStatus.textContent = "";
+                }
+                setInlineError(practiceError, "Network error while checking answers.");
+              });
+          });
+        }
+
+        if (quizForm) {
+          quizForm.addEventListener("submit", function (ev) {
+            ev.preventDefault();
+            setInlineError(quizError, "");
+            if (quizFeedback) {
+              quizFeedback.hidden = true;
+              quizFeedback.innerHTML = "";
+            }
+            var sid = sectionIdAt(current);
+            var answers = collectAnswers(quizList);
+            if (!answers.length) {
+              setInlineError(quizError, "Select an answer before submitting the quiz.");
+              return;
+            }
+
+            if (quizSubmitBtn) {
+              quizSubmitBtn.disabled = true;
+            }
+            if (quizStatus) {
+              quizStatus.textContent = "Submitting quiz…";
+            }
+
+            fetch(answersUrl, {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sectionId: sid, answers: answers }),
+            })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (quizSubmitBtn) {
+                quizSubmitBtn.disabled = false;
+              }
+              if (quizStatus) {
+                quizStatus.textContent = "";
+              }
+              if (!o.ok) {
+                setInlineError(quizError, (o.body && o.body.error) || "Could not submit quiz.");
                 return;
               }
               var summary = (o.body && o.body.summary) || {};
               var results = (o.body && o.body.results) || [];
               var graded = summary.graded != null ? summary.graded : results.length;
               var correct = summary.correct != null ? summary.correct : 0;
-              var pct =
-                summary.scorePercent != null && summary.scorePercent !== undefined
-                  ? Number(summary.scorePercent)
-                  : graded > 0
-                    ? Math.round((100 * correct) / graded)
-                    : 0;
-              var totalMod = summary.totalInModule != null ? summary.totalInModule : graded;
-
-              var scoreWrap = document.createElement("div");
-              scoreWrap.className = "syncit-module-quiz-score";
-              var scorePctEl = document.createElement("p");
-              scorePctEl.className = "syncit-module-quiz-score-value";
-              scorePctEl.textContent = String(pct) + "%";
-              var scoreLbl = document.createElement("p");
-              scoreLbl.className = "syncit-module-quiz-score-label";
-              scoreLbl.textContent = "Your score";
-              var scoreSub = document.createElement("p");
-              scoreSub.className = "syncit-module-quiz-score-sub";
-              scoreSub.textContent =
-                String(correct) + " of " + String(graded) + " answered correctly";
-              if (totalMod > graded) {
-                scoreSub.textContent +=
-                  " · " + String(totalMod) + " questions in this module";
-              }
-              scoreWrap.appendChild(scoreLbl);
-              scoreWrap.appendChild(scorePctEl);
-              scoreWrap.appendChild(scoreSub);
-              quizFeedback.appendChild(scoreWrap);
-
-              var head = document.createElement("p");
-              head.className = "syncit-module-quiz-summary";
-              var extra =
-                totalMod > graded
-                  ? " This module has " + String(totalMod) + " questions in total."
-                  : "";
-              head.textContent =
-                "You got " + String(correct) + " out of " + String(graded) + " correct." + extra;
-              quizFeedback.appendChild(head);
-              var ul = document.createElement("ul");
-              ul.className = "syncit-module-quiz-result-list";
-              results.forEach(function (r) {
-                var li = document.createElement("li");
-                li.className =
-                  "syncit-module-quiz-result " +
-                  (r.correct ? "syncit-module-quiz-result--ok" : "syncit-module-quiz-result--no");
-                var title = document.createElement("p");
-                title.className = "syncit-module-quiz-result-title";
-                title.textContent = r.correct ? "Correct" : "Incorrect";
-                var fb = document.createElement("p");
-                fb.className = "syncit-module-quiz-result-feedback";
-                fb.textContent = r.feedback || "";
-                li.appendChild(title);
-                li.appendChild(fb);
-                ul.appendChild(li);
-              });
-              quizFeedback.appendChild(ul);
-              var sid = o.body && o.body.submissionId;
-              if (sid && quizResultUrlPrefix) {
+              var allCorrect = graded > 0 && correct === graded;
+              showResultFeedback(quizFeedback, results, summary);
+              var submissionId = o.body && o.body.submissionId;
+              if (submissionId && quizResultUrlPrefix && quizFeedback) {
                 var nav = document.createElement("p");
                 nav.className = "syncit-module-quiz-results-link-wrap";
                 var link = document.createElement("a");
                 link.className = "syncit-module-quiz-results-page-link";
-                link.href = quizResultUrlPrefix + encodeURIComponent(sid);
+                link.href = quizResultUrlPrefix + encodeURIComponent(submissionId);
                 link.textContent = "Open full results page";
                 nav.appendChild(link);
                 quizFeedback.appendChild(nav);
               }
-              quizFeedback.hidden = false;
-              scheduleProgressSave();
+              if (allCorrect) {
+                markSectionCompleted(current);
+                scheduleProgressSave();
+                updateButtons();
+              } else {
+                setInlineError(
+                  quizError,
+                  "Answer correctly to complete this lesson, then try again."
+                );
+              }
             })
             .catch(function () {
-              quizSubmit.disabled = false;
-              quizStatus.textContent = "";
-              setQuizError("Network error while submitting answers.");
+              if (quizSubmitBtn) {
+                quizSubmitBtn.disabled = false;
+              }
+              if (quizStatus) {
+                quizStatus.textContent = "";
+              }
+              setInlineError(quizError, "Network error while submitting quiz.");
             });
-        });
+          });
+        }
 
-        loadQuestions();
+        loadAllQuestions();
       })();
     </script>
   </body>
