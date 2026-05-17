@@ -257,10 +257,15 @@ def build_resume_snapshot(
     if not section_title:
         return {"available": False}
 
+    seen = list(doc.get("sectionIdsSeen") or [])
+    completed = list(doc.get("sectionIdsCompleted") or [])
+    lesson_step = "quiz" if sid in seen and sid not in completed else "read"
+
     return {
         "available": True,
         "moduleId": mid,
         "sectionId": sid,
         "moduleTitle": str(module.get("title") or "").strip(),
         "sectionTitle": section_title,
+        "lessonStep": lesson_step,
     }

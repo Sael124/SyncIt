@@ -135,6 +135,21 @@ class ProgressServiceTests(unittest.TestCase):
         snap = build_resume_snapshot(progress, modules, user_id=ObjectId())
         self.assertFalse(snap.get("available"))
 
+    def test_build_resume_snapshot_suggests_quiz_when_section_seen_not_completed(self):
+        uid = ObjectId()
+        progress = MagicMock()
+        progress.find_one.return_value = {
+            "userId": uid,
+            "moduleId": "devops-intro",
+            "lastSectionId": "devops-overview",
+            "sectionIdsSeen": ["devops-overview"],
+            "sectionIdsCompleted": [],
+        }
+        modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        snap = build_resume_snapshot(progress, modules, user_id=uid)
+        self.assertTrue(snap.get("available"))
+        self.assertEqual(snap.get("lessonStep"), "quiz")
+
 
 class StudentProgressApiTests(unittest.TestCase):
     def setUp(self):

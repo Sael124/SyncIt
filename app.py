@@ -449,6 +449,9 @@ def create_app(
             return _html_no_cache("dashboard_student.html")
 
         initial_section_id = (request.args.get("section") or "").strip()
+        initial_lesson_step = (request.args.get("step") or "").strip().lower()
+        if initial_lesson_step not in ("read", "practice", "quiz"):
+            initial_lesson_step = ""
 
         _try_resolve_learning_progress_collection()
         user, _ = _load_current_user_and_profile()
@@ -497,6 +500,7 @@ def create_app(
                 answers_api_url=url_for("api_student_module_answers", module_id=module_id),
                 quiz_result_url_prefix=quiz_result_url_prefix,
                 initial_section_id=initial_section_id,
+                initial_lesson_step=initial_lesson_step,
                 progress_save_url=url_for("api_student_learning_progress"),
             )
         )
@@ -1021,17 +1025,20 @@ def create_app(
                 user_id=user_doc["_id"],
             )
             if snap.get("available"):
+                resume_kwargs: dict[str, str] = {
+                    "module_id": snap["moduleId"],
+                    "section": snap["sectionId"],
+                }
+                lesson_step = str(snap.get("lessonStep") or "").strip().lower()
+                if lesson_step in ("practice", "quiz"):
+                    resume_kwargs["step"] = lesson_step
                 resume_payload = {
                     "available": True,
                     "moduleId": snap["moduleId"],
                     "sectionId": snap["sectionId"],
                     "moduleTitle": snap["moduleTitle"],
                     "sectionTitle": snap["sectionTitle"],
-                    "resumeHref": url_for(
-                        "student_module_page",
-                        module_id=snap["moduleId"],
-                        section=snap["sectionId"],
-                    ),
+                    "resumeHref": url_for("student_module_page", **resume_kwargs),
                 }
             progress_snapshot = build_student_learning_progress_payload(
                 learning_progress_coll,

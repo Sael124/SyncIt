@@ -213,7 +213,7 @@ jobs:
             -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}')" = "200"
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("sectionsCompletedCount")==1, d'
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
-          # Per-section practice questions (read → practice → quiz lesson flow).
+          # Per-section practice questions (stacked lesson: read, practice, quiz on one page).
           PRACTICE_JSON="$(mktemp)"
           curl -fsS -c "$CJ" -b "$CJ" \
             "${BASE}/api/student/modules/syncit-vision/questions?sectionId=vision-problem&questionRole=practice" \
@@ -229,7 +229,34 @@ jobs:
             -H "Content-Type: application/json" \
             -d "{\"answers\":[{\"questionId\":\"${QID}\",\"selectedOptionId\":\"a\"}]}" \
             | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("summary") or {}).get("allCorrect") is True, d'
-          rm -f "$PRACTICE_JSON" "$CJ"
+          rm -f "$PRACTICE_JSON"
+          # Stacked lesson page: reading + practice + quiz visible (no hidden practice pane).
+          LEARN_HTML="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/learn/devops-intro" -o "$LEARN_HTML"
+          python -c 'import sys; h=open(sys.argv[1],"rb").read(); assert b"lesson-read-block" in h, h[:500]; assert b"lesson-practice-block" in h; assert b"lesson-quiz-block" in h; assert b"id=\"quiz-list\"" in h; assert b"lesson-pane-practice\" hidden" not in h.lower(), h[:800]'
+          QUIZ_JSON="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" \
+            "${BASE}/api/student/modules/devops-intro/questions?sectionId=devops-overview&questionRole=quiz" \
+            -o "$QUIZ_JSON"
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); qs=d.get("questions") or []; assert len(qs)>=1, d; assert qs[0].get("sectionId")=="devops-overview", d; assert qs[0].get("questionRole")=="quiz", d' "$QUIZ_JSON"
+          rm -f "$QUIZ_JSON" "$LEARN_HTML"
+          # Resume after a visit (not completed) should deep-link to quiz (?step=quiz).
+          CJ2="$(mktemp)"
+          EMAIL2="smoke-resume-quiz@example.com"
+          curl -s -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d "{\"userName\":\"smokeres\",\"email\":\"${EMAIL2}\",\"password\":\"${PASS}\"}" >/dev/null
+          curl -fsS -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${EMAIL2}\",\"password\":\"${PASS}\"}" >/dev/null
+          curl -fsS -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" \
+            -d '{"moduleId":"devops-intro","sectionId":"devops-pipeline"}' >/dev/null
+          RESUME_HREF="$(curl -fsS -c "$CJ2" -b "$CJ2" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); r=d.get("resume") or {}; assert r.get("available"), d; h=r.get("resumeHref") or ""; assert "devops-pipeline" in h, h; assert "step=quiz" in h, h; print(h)')"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ2" -b "$CJ2" "${RESUME_HREF}")" = "200"
+          curl -fsS -c "$CJ2" -b "$CJ2" "${RESUME_HREF}" | python -c 'import sys; h=sys.stdin.buffer.read(); assert b"lesson-quiz-block" in h, h[:500]'
+          rm -f "$CJ2"
+          rm -f "$CJ"
 
       - name: Smoke check admin student analytics APIs (Mongo-backed)
         env:
@@ -279,7 +306,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **admin student analytics** smoke (\`/api/admin/students/<id>/analytics\`, learner 403), per-section practice questions + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **stacked lesson page** (\`lesson-practice-block\` + \`lesson-quiz-block\`, per-section quiz API), **resume deep-link** (\`step=quiz\` after in-progress section), **admin student analytics** smoke, practice + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -372,7 +399,7 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\`, \`test_learning_questions\`, quiz score QA) and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Mongo-backed entity QA + lesson APIs + admin analytics run in **smoke**."
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\` incl. resume \`lessonStep\`, \`test_learning_questions\`, quiz score QA) and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Mongo-backed entity QA + stacked lesson page + resume \`step=quiz\` + admin analytics run in **smoke**."
             echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`app_core/learning/progress_service.py\`, \`app_core/learning/admin_analytics_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"

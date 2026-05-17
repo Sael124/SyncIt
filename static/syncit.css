@@ -1843,6 +1843,7 @@ body.syncit.syncit-student-body {
 }
 
 .syncit-lesson-step {
+  font-family: inherit;
   font-size: 0.82rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -1852,6 +1853,19 @@ body.syncit.syncit-student-body {
   border-radius: 999px;
   border: 1px solid var(--syncit-border);
   background: var(--syncit-surface-raised);
+  cursor: pointer;
+}
+
+.syncit-lesson-step:hover:not(.is-active) {
+  border-color: var(--syncit-accent);
+  color: var(--syncit-text);
+}
+
+.syncit-lesson-quick-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.25rem;
 }
 
 .syncit-lesson-step.is-active {
@@ -1865,8 +1879,14 @@ body.syncit.syncit-student-body {
   border-color: rgba(110, 231, 160, 0.45);
 }
 
-.syncit-lesson-pane {
-  margin-bottom: 1.25rem;
+.syncit-lesson-pane,
+.syncit-lesson-block {
+  margin-bottom: 1.75rem;
+}
+
+.syncit-lesson-block--questions {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--syncit-border);
 }
 
 .syncit-lesson-hint {
