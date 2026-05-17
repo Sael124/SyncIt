@@ -378,6 +378,37 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"syncit-theme-checkbox", response.data)
         self.assertIn(b"syncit.css", response.data)
+        self.assertIn(b"syncit-app-nav", response.data)
+        self.assertIn(b"My Learning", response.data)
+        self.assertIn(b"Quiz results", response.data)
+        self.assertIn(b'id="btn-logout"', response.data)
+
+    def test_admin_dashboard_includes_role_nav(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "navadmin",
+                "email": "navadmin@example.com",
+                "passwordHash": hash_password("AdminPass999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "navadmin@example.com", "password": "AdminPass999!"},
+        )
+        response = self.client.get("/dashboard/admin")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"syncit-app-nav", response.data)
+        self.assertIn(b"Admin Portal", response.data)
+        self.assertIn(b"Registered Users", response.data)
+        self.assertIn(b'id="dash-logout"', response.data)
+
+    def test_login_page_has_no_app_nav(self):
+        response = self.client.get("/login")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b"syncit-app-nav", response.data)
 
     def test_login_normalizes_lecturer_to_admin(self):
         from app_core.user_service import hash_password

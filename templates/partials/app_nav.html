@@ -1,0 +1,41 @@
+{% if syncit_nav %}
+<nav class="syncit-app-nav" aria-label="Main navigation">
+  <div class="syncit-app-nav-inner">
+    <p class="syncit-app-nav-brand">{{ syncit_nav.portal_title }}</p>
+    <ul class="syncit-app-nav-links" role="list">
+      {% for item in syncit_nav.nav_items %}
+      <li class="syncit-app-nav-item">
+        <a
+          class="syncit-app-nav-link{% if item.active %} is-active{% endif %}"
+          href="{{ item.href }}"
+          data-nav-id="{{ item.id }}"
+          {% if item.active %}aria-current="page"{% endif %}
+          {% if item.get('open_profile') %}data-syncit-open-profile="1"{% endif %}
+        >
+          <span class="syncit-app-nav-icon {{ item.icon }}" aria-hidden="true"></span>
+          <span class="syncit-app-nav-label">{{ item.label }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="syncit-app-nav-actions">
+      {% if syncit_nav.show_theme_toggle %}
+      <span class="syncit-theme-slot syncit-app-nav-theme">{% include 'partials/theme_toggle.html' %}</span>
+      {% endif %}
+      <button
+        type="button"
+        class="syncit-app-nav-logout syncit-nav-logout-btn"
+        id="{{ syncit_nav.logout_button_id }}"
+      >
+        <span>Log out</span>
+        <span class="syncit-app-nav-logout-icon" aria-hidden="true"></span>
+      </button>
+    </div>
+  </div>
+</nav>
+<script>
+  window.SYNCIT_LOGOUT_URL = {{ url_for("session_logout") | tojson }};
+  window.SYNCIT_INDEX_URL = {{ url_for("index") | tojson }};
+</script>
+<script src="{{ url_for('static', filename='syncit-nav.js') }}"></script>
+{% endif %}

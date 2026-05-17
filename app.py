@@ -69,6 +69,7 @@ from app_core.theme_preference import (
     set_user_theme,
     theme_from_profile,
 )
+from app_core.nav_context import build_syncit_nav, resolve_active_nav
 from app_core.user_service import (
     DEFAULT_REGISTRATION_ROLE,
     PRIVILEGED_ROLES,
@@ -372,12 +373,37 @@ def create_app(
             return True
         return fallback_allowed
 
-    def _html_no_cache(template: str):
+    def _html_no_cache(template: str, **template_context):
         """Send HTML with cache disabled so template edits show up immediately."""
-        response = make_response(render_template(template))
+        response = make_response(render_template(template, **template_context))
         response.headers["Cache-Control"] = "no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
         return response
+
+    @app.context_processor
+    def inject_syncit_nav():
+        if not _session_email():
+            return {"syncit_nav": None, "syncit_nav_body_class": ""}
+        role = _current_role()
+        profile_flag = (request.args.get("profile") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        active = resolve_active_nav(
+            request.endpoint,
+            role_key=role,
+            profile_query=profile_flag,
+        )
+        is_staff = role in PRIVILEGED_ROLES
+        nav = build_syncit_nav(
+            role_key=role,
+            active_nav=active,
+            url_for=url_for,
+            has_users_read=_has_permission("users.read") if is_staff else False,
+        )
+        body_class = (nav or {}).get("body_class", "") if nav else ""
+        return {"syncit_nav": nav, "syncit_nav_body_class": body_class}
 
     def _redirect_to_login():
         return redirect(url_for("login_page"))
