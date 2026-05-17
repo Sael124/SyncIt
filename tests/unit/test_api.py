@@ -724,8 +724,9 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Sections", response.data)
         self.assertIn(b"Previous", response.data)
         self.assertIn(b"Next", response.data)
-        self.assertIn(b"Overview", response.data)
-        self.assertIn(b"Check your knowledge", response.data)
+        # Built-in devops-intro first section title (was "Overview" in older seeds).
+        self.assertIn(b"Why DevOps matters for you", response.data)
+        self.assertIn(b"Practice questions", response.data)
         stored = self.collection.find_one({"email": "modulestu@example.com"}) or {}
         recent = stored.get("recentModules") or []
         self.assertGreaterEqual(len(recent), 1)
