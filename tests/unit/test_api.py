@@ -336,6 +336,33 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Log in", response.data)
         self.assertIn(b"/api/session/login", response.data)
+        self.assertIn(b"syncit_theme", response.data)
+        self.assertIn(b"syncit-theme-checkbox", response.data)
+        self.assertIn(b"syncit.css", response.data)
+
+    def test_theme_stylesheet_served(self):
+        response = self.client.get("/static/syncit-theme.css")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"syncit-theme-toggle", response.data)
+        self.assertIn(b"data-theme", response.data)
+
+    def test_student_dashboard_includes_theme_toggle(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "themeuser",
+                "email": "themeuser@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "themeuser@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/dashboard/student")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"syncit-theme-checkbox", response.data)
+        self.assertIn(b"syncit.css", response.data)
 
     def test_login_normalizes_lecturer_to_admin(self):
         from app_core.user_service import hash_password

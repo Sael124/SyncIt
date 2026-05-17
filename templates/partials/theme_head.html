@@ -1,0 +1,17 @@
+<script>
+  (function () {
+    var theme = "dark";
+    var cookieMatch = document.cookie.match(/(?:^|;\s*)syncit_theme=(dark|light)(?:;|$)/);
+    if (cookieMatch) {
+      theme = cookieMatch[1];
+    } else {
+      try {
+        var stored = localStorage.getItem("syncit_theme");
+        if (stored === "light" || stored === "dark") {
+          theme = stored;
+        }
+      } catch (err) {}
+    }
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>

@@ -3,8 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>Admin dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=22" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=29" />
   </head>
   <body class="syncit syncit-admin-body">
     <div class="syncit-admin-shell">
@@ -27,6 +28,7 @@
             </p>
           </div>
           <div class="syncit-admin-page-actions">
+            <span class="syncit-theme-slot">{% include 'partials/theme_toggle.html' %}</span>
             <button type="button" class="syncit-admin-btn-secondary" id="btn-profile">Profile</button>
             <button type="button" class="syncit-register-submit syncit-student-logout" id="dash-logout">Log out</button>
           </div>
@@ -967,5 +969,6 @@
         });
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>
