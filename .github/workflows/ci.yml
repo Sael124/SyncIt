@@ -63,7 +63,7 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          # app_core (incl. learning history schema/service), tests/, and setup bootstrap.
+          # Top-level modules + tests/ (learning modules, quiz, progress tracking, recent-modules QA, etc.).
           python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
           python -c "from app_core.learning.history_schema import learning_history_validator; from app_core.learning.history_service import list_learning_history"
 
@@ -74,7 +74,7 @@ jobs:
           {
             echo "### Build"
             echo ""
-            echo "Build/compile step passed on Python **3.12** (incl. learning history schema/service and tests)."
+            echo "Build/compile step passed on Python **3.12** (incl. learning history)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -98,7 +98,403 @@ jobs:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       SESSION_LIFETIME_HOURS: "24"
       PORT: "8001"
-      MONGO_URI: mongodb://127.0.0.1:27017
+      MONGO_URI: "mongodb://127.0.0.1:27017"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: "3.12"
+          allow-prereleases: false
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python --version
+          python -m pip install --upgrade pip
+          pip install --progress-bar off -r requirements.txt
+          pip check
+
+      - name: Wait for MongoDB
+        run: |
+          python - <<'PY'
+          import os, time
+          from pymongo import MongoClient
+          uri = os.environ["MONGO_URI"]
+          for i in range(45):
+              try:
+                  MongoClient(uri, serverSelectionTimeoutMS=1500).admin.command("ping")
+                  print("MongoDB is ready.")
+                  break
+              except Exception:
+                  time.sleep(1)
+          else:
+              raise SystemExit("MongoDB did not become ready in time.")
+          PY
+
+      - name: Initialize SincIt database (collections + seed)
+        env:
+          REFRESH_LEARNING_QUESTIONS: "1"
+        run: python setup_sincit_db.py
+
+      - name: QA — entity creation & relationship integrity (Mongo)
+        env:
+          RUN_ENTITY_QA: "1"
+        run: python -m unittest tests.qa.test_entity_integrity_qa.MongoEntityIntegrityQATests -v -b
+
+      - name: QA — recently accessed modules (in-memory)
+        run: python -m unittest tests.qa.test_recent_modules_qa -v -b
+
+      - name: QA — learning history accuracy and completeness (in-memory)
+        run: python -m unittest tests.qa.test_learning_history_qa -v -b
+
+      - name: Start server in background
+        run: |
+          nohup python main.py > server.log 2>&1 &
+          echo $! > server.pid
+
+      - name: Wait for server to listen
+        run: |
+          for i in {1..30}; do
+            if curl -fsS "http://127.0.0.1:${PORT}/" >/dev/null; then
+              echo "Server is up."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Server did not start in time."
+          exit 1
+
+      - name: Smoke check core routes
+        run: |
+          BASE="http://127.0.0.1:${PORT}"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/session/me")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/modules")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/recent-modules")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/learning-history")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/home")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/learning-progress")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" -d '{"moduleId":"devops-intro","sectionId":"devops-overview"}')" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
+            -H "Content-Type: application/json" -d '{"answers":[]}')" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/health/db")" = "200"
+          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "learning_progress" in c, d; assert "learning_history" in c, d; assert "learning_question_attempts" in c, d; assert "learning_quiz_results" in c, d; assert "roles" in c and "user_roles" in c and "role_permissions" in c and "user_profiles" in c and "audit_logs" in c, d'
+          # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/learn/devops-intro")" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/quiz-results")" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/quiz-results")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/admin/students/507f1f77bcf86cd799439011/analytics")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/admin/students/507f1f77bcf86cd799439011/quiz-results/507f1f77bcf86cd799439012")" = "401"
+
+      - name: Smoke check learner progress and lesson APIs (Mongo-backed)
+        run: |
+          BASE="http://127.0.0.1:${PORT}"
+          export BASE
+          CJ="$(mktemp)"
+          EMAIL="smoke-progress@example.com"
+          PASS="StrongPass123"
+          curl -s -c "$CJ" -b "$CJ" -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d "{\"userName\":\"smokeprog\",\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+          curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+          # Visiting a section records position but does not count as a completed lesson.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" \
+            -d '{"moduleId":"devops-intro","sectionId":"devops-overview"}')" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("lessonsCompleted")==0, d'
+          # Completing a lesson requires sectionCompleted (e.g. after quiz), not a mere visit.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" \
+            -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}')" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("sectionsCompletedCount")==1, d'
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
+          # Per-section practice + quiz APIs (devops-intro). Use curl + heredoc Python (shell breaks on ['id'] in -c '').
+          PRACTICE_JSON="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" \
+            "${BASE}/api/student/modules/devops-intro/questions?sectionId=devops-overview&questionRole=practice" \
+            -o "$PRACTICE_JSON"
+          QID="$(python3 - "$PRACTICE_JSON" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              data = json.load(fh)
+          qs = data.get("questions") or []
+          assert len(qs) >= 1, data
+          row = qs[0]
+          assert row.get("sectionId") == "devops-overview", row
+          assert row.get("questionRole") == "practice", row
+          print(row["id"])
+          PY
+          )"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST \
+            "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
+            -H "Content-Type: application/json" \
+            -d "{\"answers\":[{\"questionId\":\"${QID}\",\"selectedOptionId\":\"a\"}]}")" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" -X POST \
+            "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
+            -H "Content-Type: application/json" \
+            -d "{\"answers\":[{\"questionId\":\"${QID}\",\"selectedOptionId\":\"a\"}]}" \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); assert (d.get('summary') or {}).get('allCorrect') is True, d"
+          QUIZ_JSON="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" \
+            "${BASE}/api/student/modules/devops-intro/questions?sectionId=devops-overview&questionRole=quiz" \
+            -o "$QUIZ_JSON"
+          python3 - "$QUIZ_JSON" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              data = json.load(fh)
+          qs = data.get("questions") or []
+          assert len(qs) >= 1, data
+          row = qs[0]
+          assert row.get("sectionId") == "devops-overview", row
+          assert row.get("questionRole") == "quiz", row
+          PY
+          rm -f "$PRACTICE_JSON" "$QUIZ_JSON"
+          # Stacked lesson page: reading + practice + quiz visible (no hidden practice pane).
+          LEARN_HTML="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/learn/devops-intro" -o "$LEARN_HTML"
+          python3 - "$LEARN_HTML" <<'PY'
+          import sys
+
+          with open(sys.argv[1], "rb") as fh:
+              h = fh.read()
+          assert b"lesson-read-block" in h, h[:500]
+          assert b"lesson-practice-block" in h
+          assert b"lesson-quiz-block" in h
+          assert b'id="quiz-list"' in h
+          assert b'lesson-pane-practice" hidden' not in h.lower(), h[:800]
+          PY
+          rm -f "$LEARN_HTML"
+          # Resume after a visit (not completed) should deep-link to quiz (?step=quiz).
+          CJ2="$(mktemp)"
+          EMAIL2="smoke-resume-quiz@example.com"
+          curl -s -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d "{\"userName\":\"smokeres\",\"email\":\"${EMAIL2}\",\"password\":\"${PASS}\"}" >/dev/null
+          curl -fsS -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${EMAIL2}\",\"password\":\"${PASS}\"}" >/dev/null
+          curl -fsS -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" \
+            -d '{"moduleId":"devops-intro","sectionId":"devops-pipeline"}' >/dev/null
+          RESUME_JSON="$(mktemp)"
+          curl -fsS -c "$CJ2" -b "$CJ2" "${BASE}/api/student/home" -o "$RESUME_JSON"
+          RESUME_HREF="$(python3 - "$RESUME_JSON" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              home = json.load(fh)
+          r = home.get("resume") or {}
+          assert r.get("available"), home
+          href = r.get("resumeHref") or ""
+          assert "devops-pipeline" in href, href
+          assert "step=quiz" in href, href
+          print(href)
+          PY
+          )"
+          RESUME_URL="${RESUME_HREF}"
+          if [[ "$RESUME_URL" != http* ]]; then
+            RESUME_URL="${BASE}${RESUME_HREF}"
+          fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ2" -b "$CJ2" "${RESUME_URL}")" = "200"
+          curl -fsS -c "$CJ2" -b "$CJ2" "${RESUME_URL}" \
+            | python3 -c "import sys; h=sys.stdin.buffer.read(); assert b'lesson-quiz-block' in h, h[:500]"
+          rm -f "$RESUME_JSON"
+          rm -f "$CJ2"
+          rm -f "$CJ"
+
+      - name: Smoke check admin student analytics APIs (Mongo-backed)
+        env:
+          DEFAULT_ADMIN_EMAIL: admin@sincit.local
+          DEFAULT_ADMIN_PASSWORD: ChangeMe123!
+        run: |
+          BASE="http://127.0.0.1:${PORT}"
+          ADMIN_CJ="$(mktemp)"
+          STU_EMAIL="smoke-admin-analytics@example.com"
+          STU_PASS="StrongPass123"
+          export STU_EMAIL
+          curl -s -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d "{\"userName\":\"smokeadmstu\",\"email\":\"${STU_EMAIL}\",\"password\":\"${STU_PASS}\"}" >/dev/null
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${DEFAULT_ADMIN_EMAIL}\",\"password\":\"${DEFAULT_ADMIN_PASSWORD}\"}" >/dev/null
+          STU_ID="$(curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/users" | python -c 'import json,sys,os; users=(json.load(sys.stdin).get("users") or []); email=os.environ["STU_EMAIL"].lower(); row=next((u for u in users if (u.get("email") or "").lower()==email), None); assert row and row.get("id"), users; print(row["id"])')"
+          export STU_ID
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$ADMIN_CJ" -b "$ADMIN_CJ" \
+            "${BASE}/api/admin/students/${STU_ID}/analytics")" = "200"
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/students/${STU_ID}/analytics" | python -c 'import json,sys; d=json.load(sys.stdin); assert "student" in d and "progress" in d and "quizResults" in d, d; assert d["student"]["email"].lower()==__import__("os").environ["STU_EMAIL"].lower(), d'
+          LEARNER_CJ="$(mktemp)"
+          curl -fsS -c "$LEARNER_CJ" -b "$LEARNER_CJ" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${STU_EMAIL}\",\"password\":\"${STU_PASS}\"}" >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$LEARNER_CJ" -b "$LEARNER_CJ" \
+            "${BASE}/api/admin/students/${STU_ID}/analytics")" = "403"
+          rm -f "$ADMIN_CJ" "$LEARNER_CJ"
+
+      - name: Show server log on failure
+        if: failure()
+        run: |
+          echo "===== server.log ====="
+          cat server.log || true
+
+      - name: Stop server
+        if: always()
+        run: |
+          if [ -f server.pid ]; then
+            kill "$(cat server.pid)" 2>/dev/null || true
+          fi
+
+      - name: Smoke summary
+        if: success()
+        run: |
+          {
+            echo "### Smoke run"
+            echo ""
+            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, **learning-history QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **stacked lesson page** (\`lesson-practice-block\` + \`lesson-quiz-block\`, per-section quiz API), **resume deep-link** (\`step=quiz\` after in-progress section), **admin student analytics** smoke, practice + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
+            echo ""
+            echo "Commit: \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Unit tests (Python 3.12)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: build
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      # Match app defaults so tests behave like local dev (session lifetime, etc.).
+      SESSION_LIFETIME_HOURS: "24"
+      # Placeholder Atlas-style URI — unit tests do not connect; satisfies import of main/wsgi.
+      MONGO_URI: "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: "3.12"
+          allow-prereleases: false
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python --version
+          python -m pip install --upgrade pip
+          pip install --progress-bar off -r requirements.txt
+          pip install --progress-bar off coverage
+          pip check
+
+      - name: Unit tests — learning history (BSPMT3-102)
+        env:
+          MONGO_URI: "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI"
+        run: |
+          python -m unittest -v -b \
+            tests.unit.test_learning_history_schema \
+            tests.unit.test_learning_history_service \
+            tests.unit.test_learning_history_logging
+
+      - name: Run unit tests (exclude integration suites)
+        env:
+          MONGO_URI: "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI"
+        run: |
+          python - <<'PY'
+          import os
+          import pathlib
+          import subprocess
+          import sys
+
+          os.environ.setdefault(
+              "MONGO_URI",
+              "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI",
+          )
+
+          tests_dir = pathlib.Path("tests")
+          modules = []
+          for path in sorted(tests_dir.rglob("test_*.py")):
+              if path.name.endswith("_integration.py"):
+                  continue
+              if "qa" in path.parts:
+                  continue
+              rel = path.relative_to(tests_dir).with_suffix("")
+              modules.append("tests." + ".".join(rel.parts))
+
+          if not modules:
+              raise SystemExit("No unit test modules found.")
+
+          cmd = [sys.executable, "-m", "unittest", "-v", "-b", *modules]
+          raise SystemExit(subprocess.call(cmd))
+          PY
+
+      - name: Coverage gate for core unit-tested modules
+        env:
+          MONGO_URI: "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI"
+        run: |
+          coverage run --data-file=.coverage.unit -m unittest -v -b \
+            tests.unit.test_db \
+            tests.unit.test_learning_modules_service \
+            tests.unit.test_learning_progress \
+            tests.unit.test_admin_analytics_service \
+            tests.unit.test_admin_student_analytics \
+            tests.unit.test_entrypoints
+          coverage report --data-file=.coverage.unit \
+            --include="app_core/db.py,app_core/learning/modules_service.py,app_core/learning/progress_service.py,app_core/learning/admin_analytics_service.py,main.py,wsgi.py" \
+            --show-missing --skip-empty --fail-under=75
+
+      - name: Job summary
+        if: success()
+        run: |
+          {
+            echo "### Unit tests"
+            echo ""
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\` incl. resume \`lessonStep\`, \`test_learning_questions\`, quiz score QA) and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Mongo-backed entity QA + stacked lesson page + resume \`step=quiz\` + admin analytics run in **smoke**."
+            echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`app_core/learning/progress_service.py\`, \`app_core/learning/admin_analytics_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
+            echo ""
+            echo "Commit: \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  integration:
+    name: Integration tests (Mongo-backed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: build
+
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+
+    env:
+      CI: "true"
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      SESSION_LIFETIME_HOURS: "24"
+      MONGO_URI: "mongodb://127.0.0.1:27017"
 
     steps:
       - name: Checkout repository
@@ -141,217 +537,6 @@ jobs:
       - name: Initialize SincIt database (collections + seed)
         run: python setup_sincit_db.py
 
-      - name: QA — entity creation & relationship integrity (Mongo)
-        env:
-          RUN_ENTITY_QA: "1"
-        run: python -m unittest tests.qa.test_entity_integrity_qa.MongoEntityIntegrityQATests -v -b
-
-      - name: QA — recently accessed modules (in-memory)
-        run: python -m unittest tests.qa.test_recent_modules_qa -v -b
-
-      - name: QA — learning history accuracy and completeness (in-memory)
-        run: python -m unittest tests.qa.test_learning_history_qa -v -b
-
-      - name: Start server in background
-        run: |
-          nohup python main.py > server.log 2>&1 &
-          echo $! > server.pid
-
-      - name: Wait for server to listen
-        run: |
-          for i in {1..30}; do
-            if curl -fsS "http://127.0.0.1:${PORT}/" >/dev/null; then
-              echo "Server is up."
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "Server did not start in time."
-          exit 1
-
-      - name: Smoke check core routes
-        run: |
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/")" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/login")" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/session/me")" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/modules")" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/recent-modules")" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/learning-history")" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/health/db")" = "200"
-          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_questions" in c, d; assert "user_roles" in c and "role_permissions" in c, d'
-          # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/learn/devops-intro")" = "302"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/quiz-results")" = "302"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/student/quiz-results")" = "401"
-          curl -fsS "http://127.0.0.1:${PORT}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "learning_progress" in c, d; assert "learning_history" in c, d; assert "roles" in c and "user_roles" in c and "role_permissions" in c and "user_profiles" in c and "audit_logs" in c, d'
-
-      - name: Show server log on failure
-        if: failure()
-        run: |
-          echo "===== server.log ====="
-          cat server.log || true
-
-      - name: Stop server
-        if: always()
-        run: |
-          if [ -f server.pid ]; then
-            kill "$(cat server.pid)" 2>/dev/null || true
-          fi
-
-      - name: Smoke summary
-        if: success()
-        run: |
-          {
-            echo "### Smoke run"
-            echo ""
-            echo "DB bootstrap, **Mongo entity/relationship QA** (\`MongoEntityIntegrityQATests\`), **recent-modules QA**, **learning-history QA** (\`test_learning_history_qa\`), server startup, MongoDB health (\`/api/health/db\` incl. RBAC collection names), learner HTML redirects, student APIs 401 (modules, recent-modules, learning-history, quiz-results), and core route checks passed on port **${PORT}**."
-            echo ""
-            echo "Commit: \`${{ github.sha }}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  test:
-    name: Unit tests (Python 3.12)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    needs: build
-
-    env:
-      CI: "true"
-      PYTHONUNBUFFERED: "1"
-      PYTHONDONTWRITEBYTECODE: "1"
-      PIP_DISABLE_PIP_VERSION_CHECK: "1"
-      # Match app defaults so tests behave like local dev (session lifetime, etc.).
-      SESSION_LIFETIME_HOURS: "24"
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6.0.2
-        with:
-          fetch-depth: 1
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v6.2.0
-        with:
-          python-version: "3.12"
-          allow-prereleases: false
-          cache: pip
-          cache-dependency-path: requirements.txt
-
-      - name: Install dependencies
-        run: |
-          python --version
-          python -m pip install --upgrade pip
-          pip install --progress-bar off -r requirements.txt
-          pip install --progress-bar off coverage
-          pip check
-
-      - name: Unit tests — learning history (BSPMT3-102)
-        run: |
-          python -m unittest -v -b \
-            tests.unit.test_learning_history_schema \
-            tests.unit.test_learning_history_service \
-            tests.unit.test_learning_history_logging
-
-      - name: Run unit tests (exclude integration suites)
-        run: |
-          python - <<'PY'
-          import pathlib
-          import subprocess
-          import sys
-
-          tests_dir = pathlib.Path("tests")
-          modules = []
-          for path in sorted(tests_dir.rglob("test_*.py")):
-              if path.name.endswith("_integration.py"):
-                  continue
-              # In-memory QA suites run in the smoke job (Mongo QA + module/history QA).
-              if "qa" in path.parts:
-                  continue
-              rel = path.relative_to(tests_dir).with_suffix("")
-              modules.append("tests." + ".".join(rel.parts))
-
-          if not modules:
-              raise SystemExit("No unit test modules found.")
-
-          cmd = [sys.executable, "-m", "unittest", "-v", "-b", *modules]
-          raise SystemExit(subprocess.call(cmd))
-          PY
-
-      - name: Coverage gate for core unit-tested modules
-        run: |
-          coverage run --data-file=.coverage.unit -m unittest -v -b tests.unit.test_db tests.unit.test_learning_modules_service tests.unit.test_entrypoints
-          coverage report --data-file=.coverage.unit --include="app_core/db.py,app_core/learning/modules_service.py,main.py,wsgi.py" --show-missing --skip-empty --fail-under=75
-
-      - name: Job summary
-        if: success()
-        run: |
-          {
-            echo "### Unit tests"
-            echo ""
-            echo "Python **3.12** — passed; dedicated **learning-history** step (\`test_learning_history_*\`, \`test_learning_history_qa\`) plus full unit discovery. \`test_*_integration.py\` suites run in **integration**. Other in-memory QA: \`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`. Mongo entity QA + learning-history QA run in **smoke**."
-            echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
-            echo ""
-            echo "Commit: \`${{ github.sha }}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  integration:
-    name: Integration tests (Mongo-backed)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    needs: build
-
-    services:
-      mongo:
-        image: mongo:7
-        ports:
-          - 27017:27017
-
-    env:
-      CI: "true"
-      PYTHONUNBUFFERED: "1"
-      PYTHONDONTWRITEBYTECODE: "1"
-      PIP_DISABLE_PIP_VERSION_CHECK: "1"
-      SESSION_LIFETIME_HOURS: "24"
-      MONGO_URI: mongodb://127.0.0.1:27017
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6.0.2
-        with:
-          fetch-depth: 1
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v6.2.0
-        with:
-          python-version: "3.12"
-          allow-prereleases: false
-          cache: pip
-          cache-dependency-path: requirements.txt
-
-      - name: Install dependencies
-        run: |
-          python --version
-          python -m pip install --upgrade pip
-          pip install --progress-bar off -r requirements.txt
-          pip check
-
-      - name: Wait for MongoDB
-        run: |
-          python - <<'PY'
-          import os, time
-          from pymongo import MongoClient
-          uri = os.environ["MONGO_URI"]
-          for i in range(45):
-              try:
-                  MongoClient(uri, serverSelectionTimeoutMS=1500).admin.command("ping")
-                  print("MongoDB is ready.")
-                  break
-              except Exception:
-                  time.sleep(1)
-          else:
-              raise SystemExit("MongoDB did not become ready in time.")
-          PY
-
       - name: Run integration tests
         run: |
           python - <<'PY'
@@ -378,7 +563,7 @@ jobs:
           {
             echo "### Integration tests"
             echo ""
-            echo "Python **3.12** + MongoDB **7** — all \`test_*_integration.py\` suites under \`tests/integration/\` passed."
+            echo "Python **3.12** + MongoDB **7** — \`setup_sincit_db.py\` then all \`test_*_integration.py\` suites under \`tests/integration/\` passed."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -499,7 +684,6 @@ jobs:
           if not out:
               print("No GITHUB_STEP_SUMMARY; skipping timing table.")
               sys.exit(0)
-
           with open(out, "a", encoding="utf-8") as fh:
               fh.write("### CI job timings\n\n")
               fh.write("| Job | Status | Duration |\n")

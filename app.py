@@ -20,7 +20,6 @@ from werkzeug.utils import secure_filename
 
 from app_core.db import (
     AUDIT_LOGS_COLLECTION,
-    DATABASE_NAME,
     LEARNING_MODULES_COLLECTION,
     LEARNING_QUESTION_ATTEMPTS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
@@ -33,11 +32,17 @@ from app_core.db import (
     USER_ROLES_COLLECTION,
     USERS_COLLECTION,
     MongoConnectionManager,
+    resolve_database_name,
 )
 from bson import ObjectId
 from bson.errors import InvalidId
 
+from app_core.learning.admin_analytics_service import (
+    get_student_analytics_for_admin,
+    get_student_quiz_result_for_admin,
+)
 from app_core.learning.questions_service import (
+    evaluate_practice_answers,
     evaluate_submission,
     get_quiz_result_detail,
     list_questions_for_module,
@@ -56,7 +61,12 @@ from app_core.learning.history_service import (
     log_quiz_submitted,
     log_section_viewed,
 )
-from app_core.learning.progress_service import build_resume_snapshot, upsert_student_section_progress
+from app_core.learning.progress_service import (
+    build_resume_snapshot,
+    build_student_learning_progress_payload,
+    mark_student_section_completed,
+    upsert_student_section_progress,
+)
 from app_core.system_entities import append_audit_log
 from app_core.user_service import (
     DEFAULT_REGISTRATION_ROLE,
@@ -89,9 +99,11 @@ ROLE_FALLBACK_PERMISSIONS = {
 
 # Display titles for learning module ids (aligned with `/learn/<module_id>`).
 LEARNING_MODULE_TITLES = {
+    "syncit-vision": "SYNCIT product vision",
     "devops-intro": "DevOps fundamentals",
     "git-collab": "Git collaboration",
-    "cicd-lab": "CI/CD lab",
+    "cicd-lab": "CI/CD pipeline lab",
+    "platform-mvp": "SYNCIT platform features",
 }
 
 
@@ -434,7 +446,12 @@ def create_app(
         role = _current_role()
         if role not in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_student"))
-        return _html_no_cache("dashboard_admin.html")
+        response = make_response(
+            render_template("dashboard_admin.html", module_titles=LEARNING_MODULE_TITLES)
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return response
 
     @app.route("/learn/<module_id>", methods=["GET"])
     def student_module_page(module_id: str):
@@ -453,6 +470,27 @@ def create_app(
             return _html_no_cache("dashboard_student.html")
 
         initial_section_id = (request.args.get("section") or "").strip()
+        initial_lesson_step = (request.args.get("step") or "").strip().lower()
+        if initial_lesson_step not in ("read", "practice", "quiz"):
+            initial_lesson_step = ""
+
+        _try_resolve_learning_progress_collection()
+        user, _ = _load_current_user_and_profile()
+        if learning_progress_coll is not None and learning_modules_coll is not None and user and user.get("_id"):
+            mid_nav = str(module.get("id") or "").strip()
+            sec_nav = initial_section_id
+            if not sec_nav:
+                secs = module.get("sections") or []
+                if secs:
+                    sec_nav = str((secs[0].get("sectionId") or secs[0].get("id") or "")).strip()
+            if mid_nav and sec_nav:
+                upsert_student_section_progress(
+                    learning_progress_coll,
+                    learning_modules_coll,
+                    user_id=user["_id"],
+                    module_id=mid_nav,
+                    section_id=sec_nav,
+                )
 
         _ph = "0" * 24
         _detail_url = url_for("student_quiz_result_page", submission_id=_ph)
@@ -497,6 +535,7 @@ def create_app(
                 answers_api_url=url_for("api_student_module_answers", module_id=module_id),
                 quiz_result_url_prefix=quiz_result_url_prefix,
                 initial_section_id=initial_section_id,
+                initial_lesson_step=initial_lesson_step,
                 progress_save_url=url_for("api_student_learning_progress"),
             )
         )
@@ -580,7 +619,30 @@ def create_app(
         module = get_published_module(learning_modules_coll, module_id)
         if not module:
             return jsonify({"error": "module not found."}), 404
-        return jsonify(module), 200
+        progress_payload: dict = {
+            "sectionIdsSeen": [],
+            "sectionIdsCompleted": [],
+            "lastSectionId": None,
+        }
+        _try_resolve_learning_progress_collection()
+        active_user, _p = _load_current_user_and_profile()
+        if (
+            active_user
+            and learning_progress_coll is not None
+            and active_user.get("_id") is not None
+        ):
+            row = learning_progress_coll.find_one(
+                {"userId": active_user["_id"], "moduleId": (module_id or "").strip()}
+            )
+            if isinstance(row, dict):
+                progress_payload = {
+                    "sectionIdsSeen": list(row.get("sectionIdsSeen") or []),
+                    "sectionIdsCompleted": list(row.get("sectionIdsCompleted") or []),
+                    "lastSectionId": row.get("lastSectionId"),
+                }
+        payload = dict(module)
+        payload["progress"] = progress_payload
+        return jsonify(payload), 200
 
     @app.route("/api/student/recent-modules", methods=["GET"])
     def api_student_recent_modules():
@@ -665,7 +727,36 @@ def create_app(
         err = _resolve_learning_questions_collections()
         if err:
             return err
-        result = list_questions_for_module(learning_q_coll, module_id)
+        section_id = (request.args.get("sectionId") or "").strip()
+        question_role = (request.args.get("questionRole") or "").strip()
+        result = list_questions_for_module(
+            learning_q_coll,
+            module_id,
+            section_id=section_id or None,
+            question_role=question_role or None,
+        )
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
+    @app.route(
+        "/api/student/modules/<module_id>/sections/<section_id>/practice-check",
+        methods=["POST"],
+    )
+    def api_student_section_practice_check(module_id: str, section_id: str):
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        err = _resolve_learning_questions_collections()
+        if err:
+            return err
+        payload = request.get_json(silent=True) or {}
+        result = evaluate_practice_answers(
+            learning_q_coll,
+            module_id=module_id,
+            section_id=section_id,
+            payload=payload,
+        )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         return jsonify(result["data"]), result["status"]
@@ -678,7 +769,13 @@ def create_app(
         err = _resolve_learning_questions_collections()
         if err:
             return err
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        _try_resolve_learning_progress_collection()
         payload = request.get_json(silent=True) or {}
+        active_user, _p = _load_current_user_and_profile()
+        uid = active_user.get("_id") if active_user else None
         try:
             result = evaluate_submission(
                 learning_q_coll,
@@ -687,6 +784,9 @@ def create_app(
                 user_email=_session_email(),
                 module_id=module_id,
                 payload=payload,
+                progress_collection=learning_progress_coll,
+                user_id=uid,
+                modules_collection=learning_modules_coll,
             )
         except Exception as exc:
             logger.exception("api_student_module_answers failed")
@@ -888,7 +988,8 @@ def create_app(
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         data = result["data"]
-        session.permanent = False
+        remember_me = bool(payload.get("rememberMe"))
+        session.permanent = remember_me
         session["email"] = data["email"]
         session["userName"] = data.get("userName", "")
         session["role"] = data["role"]
@@ -989,33 +1090,69 @@ def create_app(
 
         _try_resolve_learning_progress_collection()
         resume_payload: dict = {"available": False}
-        active_user, _p = _load_current_user_and_profile()
-        if active_user and learning_progress_coll is not None and active_user.get("_id") is not None:
+        progress_snapshot = {
+            "overallProgressPercent": 0,
+            "modulesStarted": 0,
+            "lessonsCompleted": 0,
+            "byModule": [],
+        }
+        user_doc = _user
+        if user_doc and learning_progress_coll is not None and user_doc.get("_id") is not None:
             snap = build_resume_snapshot(
                 learning_progress_coll,
                 learning_modules_coll,
-                user_id=active_user["_id"],
+                user_id=user_doc["_id"],
             )
             if snap.get("available"):
+                resume_kwargs: dict[str, str] = {
+                    "module_id": snap["moduleId"],
+                    "section": snap["sectionId"],
+                }
+                lesson_step = str(snap.get("lessonStep") or "").strip().lower()
+                if lesson_step in ("practice", "quiz"):
+                    resume_kwargs["step"] = lesson_step
                 resume_payload = {
                     "available": True,
                     "moduleId": snap["moduleId"],
                     "sectionId": snap["sectionId"],
                     "moduleTitle": snap["moduleTitle"],
                     "sectionTitle": snap["sectionTitle"],
-                    "resumeHref": url_for(
-                        "student_module_page",
-                        module_id=snap["moduleId"],
-                        section=snap["sectionId"],
-                    ),
+                    "resumeHref": url_for("student_module_page", **resume_kwargs),
                 }
+            progress_snapshot = build_student_learning_progress_payload(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=user_doc["_id"],
+            )
+        elif user_doc and user_doc.get("_id") is not None:
+            progress_snapshot = build_student_learning_progress_payload(
+                None,
+                learning_modules_coll,
+                user_id=user_doc["_id"],
+            )
+
+        by_mid = {row["moduleId"]: row for row in (progress_snapshot.get("byModule") or [])}
+        for module in learning_modules:
+            mid = str(module.get("id") or "").strip()
+            row = by_mid.get(mid) if mid else None
+            if row:
+                module["completionPercent"] = int(row.get("completionPercent") or 0)
+                module["sectionsSeenCount"] = int(row.get("sectionsSeenCount") or 0)
+                module["sectionCount"] = int(row.get("sectionCount") or 0)
+                q = row.get("lastQuizScorePercent")
+                module["quizScorePercent"] = q if isinstance(q, int) else None
+            else:
+                module["completionPercent"] = 0
+                module["sectionsSeenCount"] = 0
+                module["sectionCount"] = 0
+                module["quizScorePercent"] = None
 
         history_rows: list = []
         _try_resolve_learning_history_collection()
-        if learning_history_coll is not None and active_user and active_user.get("_id"):
+        if learning_history_coll is not None and user_doc and user_doc.get("_id"):
             history_result = list_learning_history(
                 learning_history_coll,
-                user_id=active_user["_id"],
+                user_id=user_doc["_id"],
                 user_email=email,
                 limit=LEARNING_HISTORY_DEFAULT_LIMIT,
             )
@@ -1033,21 +1170,22 @@ def create_app(
                     "photoUrl": (profile or {}).get("photoUrl"),
                 },
                 "stats": {
-                    "lessonsCompleted": 0,
-                    "modulesStarted": 0,
+                    "lessonsCompleted": progress_snapshot.get("lessonsCompleted") or 0,
+                    "modulesStarted": progress_snapshot.get("modulesStarted") or 0,
                     "hoursTotal": 0,
                     "streakDays": 0,
                 },
-                "progressPercent": 0,
+                "progressPercent": progress_snapshot.get("overallProgressPercent") or 0,
+                "progress": progress_snapshot,
                 "history": history_rows,
                 "learningModules": learning_modules,
                 "resume": resume_payload,
             }
         )
 
-    @app.route("/api/student/learning-progress", methods=["POST"])
+    @app.route("/api/student/learning-progress", methods=["GET", "POST"])
     def api_student_learning_progress():
-        """Persist last viewed section for the signed-in student (resume / progress tracking)."""
+        """Read aggregated progress (GET) or persist last viewed section (POST)."""
         denied = _learner_session_error()
         if denied:
             return denied
@@ -1060,14 +1198,34 @@ def create_app(
         active_user, _p = _load_current_user_and_profile()
         if not active_user or not active_user.get("_id"):
             return jsonify({"error": "user not found."}), 404
+
+        if request.method == "GET":
+            payload = build_student_learning_progress_payload(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=active_user["_id"],
+            )
+            return jsonify(payload), 200
+
         body = request.get_json(silent=True) or {}
-        result = upsert_student_section_progress(
-            learning_progress_coll,
-            learning_modules_coll,
-            user_id=active_user["_id"],
-            module_id=str(body.get("moduleId") or ""),
-            section_id=str(body.get("sectionId") or ""),
-        )
+        mid = str(body.get("moduleId") or "")
+        sid = str(body.get("sectionId") or "")
+        if body.get("sectionCompleted") is True:
+            result = mark_student_section_completed(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=active_user["_id"],
+                module_id=mid,
+                section_id=sid,
+            )
+        else:
+            result = upsert_student_section_progress(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=active_user["_id"],
+                module_id=mid,
+                section_id=sid,
+            )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         try:
@@ -1253,6 +1411,89 @@ def create_app(
                 row["photoUrl"] = prof.get("photoUrl")
         return jsonify(result["data"]), result["status"]
 
+    @app.route("/api/admin/students/<user_id>/analytics", methods=["GET"])
+    def api_admin_student_analytics(user_id: str):
+        """Staff: profile, module progress, and quiz summaries for one student."""
+        denied = _privileged_session_error()
+        if denied:
+            return denied
+        if not _has_permission("users.read"):
+            return jsonify({"error": "forbidden."}), 403
+        active_collection, error_response = _get_collection_or_error()
+        if error_response:
+            return error_response
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        _try_resolve_learning_progress_collection()
+        err = _resolve_learning_collections()
+        if err:
+            return err
+        if learning_progress_coll is None:
+            return jsonify({"error": "progress tracking unavailable."}), 503
+        _ensure_profiles_audit()
+        limit_raw = request.args.get("limit")
+        limit_val = 50
+        if limit_raw is not None and str(limit_raw).strip() != "":
+            try:
+                limit_val = int(limit_raw)
+            except ValueError:
+                return jsonify({"error": "limit must be an integer."}), 400
+        try:
+            result = get_student_analytics_for_admin(
+                active_collection,
+                user_id=user_id,
+                progress_collection=learning_progress_coll,
+                modules_collection=learning_modules_coll,
+                quiz_results_collection=learning_results_coll,
+                profiles_collection=profiles_coll,
+                quiz_limit=limit_val,
+            )
+        except Exception as exc:
+            logger.exception("api_admin_student_analytics failed")
+            body: dict = {"error": "Unexpected server error while loading student analytics."}
+            if current_app.debug:
+                body["detail"] = str(exc)
+            return jsonify(body), 500
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
+    @app.route(
+        "/api/admin/students/<user_id>/quiz-results/<submission_id>",
+        methods=["GET"],
+    )
+    def api_admin_student_quiz_result_detail(user_id: str, submission_id: str):
+        """Staff: one quiz submission with per-question attempts for a student."""
+        denied = _privileged_session_error()
+        if denied:
+            return denied
+        if not _has_permission("users.read"):
+            return jsonify({"error": "forbidden."}), 403
+        active_collection, error_response = _get_collection_or_error()
+        if error_response:
+            return error_response
+        err = _resolve_learning_collections()
+        if err:
+            return err
+        try:
+            result = get_student_quiz_result_for_admin(
+                active_collection,
+                user_id=user_id,
+                submission_id=submission_id,
+                quiz_results_collection=learning_results_coll,
+                attempts_collection=learning_att_coll,
+            )
+        except Exception as exc:
+            logger.exception("api_admin_student_quiz_result_detail failed")
+            body: dict = {"error": "Unexpected server error while loading quiz result."}
+            if current_app.debug:
+                body["detail"] = str(exc)
+            return jsonify(body), 500
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
     @app.route("/api/health", methods=["GET"])
     @app.route("/api/health/db", methods=["GET"])
     def database_health():
@@ -1261,7 +1502,7 @@ def create_app(
         payload: dict = {
             "status": "ok" if ok else "error",
             "mongodb": "reachable" if ok else "unreachable",
-            "database": DATABASE_NAME,
+            "database": resolve_database_name(),
             "collection": USERS_COLLECTION,
             "collections": {
                 "users": USERS_COLLECTION,

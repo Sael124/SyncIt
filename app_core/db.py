@@ -1,12 +1,29 @@
 import logging
 import os
 import time
-from typing import Any, Optional
-
+from typing import Any, Optional, Tuple
+import certifi
+from dotenv import load_dotenv
 from pymongo import MongoClient
+from pymongo.database import Database
 from pymongo.errors import PyMongoError
+from pymongo.server_api import ServerApi
 
-DATABASE_NAME = "SincIt"
+load_dotenv()
+
+MONGO_URI = os.getenv("MONGO_URI")
+
+
+def resolve_database_name(db_name: Optional[str] = None) -> str:
+    """Database name from explicit arg or ``DATABASE_NAME`` env (read on each call)."""
+    if db_name is not None and str(db_name).strip():
+        return str(db_name).strip()
+    return (os.getenv("DATABASE_NAME") or "syncit_db").strip() or "syncit_db"
+
+
+# Back-compat for imports; prefer resolve_database_name() when env may change (e.g. integration tests).
+DATABASE_NAME = resolve_database_name()
+
 USERS_COLLECTION = "users"
 ROLES_COLLECTION = "roles"
 PERMISSIONS_COLLECTION = "permissions"
@@ -24,19 +41,116 @@ LEARNING_HISTORY_COLLECTION = "learning_history"
 logger = logging.getLogger(__name__)
 
 
+def _allow_local_mongo() -> bool:
+    """GitHub Actions CI uses a local Mongo service; local dev should use Atlas only."""
+    return os.getenv("CI", "").strip().lower() in ("1", "true", "yes")
+
+
+def resolve_mongo_uri(explicit: Optional[str] = None) -> str:
+    """Return MongoDB URI from argument or MONGO_URI in .env. Local dev must use Atlas."""
+    uri = (explicit or MONGO_URI or "").strip()
+    if not uri:
+        raise ValueError(
+            "MONGO_URI is not set. Add your MongoDB Atlas connection string to .env, e.g. "
+            "MONGO_URI=mongodb+srv://<user>:<password>@cluster....mongodb.net/?appName=..."
+        )
+    if not _allow_local_mongo() and not _is_atlas_uri(uri):
+        raise ValueError(
+            "MONGO_URI must be a MongoDB Atlas connection string (mongodb+srv://...). "
+            "Set it in .env; local mongodb:// URIs are not used for local development."
+        )
+    return uri
+
+
+def _is_atlas_uri(uri: str) -> bool:
+    return uri.startswith("mongodb+srv://") or ".mongodb.net" in uri
+
+
+def _mongo_client_kwargs(
+    uri: str,
+    *,
+    server_selection_timeout_ms: int = 2000,
+    connect_timeout_ms: int = 2000,
+) -> dict:
+    """Build PyMongo kwargs; Atlas uses Server API v1, certifi CA bundle, and longer timeouts."""
+
+    if _is_atlas_uri(uri):
+        import certifi
+
+        return {
+            "server_api": ServerApi("1"),
+            "serverSelectionTimeoutMS": max(server_selection_timeout_ms, 15000),
+            "connectTimeoutMS": max(connect_timeout_ms, 15000),
+            "tls": True,
+            "tlsCAFile": certifi.where(),
+        }
+
+    return {
+        "serverSelectionTimeoutMS": server_selection_timeout_ms,
+        "connectTimeoutMS": connect_timeout_ms,
+    }
+
+
+def create_mongo_client(
+    mongo_uri: Optional[str] = None,
+    *,
+    server_selection_timeout_ms: int = 2000,
+    connect_timeout_ms: int = 2000,
+) -> MongoClient:
+    """Create a PyMongo client (Atlas: ServerApi v1 + TLS; local: plain connection)."""
+    uri = resolve_mongo_uri(mongo_uri)
+    return MongoClient(
+        uri,
+        **_mongo_client_kwargs(
+            uri,
+            server_selection_timeout_ms=server_selection_timeout_ms,
+            connect_timeout_ms=connect_timeout_ms,
+        ),
+    )
+
+
+def ping_mongo(client: MongoClient, *, atlas: bool = False) -> None:
+    """Ping the deployment; prints Atlas success message or re-raises on failure."""
+    try:
+        client.admin.command("ping")
+        if atlas:
+            print("Pinged your deployment. You successfully connected to MongoDB!")
+        else:
+            print("MongoDB connected!")
+    except Exception as exc:
+        print(exc)
+        raise
+
+
+def get_database(
+    mongo_uri: Optional[str] = None,
+    db_name: Optional[str] = None,
+) -> Tuple[MongoClient, Database]:
+    """Connect using MONGO_URI from .env and return client + database."""
+    uri = resolve_mongo_uri(mongo_uri)
+    client = create_mongo_client(uri)
+    db = client[resolve_database_name(db_name)]
+    ping_mongo(client, atlas=_is_atlas_uri(uri))
+    return client, db
+
+
 class MongoConnectionManager:
     def __init__(
         self,
         mongo_uri: Optional[str] = None,
-        db_name: str = DATABASE_NAME,
+        db_name: Optional[str] = None,
         max_retries: int = 3,
         retry_delay_seconds: float = 1.0,
     ) -> None:
-        self.mongo_uri = mongo_uri or os.getenv("MONGO_URI", "mongodb://localhost:27017")
-        self.db_name = db_name
+        self.mongo_uri = resolve_mongo_uri(mongo_uri)
+        self._db_name_explicit = db_name
         self.max_retries = max_retries
         self.retry_delay_seconds = retry_delay_seconds
         self._client: Optional[MongoClient] = None
+
+    @property
+    def db_name(self) -> str:
+        return resolve_database_name(self._db_name_explicit)
 
     def connect(self) -> MongoClient:
         if self._client is not None:
@@ -45,12 +159,8 @@ class MongoConnectionManager:
         last_error: Optional[Exception] = None
         for attempt in range(1, self.max_retries + 1):
             try:
-                client = MongoClient(
-                    self.mongo_uri,
-                    serverSelectionTimeoutMS=2000,
-                    connectTimeoutMS=2000,
-                )
-                client.admin.command("ping")
+                client = create_mongo_client(self.mongo_uri)
+                ping_mongo(client, atlas=_is_atlas_uri(self.mongo_uri))
                 self._client = client
                 logger.info("MongoDB connection established on attempt %s.", attempt)
                 return client
@@ -116,7 +226,8 @@ class MongoConnectionManager:
 
     def check_connection(self) -> bool:
         try:
-            self.connect().admin.command("ping")
+            client = self.connect()
+            client.admin.command("ping")
             return True
         except (PyMongoError, ConnectionError):
             return False
@@ -125,4 +236,3 @@ class MongoConnectionManager:
         if self._client is not None:
             self._client.close()
             self._client = None
-

@@ -2,9 +2,12 @@ import unittest
 from typing import List
 
 from app import create_app
+from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
+from app_core.learning.questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
 from bson import ObjectId
-
 from tests.fake_collection import (
+    FakeLearningModulesCollection,
+    FakeLearningProgressCollection,
     FakeLearningQuestionAttemptsCollection,
     FakeLearningQuestionsCollection,
     FakeLearningQuizResultsCollection,
@@ -48,11 +51,15 @@ def _seed_devops_question(qcoll: FakeLearningQuestionsCollection) -> str:
 class LearningQuestionsApiTests(unittest.TestCase):
     def setUp(self):
         self.users = FakeUsersCollection()
+        self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        self.progress = FakeLearningProgressCollection()
         self.questions = FakeLearningQuestionsCollection()
         self.attempts = FakeLearningQuestionAttemptsCollection()
         self.quiz_results = FakeLearningQuizResultsCollection()
         self.app = create_app(
             users_collection=self.users,
+            learning_modules_collection=self.modules,
+            learning_progress_collection=self.progress,
             learning_questions_collection=self.questions,
             learning_question_attempts_collection=self.attempts,
             learning_quiz_results_collection=self.quiz_results,
@@ -89,7 +96,7 @@ class LearningQuestionsApiTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         body = res.get_json()
         qs = body.get("questions") or []
-        self.assertEqual(len(qs), 3)
+        self.assertEqual(len(qs), len(BUILTIN_QUESTIONS_BY_MODULE["devops-intro"]))
         self.assertTrue(all("prompt" in q for q in qs))
         self.assertGreater(len(self.questions._docs), 0)
 
@@ -180,6 +187,22 @@ class LearningQuestionsApiTests(unittest.TestCase):
         results = res.get_json().get("results") or []
         self.assertFalse(results[0].get("correct"))
         self.assertIn("not found", results[0].get("feedback", "").lower())
+
+    def test_submit_answers_creates_learning_progress_for_quiz_first_path(self):
+        _login_student(self.client, self.users)
+        qid = _seed_devops_question(self.questions)
+        self.assertEqual(len(self.progress.docs), 0)
+
+        res = self.client.post(
+            "/api/student/modules/devops-intro/answers",
+            json={"answers": [{"questionId": qid, "selectedOptionId": "r"}]},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(self.progress.docs), 1)
+        row = self.progress.docs[0]
+        self.assertEqual(row.get("moduleId"), "devops-intro")
+        self.assertEqual(row.get("lastQuizScorePercent"), 100)
+        self.assertIsNotNone(row.get("lastQuizSubmittedAt"))
 
     def test_get_quiz_results_list_requires_login(self):
         res = self.client.get("/api/student/quiz-results")

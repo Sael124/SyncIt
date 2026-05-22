@@ -1,2 +1,4 @@
 flask
 pymongo
+python-dotenv
+certifi

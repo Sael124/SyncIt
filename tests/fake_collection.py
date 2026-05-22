@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
+from unittest.mock import MagicMock
 
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
@@ -355,6 +356,55 @@ class FakeLearningHistoryCollection:
         if limit and limit > 0:
             rows = rows[:limit]
         return rows
+
+
+class FakeLearningProgressCollection:
+    """In-memory `learning_progress` for API tests."""
+
+    def __init__(self):
+        self.docs: List[Dict[str, Any]] = []
+
+    def find_one(self, query: Dict[str, Any], sort=None):
+        uid = query.get("userId")
+        mid = query.get("moduleId")
+        rows = [d for d in self.docs if d.get("userId") == uid]
+        if mid is not None:
+            rows = [d for d in rows if d.get("moduleId") == mid]
+        if not rows:
+            return None
+        if sort:
+            key, direction = sort[0]
+            rev = direction < 0
+
+            def sort_key(d):
+                v = d.get(key)
+                if hasattr(v, "timestamp"):
+                    return v.timestamp()
+                return 0.0
+
+            rows = sorted(rows, key=sort_key, reverse=rev)
+        return dict(rows[0])
+
+    def find(self, filter_dict: Optional[Dict[str, Any]] = None):
+        filter_dict = filter_dict or {}
+        matched = [dict(d) for d in self.docs if all(d.get(k) == v for k, v in filter_dict.items())]
+        return _FakeMongoSortCursor(matched)
+
+    def update_one(self, query: Dict[str, Any], update: Dict[str, Any], upsert=False):
+        uid = query.get("userId")
+        mid = query.get("moduleId")
+        setv = update.get("$set", {})
+        ins = update.get("$setOnInsert", {})
+        for _i, d in enumerate(self.docs):
+            if d.get("userId") == uid and d.get("moduleId") == mid:
+                d.update(setv)
+                return MagicMock(matched_count=1, modified_count=1)
+        if upsert:
+            row = dict(ins)
+            row.update(setv)
+            self.docs.append(row)
+            return MagicMock(matched_count=0, upserted_id=1)
+        return MagicMock(matched_count=0, modified_count=0)
 
 
 class FakeUserProfilesCollection:

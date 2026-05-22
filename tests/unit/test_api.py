@@ -475,6 +475,8 @@ class ApiTests(unittest.TestCase):
         self.assertIn("learningModules", body)
         self.assertEqual(body["profile"]["email"], "stuhome@example.com")
         self.assertIn("history", body)
+        self.assertIn("progress", body)
+        self.assertIn("progressPercent", body)
         modules = body.get("learningModules") or []
         self.assertGreaterEqual(len(modules), 1)
         self.assertTrue(any(m.get("title") for m in modules))
@@ -753,8 +755,12 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Sections", response.data)
         self.assertIn(b"Previous", response.data)
         self.assertIn(b"Next", response.data)
-        self.assertIn(b"Overview", response.data)
-        self.assertIn(b"Check your knowledge", response.data)
+        # Built-in devops-intro first section title (was "Overview" in older seeds).
+        self.assertIn(b"Why DevOps matters for you", response.data)
+        self.assertIn(b"Practice questions", response.data)
+        self.assertIn(b"Lesson quiz", response.data)
+        self.assertIn(b"lesson-quiz-block", response.data)
+        self.assertIn(b'data-step="quiz"', response.data)
         stored = self.collection.find_one({"email": "modulestu@example.com"}) or {}
         recent = stored.get("recentModules") or []
         self.assertGreaterEqual(len(recent), 1)
@@ -963,6 +969,26 @@ class ApiTests(unittest.TestCase):
         )
         with self.client.session_transaction() as sess:
             self.assertFalse(sess.permanent)
+
+    def test_login_remember_me_uses_persistent_session(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "rememberme",
+                "email": "rememberme@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={
+                "email": "rememberme@example.com",
+                "password": "StrongPass123",
+                "rememberMe": True,
+            },
+        )
+        with self.client.session_transaction() as sess:
+            self.assertTrue(sess.permanent)
 
     def test_dashboard_student_redirects_unauthenticated(self):
         response = self.client.get("/dashboard/student", follow_redirects=False)

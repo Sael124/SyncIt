@@ -11,7 +11,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>My dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=21" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=22" />
   </head>
   <body class="syncit syncit-student-body">
     <div class="syncit-student-shell">
@@ -42,6 +42,7 @@
         <section class="syncit-student-section" aria-labelledby="progress-heading">
           <h2 class="syncit-student-section-title" id="progress-heading">Overall progress</h2>
           <p class="syncit-student-progress-label"><span id="dash-progress-pct">0</span>% complete</p>
+          <p class="syncit-student-section-lead syncit-student-progress-hint" id="dash-progress-hint"></p>
           <div class="syncit-student-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="dash-progress-bar-wrap">
             <div class="syncit-student-progress-fill" id="dash-progress-fill" style="width: 0%"></div>
           </div>
@@ -234,6 +235,36 @@
               a.href = m.href || "#";
               a.appendChild(h);
               a.appendChild(p);
+              var pct =
+                m.completionPercent != null
+                  ? Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0))
+                  : 0;
+              var seen = m.sectionsSeenCount != null ? parseInt(m.sectionsSeenCount, 10) || 0 : 0;
+              var tot = m.sectionCount != null ? parseInt(m.sectionCount, 10) || 0 : 0;
+              var progWrap = document.createElement("div");
+              progWrap.className = "syncit-student-module-progress";
+              var progLabel = document.createElement("p");
+              progLabel.className = "syncit-student-module-progress-label";
+              var quiz = m.quizScorePercent;
+              var quizPart =
+                typeof quiz === "number" && !isNaN(quiz) ? " · Last quiz: " + String(quiz) + "%" : "";
+              progLabel.textContent =
+                "Sections: " + String(seen) + (tot ? " / " + String(tot) : "") + quizPart;
+              var track = document.createElement("div");
+              track.className =
+                "syncit-student-progress-track syncit-student-module-progress-track";
+              track.setAttribute("role", "progressbar");
+              track.setAttribute("aria-valuemin", "0");
+              track.setAttribute("aria-valuemax", "100");
+              track.setAttribute("aria-valuenow", String(pct));
+              track.setAttribute("aria-label", "Module completion " + String(pct) + " percent");
+              var fill = document.createElement("div");
+              fill.className = "syncit-student-progress-fill";
+              fill.style.width = pct + "%";
+              track.appendChild(fill);
+              progWrap.appendChild(progLabel);
+              progWrap.appendChild(track);
+              a.appendChild(progWrap);
               a.appendChild(meta);
               card.appendChild(a);
             }
@@ -429,6 +460,26 @@
               fill.style.width = pct + "%";
               var bar = document.getElementById("dash-progress-bar-wrap");
               bar.setAttribute("aria-valuenow", String(pct));
+              var prog = b.progress || {};
+              var hintEl = document.getElementById("dash-progress-hint");
+              var nMod = (prog.byModule && prog.byModule.length) || 0;
+              var started = prog.modulesStarted != null ? prog.modulesStarted : 0;
+              var lessons = prog.lessonsCompleted != null ? prog.lessonsCompleted : 0;
+              if (hintEl) {
+                if (nMod) {
+                  hintEl.textContent =
+                    String(started) +
+                    " of " +
+                    String(nMod) +
+                    " modules with activity · " +
+                    String(lessons) +
+                    " section" +
+                    (lessons === 1 ? "" : "s") +
+                    " visited";
+                } else {
+                  hintEl.textContent = "";
+                }
+              }
 
               loadModulesWithFallback(b).then(function (mods) {
                 renderModules(mods);
