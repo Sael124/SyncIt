@@ -10,6 +10,7 @@ from app_core.db import (
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
     LEARNING_PROGRESS_COLLECTION,
+    LEARNING_HISTORY_COLLECTION,
     PERMISSIONS_COLLECTION,
     ROLE_PERMISSIONS_COLLECTION,
     ROLES_COLLECTION,
@@ -91,6 +92,10 @@ class MongoConnectionManagerTests(unittest.TestCase):
         self.assertIs(
             manager.get_learning_progress_collection(),
             fake_client["UnitTestDB"][LEARNING_PROGRESS_COLLECTION],
+        )
+        self.assertIs(
+            manager.get_learning_history_collection(),
+            fake_client["UnitTestDB"][LEARNING_HISTORY_COLLECTION],
         )
 
     def test_check_connection_false_when_connect_raises_connection_error(self):

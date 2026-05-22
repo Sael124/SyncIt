@@ -26,6 +26,7 @@ from app_core.db import (
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
     LEARNING_PROGRESS_COLLECTION,
+    LEARNING_HISTORY_COLLECTION,
     ROLE_PERMISSIONS_COLLECTION,
     ROLES_COLLECTION,
     USER_PROFILES_COLLECTION,
@@ -47,6 +48,13 @@ from app_core.learning.modules_service import (
     list_all_modules_for_admin,
     list_published_modules,
     update_module_content,
+)
+from app_core.learning.history_service import (
+    LEARNING_HISTORY_DEFAULT_LIMIT,
+    list_learning_history,
+    log_module_opened,
+    log_quiz_submitted,
+    log_section_viewed,
 )
 from app_core.learning.progress_service import build_resume_snapshot, upsert_student_section_progress
 from app_core.system_entities import append_audit_log
@@ -98,6 +106,7 @@ def create_app(
     learning_question_attempts_collection: Any = None,
     learning_quiz_results_collection: Any = None,
     learning_progress_collection: Any = None,
+    learning_history_collection: Any = None,
 ) -> Flask:
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.url_map.strict_slashes = False
@@ -136,6 +145,7 @@ def create_app(
     learning_att_coll = learning_question_attempts_collection
     learning_results_coll = learning_quiz_results_collection
     learning_progress_coll = learning_progress_collection
+    learning_history_coll = learning_history_collection
     user_roles_coll = None
     role_permissions_coll = None
     profiles_coll = user_profiles_collection
@@ -244,6 +254,17 @@ def create_app(
             return
         try:
             learning_progress_coll = manager.get_learning_progress_collection()
+        except ConnectionError:
+            pass
+
+    def _try_resolve_learning_history_collection():
+        nonlocal learning_history_coll
+        if learning_history_coll is not None:
+            return
+        if using_injected_users_store:
+            return
+        try:
+            learning_history_coll = manager.get_learning_history_collection()
         except ConnectionError:
             pass
 
@@ -450,6 +471,20 @@ def create_app(
         except Exception:
             logger.warning("Could not store recent module access for %s", module.get("id"), exc_info=True)
 
+        try:
+            _try_resolve_learning_history_collection()
+            active_user, _ = _load_current_user_and_profile()
+            if learning_history_coll is not None and active_user and active_user.get("_id"):
+                log_module_opened(
+                    learning_history_coll,
+                    user_id=active_user["_id"],
+                    user_email=_session_email(),
+                    module_id=module["id"],
+                    module_title=module.get("title") or module["id"],
+                )
+        except Exception:
+            logger.warning("Could not log learning history for module %s", module.get("id"), exc_info=True)
+
         response = make_response(
             render_template(
                 "module_learning.html",
@@ -560,6 +595,33 @@ def create_app(
             return jsonify({"error": result["error"]}), result["status"]
         return jsonify(result["data"]), result["status"]
 
+    @app.route("/api/student/learning-history", methods=["GET"])
+    def api_student_learning_history():
+        """Return signed-in student's learning activity history (newest first)."""
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        _try_resolve_learning_history_collection()
+        if learning_history_coll is None:
+            return jsonify({"error": "learning history unavailable."}), 503
+        active_user, _ = _load_current_user_and_profile()
+        if not active_user or not active_user.get("_id"):
+            return jsonify({"error": "user not found."}), 404
+        limit_raw = request.args.get("limit")
+        try:
+            limit = int(limit_raw) if limit_raw is not None else LEARNING_HISTORY_DEFAULT_LIMIT
+        except (TypeError, ValueError):
+            return jsonify({"error": "limit must be a positive integer."}), 400
+        result = list_learning_history(
+            learning_history_coll,
+            user_id=active_user["_id"],
+            user_email=_session_email(),
+            limit=limit,
+        )
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        return jsonify(result["data"]), result["status"]
+
     @app.route("/api/admin/modules", methods=["GET"])
     def api_admin_modules():
         denied = _privileged_session_error()
@@ -634,6 +696,23 @@ def create_app(
             return jsonify(body), 500
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
+        try:
+            _try_resolve_learning_history_collection()
+            active_user, _ = _load_current_user_and_profile()
+            if learning_history_coll is not None and active_user and active_user.get("_id"):
+                summary = (result.get("data") or {}).get("summary") or {}
+                module = get_published_module(learning_modules_coll, module_id) or {}
+                log_quiz_submitted(
+                    learning_history_coll,
+                    user_id=active_user["_id"],
+                    user_email=_session_email(),
+                    module_id=module_id,
+                    module_title=str(module.get("title") or module_id),
+                    score_percent=int(summary.get("scorePercent") or 0),
+                    submission_id=(result.get("data") or {}).get("submissionId"),
+                )
+        except Exception:
+            logger.warning("Could not log quiz history for module %s", module_id, exc_info=True)
         return jsonify(result["data"]), result["status"]
 
     @app.route("/api/student/quiz-results/<submission_id>", methods=["GET"])
@@ -931,6 +1010,18 @@ def create_app(
                     ),
                 }
 
+        history_rows: list = []
+        _try_resolve_learning_history_collection()
+        if learning_history_coll is not None and active_user and active_user.get("_id"):
+            history_result = list_learning_history(
+                learning_history_coll,
+                user_id=active_user["_id"],
+                user_email=email,
+                limit=LEARNING_HISTORY_DEFAULT_LIMIT,
+            )
+            if history_result.get("ok"):
+                history_rows = (history_result.get("data") or {}).get("history") or []
+
         return jsonify(
             {
                 "welcomeText": welcome_text,
@@ -948,7 +1039,7 @@ def create_app(
                     "streakDays": 0,
                 },
                 "progressPercent": 0,
-                "history": [],
+                "history": history_rows,
                 "learningModules": learning_modules,
                 "resume": resume_payload,
             }
@@ -979,6 +1070,19 @@ def create_app(
         )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
+        try:
+            _try_resolve_learning_history_collection()
+            if learning_history_coll is not None:
+                log_section_viewed(
+                    learning_history_coll,
+                    learning_modules_coll,
+                    user_id=active_user["_id"],
+                    user_email=_session_email(),
+                    module_id=str(body.get("moduleId") or ""),
+                    section_id=str(body.get("sectionId") or ""),
+                )
+        except Exception:
+            logger.warning("Could not log section history for user progress", exc_info=True)
         return jsonify({"ok": True}), 200
 
     @app.route("/api/profile", methods=["GET", "PUT"])
@@ -1171,6 +1275,7 @@ def create_app(
                 "learning_question_attempts": LEARNING_QUESTION_ATTEMPTS_COLLECTION,
                 "learning_quiz_results": LEARNING_QUIZ_RESULTS_COLLECTION,
                 "learning_progress": LEARNING_PROGRESS_COLLECTION,
+                "learning_history": LEARNING_HISTORY_COLLECTION,
             },
         }
         if not ok:
