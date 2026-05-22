@@ -65,14 +65,16 @@ jobs:
         run: |
           # app_core (incl. learning history schema/service), tests/, and setup bootstrap.
           python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
+          python -c "from app_core.learning.history_schema import learning_history_validator; from app_core.learning.history_service import list_learning_history"
 
       - name: Build summary
         if: success()
+        continue-on-error: true
         run: |
           {
             echo "### Build"
             echo ""
-            echo "Build/compile step passed on Python **3.12** (incl. \`app_core/learning/history_*.py\`, QA suites)."
+            echo "Build/compile step passed on Python **3.12** (incl. learning history schema/service and tests)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -248,8 +250,7 @@ jobs:
           python -m unittest -v -b \
             tests.unit.test_learning_history_schema \
             tests.unit.test_learning_history_service \
-            tests.unit.test_learning_history_logging \
-            tests.qa.test_learning_history_qa
+            tests.unit.test_learning_history_logging
 
       - name: Run unit tests (exclude integration suites)
         run: |
@@ -264,7 +265,7 @@ jobs:
               if path.name.endswith("_integration.py"):
                   continue
               # In-memory QA suites run in the smoke job (Mongo QA + module/history QA).
-              if path.parts and path.parts[0] == "qa":
+              if "qa" in path.parts:
                   continue
               rel = path.relative_to(tests_dir).with_suffix("")
               modules.append("tests." + ".".join(rel.parts))
@@ -443,6 +444,7 @@ jobs:
 
     steps:
       - name: Publish job durations
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -451,6 +453,8 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import sys
+          import urllib.error
           import urllib.request
 
           repo = os.environ["REPO"]
@@ -458,11 +462,15 @@ jobs:
           token = os.environ["GH_TOKEN"]
           url = f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"
 
-          req = urllib.request.Request(url)
-          req.add_header("Authorization", f"Bearer {token}")
-          req.add_header("Accept", "application/vnd.github+json")
-          with urllib.request.urlopen(req, timeout=30) as resp:
-              payload = json.load(resp)
+          try:
+              req = urllib.request.Request(url)
+              req.add_header("Authorization", f"Bearer {token}")
+              req.add_header("Accept", "application/vnd.github+json")
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  payload = json.load(resp)
+          except urllib.error.URLError as exc:
+              print(f"Could not fetch job timings: {exc}")
+              sys.exit(0)
 
           jobs = payload.get("jobs", [])
           rows = []
@@ -488,6 +496,10 @@ jobs:
           rows.sort(key=lambda x: (x[2] is None, -(x[2] or 0)))
 
           out = os.environ.get("GITHUB_STEP_SUMMARY")
+          if not out:
+              print("No GITHUB_STEP_SUMMARY; skipping timing table.")
+              sys.exit(0)
+
           with open(out, "a", encoding="utf-8") as fh:
               fh.write("### CI job timings\n\n")
               fh.write("| Job | Status | Duration |\n")
