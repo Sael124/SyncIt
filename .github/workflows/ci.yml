@@ -481,7 +481,7 @@ jobs:
           # Record progress for the smoke student so charts have data.
           curl -fsS -c "$LEARNER_CJ" -b "$LEARNER_CJ" -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" \
-            -d '{"moduleId":"devops-intro","sectionId":"devops-hca-program","sectionCompleted":true}' >/dev/null
+            -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}' >/dev/null
           curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/students/${STU_ID}/analytics" | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("stats") or {}).get("lessonsCompleted", 0) >= 1, d'
           ADMIN_DASH="$(mktemp)"
           ADMIN_USERS="$(mktemp)"
