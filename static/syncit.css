@@ -195,6 +195,18 @@ body.syncit.syncit-has-app-nav {
   display: block;
 }
 
+.syncit-field-error {
+  display: none;
+  color: var(--syncit-danger-text);
+  font-size: 0.82rem;
+  margin-top: 0.25rem;
+  line-height: 1.35;
+}
+.syncit-field-error.visible,
+.syncit-field-error[hidden="false"] {
+  display: block;
+}
+
 .syncit-welcome {
   text-align: center;
 }

@@ -18,9 +18,10 @@
 
       <main class="syncit-card syncit-register-card">
         <form class="syncit-register-form" novalidate>
-          <label class="syncit-register-label">
+          <label class="syncit-register-label" for="register-email">
             Gmail address
-            <input name="email" type="email" autocomplete="email" inputmode="email" required />
+            <input id="register-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="register-email-error" />
+            <span class="syncit-field-error" id="register-email-error" role="alert" hidden></span>
           </label>
 
           <label class="syncit-register-label" for="register-password">
@@ -54,6 +55,7 @@
                 </svg>
               </button>
             </span>
+            <span class="syncit-field-error" id="register-password-error" role="alert" hidden></span>
           </label>
 
           <label class="syncit-register-label">
@@ -84,6 +86,7 @@
         </p>
       </main>
     </div>
+    {% include 'partials/form_field_validation.html' %}
     <script>
       (function () {
         var apiUsersUrl = {{ url_for("create_user_endpoint") | tojson }};
