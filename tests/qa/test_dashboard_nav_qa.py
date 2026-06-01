@@ -127,6 +127,7 @@ class DashboardNavQaTests(unittest.TestCase):
         self.assertIn('href="/available-courses"', html)
         self.assertIn('aria-current="page"', html)
         self.assertIn("Available courses", html)
+        self.assertIn('name="description"', html)
         self.assertIn("courses-search", html)
         self.assertIn("SYNCIT_COURSES_BOOTSTRAP", html)
         self.assertIn("/api/student/enrollments", html)
