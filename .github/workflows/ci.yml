@@ -198,7 +198,17 @@ jobs:
 
       - name: Smoke check core routes
         run: |
-          smoke_body_grep() { curl -fsS "$1" | grep -q "$2"; }
+          smoke_body_grep() {
+            local page
+            page="$(mktemp)"
+            curl -fsS "$1" -o "$page"
+            if ! grep -Fq "$2" "$page"; then
+              echo "Expected '$2' in $1"
+              rm -f "$page"
+              return 1
+            fi
+            rm -f "$page"
+          }
           BASE="http://127.0.0.1:${PORT}"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
