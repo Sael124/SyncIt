@@ -12,7 +12,7 @@
     {% include 'partials/syncit_stylesheet.html' %}
     {% include 'partials/student_courses_bootstrap_script.html' %}
   </head>
-  <body class="syncit syncit-student-body {{ syncit_nav_body_class }}">
+  <body class="syncit syncit-depth-ui syncit-student-body {{ syncit_nav_body_class }}">
     {% include 'partials/app_nav.html' %}
     <div class="syncit-student-shell syncit-student-shell--hub">
       <p class="syncit-dash-loading" id="courses-loading" role="status"{% if courses_bootstrap %} hidden{% endif %}>Loading available courses…</p>
