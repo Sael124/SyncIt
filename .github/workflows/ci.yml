@@ -479,6 +479,19 @@ jobs:
             -d "{\"email\":\"${DEFAULT_ADMIN_EMAIL}\",\"password\":\"${DEFAULT_ADMIN_PASSWORD}\"}" >/dev/null
           STU_ID="$(curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/users" | python -c 'import json,sys,os; users=(json.load(sys.stdin).get("users") or []); email=os.environ["STU_EMAIL"].lower(); row=next((u for u in users if (u.get("email") or "").lower()==email), None); assert row and row.get("id"), users; print(row["id"])')"
           export STU_ID
+          python3 - "$STU_EMAIL" <<'PY'
+          import os
+          import sys
+          from pymongo import MongoClient
+
+          email = sys.argv[1].strip().lower()
+          db_name = (os.getenv("DATABASE_NAME") or "syncit_db").strip() or "syncit_db"
+          coll = MongoClient(os.environ["MONGO_URI"])[db_name]["core_users"]
+          user = coll.find_one({"email": email})
+          assert user, f"user not found: {email}"
+          enrolled = sorted(set(user.get("enrolledModules") or []) | {"devops-intro"})
+          coll.update_one({"_id": user["_id"]}, {"$set": {"enrolledModules": enrolled}})
+          PY
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$ADMIN_CJ" -b "$ADMIN_CJ" \
             "${BASE}/api/admin/students/${STU_ID}/analytics")" = "200"
           curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/students/${STU_ID}/analytics" | python -c 'import json,sys; d=json.load(sys.stdin); assert "student" in d and "progress" in d and "quizResults" in d, d; assert d["student"]["email"].lower()==__import__("os").environ["STU_EMAIL"].lower(), d'
@@ -492,7 +505,7 @@ jobs:
           curl -fsS -c "$LEARNER_CJ" -b "$LEARNER_CJ" -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" \
             -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}' >/dev/null
-          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/students/${STU_ID}/analytics" | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("stats") or {}).get("lessonsCompleted", 0) >= 1, d'
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/students/${STU_ID}/analytics" | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("progress") or {}).get("lessonsCompleted", 0) >= 1, d'
           ADMIN_DASH="$(mktemp)"
           ADMIN_USERS="$(mktemp)"
           ADMIN_ANALYTICS="$(mktemp)"
