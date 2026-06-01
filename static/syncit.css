@@ -51,6 +51,15 @@
   --syncit-info-bg: rgba(59, 130, 246, 0.06);
   --syncit-future-card-bg: rgba(0, 0, 0, 0.15);
   --syncit-active-step-bg: rgba(255, 140, 66, 0.12);
+  /* BSPMT3-320 — depth & layout tokens (documented for reuse) */
+  --syncit-radius-sm: 10px;
+  --syncit-radius-md: 14px;
+  --syncit-radius-lg: 16px;
+  --syncit-space-section: 1.25rem;
+  --syncit-space-card: 1.15rem;
+  --syncit-bg-layer-band: rgba(139, 92, 246, 0.06);
+  --syncit-shadow-elevated: var(--syncit-shadow-card-inset), 0 12px 32px rgba(0, 0, 0, 0.38);
+  --syncit-shadow-nav: 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.35);
   --font-display: "Space Grotesk", system-ui, sans-serif;
   --font-body: "Inter", system-ui, sans-serif;
 }
@@ -101,6 +110,14 @@
   --syncit-info-bg: rgba(37, 99, 235, 0.06);
   --syncit-future-card-bg: #f1f5f9;
   --syncit-active-step-bg: rgba(234, 88, 12, 0.1);
+  --syncit-radius-sm: 10px;
+  --syncit-radius-md: 14px;
+  --syncit-radius-lg: 16px;
+  --syncit-space-section: 1.25rem;
+  --syncit-space-card: 1.15rem;
+  --syncit-bg-layer-band: rgba(99, 102, 241, 0.05);
+  --syncit-shadow-elevated: var(--syncit-shadow-card-inset), 0 10px 28px rgba(15, 23, 42, 0.08);
+  --syncit-shadow-nav: 0 1px 0 rgba(255, 255, 255, 0.85), 0 6px 20px rgba(15, 23, 42, 0.06);
 }
 
 *,
@@ -4273,4 +4290,121 @@ body.syncit.syncit-student-body {
   display: flex;
   justify-content: flex-end;
   margin-bottom: 0.75rem;
+}
+
+/* —— BSPMT3-320: layered background & depth —— */
+body.syncit.syncit-depth-ui {
+  background-color: var(--syncit-bg);
+  background-image:
+    linear-gradient(
+      180deg,
+      var(--syncit-bg-layer-band) 0%,
+      transparent 32%
+    ),
+    radial-gradient(ellipse 95% 65% at 50% -18%, var(--syncit-glow), transparent 58%),
+    radial-gradient(ellipse 55% 45% at 100% 100%, var(--syncit-bg-accent-gradient), transparent 48%);
+}
+
+body.syncit.syncit-depth-ui.syncit-has-app-nav {
+  background-image:
+    linear-gradient(
+      180deg,
+      var(--syncit-bg-layer-band) 0%,
+      transparent 24%
+    ),
+    radial-gradient(ellipse 90% 55% at 12% 0%, var(--syncit-glow), transparent 52%),
+    radial-gradient(ellipse 50% 40% at 100% 85%, var(--syncit-bg-accent-gradient), transparent 50%);
+}
+
+body.syncit.syncit-depth-ui .syncit-app-nav {
+  background: color-mix(in srgb, var(--syncit-surface) 92%, var(--syncit-bg));
+  border-bottom: 1px solid var(--syncit-border);
+  box-shadow: var(--syncit-shadow-nav);
+}
+
+body.syncit.syncit-depth-ui .syncit-card,
+body.syncit.syncit-depth-ui .syncit-workspace-panel,
+body.syncit.syncit-depth-ui .syncit-student-progress-panel {
+  border-radius: var(--syncit-radius-lg);
+  background: var(--syncit-surface-elevated);
+  border: 1px solid var(--syncit-border);
+  box-shadow: var(--syncit-shadow-elevated);
+}
+
+body.syncit.syncit-depth-ui .syncit-workspace-panel + .syncit-workspace-panel,
+body.syncit.syncit-depth-ui .syncit-workspace-panel + .syncit-student-section,
+body.syncit.syncit-depth-ui .syncit-student-section + .syncit-workspace-panel {
+  margin-top: var(--syncit-space-section);
+}
+
+body.syncit.syncit-depth-ui .syncit-student-module-card,
+body.syncit.syncit-depth-ui .syncit-admin-hub-card {
+  border-radius: var(--syncit-radius-md);
+  background: var(--syncit-surface-elevated);
+  border: 1px solid var(--syncit-border);
+  box-shadow: var(--syncit-shadow-card-inset), 0 8px 22px rgba(0, 0, 0, 0.22);
+}
+
+body.syncit.syncit-depth-ui .syncit-btn-primary,
+body.syncit.syncit-depth-ui .syncit-register-submit,
+body.syncit.syncit-depth-ui .syncit-card button[type="submit"] {
+  border: 1px solid color-mix(in srgb, var(--syncit-accent-strong) 55%, transparent);
+  border-radius: var(--syncit-radius-sm);
+  color: var(--syncit-btn-on-accent);
+  background: linear-gradient(135deg, var(--syncit-accent-strong) 0%, #6366f1 100%);
+  box-shadow: var(--syncit-btn-shadow);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    filter 0.12s ease,
+    border-color 0.12s ease;
+}
+
+body.syncit.syncit-depth-ui .syncit-btn-primary:hover:not(:disabled),
+body.syncit.syncit-depth-ui .syncit-register-submit:hover:not(:disabled),
+body.syncit.syncit-depth-ui .syncit-card button[type="submit"]:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: var(--syncit-btn-shadow-hover);
+}
+
+body.syncit.syncit-depth-ui .syncit-btn-secondary,
+body.syncit.syncit-depth-ui .syncit-admin-btn-secondary {
+  border-radius: var(--syncit-radius-sm);
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface);
+  color: var(--syncit-text-muted);
+  box-shadow: var(--syncit-shadow-card-inset);
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease,
+    color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+body.syncit.syncit-depth-ui .syncit-btn-secondary:hover:not(:disabled),
+body.syncit.syncit-depth-ui .syncit-admin-btn-secondary:hover:not(:disabled) {
+  border-color: var(--syncit-accent-border-soft);
+  color: var(--syncit-text);
+  background: var(--syncit-secondary-hover-bg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+body.syncit.syncit-depth-ui a:focus-visible,
+body.syncit.syncit-depth-ui button:focus-visible,
+body.syncit.syncit-depth-ui input:focus-visible,
+body.syncit.syncit-depth-ui select:focus-visible,
+body.syncit.syncit-depth-ui .syncit-app-nav-link:focus-visible {
+  outline: 2px solid var(--syncit-accent-strong);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--syncit-focus-ring);
+}
+
+[data-theme="dark"] body.syncit.syncit-depth-ui {
+  --syncit-text-muted: #d4d4d8;
+  --syncit-text-subtle: #b0b0b8;
+}
+
+[data-theme="light"] body.syncit.syncit-depth-ui .syncit-student-module-card,
+[data-theme="light"] body.syncit.syncit-depth-ui .syncit-admin-hub-card {
+  box-shadow: var(--syncit-shadow-card-inset), 0 8px 20px rgba(15, 23, 42, 0.07);
 }
