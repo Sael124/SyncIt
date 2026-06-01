@@ -37,7 +37,7 @@ class LearningHistoryLoggingTests(unittest.TestCase):
             json={"userName": user_name, "email": email, "password": "StrongPass123"},
         )
         self.client.post("/api/session/login", json={"email": email, "password": "StrongPass123"})
-        user = self.users.find_one({"email": email})
+        user = self.users.find_one({"email": email.strip().lower()})
         if user:
             self.users.update_one(
                 {"_id": user["_id"]},

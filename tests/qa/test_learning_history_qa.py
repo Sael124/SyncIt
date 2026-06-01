@@ -49,6 +49,12 @@ class LearningHistoryQaTests(unittest.TestCase):
             json={"userName": user_name, "email": email, "password": "StrongPass123"},
         )
         self.client.post("/api/session/login", json={"email": email, "password": "StrongPass123"})
+        user = self.users.find_one({"email": email.strip().lower()})
+        if user:
+            self.users.update_one(
+                {"_id": user["_id"]},
+                {"$set": {"enrolledModules": ["devops-intro", "git-collab", "cicd-lab"]}},
+            )
 
     def _db_rows_for_email(self, email: str) -> List[Dict[str, Any]]:
         target = email.strip().lower()

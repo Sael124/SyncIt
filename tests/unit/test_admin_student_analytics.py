@@ -155,9 +155,9 @@ class AdminStudentAnalyticsApiTests(unittest.TestCase):
         res = self.client.get("/dashboard/admin")
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
-        self.assertIn("student-detail-dialog", html)
-        self.assertIn("syncit-admin-student-name-btn", html)
-        self.assertIn("/api/admin/students/", html)
+        self.assertIn('href="/admin/student-analytics"', html)
+        self.assertIn('href="/admin/users"', html)
+        self.assertIn("Student analytics", html)
 
     def test_quiz_detail_for_student_submission(self):
         from app_core.learning.questions_defaults import seed_builtin_questions_if_empty

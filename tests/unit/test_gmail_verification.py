@@ -1,4 +1,6 @@
+import os
 import unittest
+from unittest.mock import patch
 
 from app import create_app
 from app_core.gmail_verification import (
@@ -75,14 +77,15 @@ class GmailAuthPolicyTests(unittest.TestCase):
         app.config["SYNCIT_RELAX_AUTH"] = False
         app.config["TESTING"] = True
         client = app.test_client()
-        response = client.post(
-            "/api/users",
-            json={
-                "userName": "badmail",
-                "email": "badmail@example.com",
-                "password": "StrongPass123",
-            },
-        )
+        with patch.dict(os.environ, {"CI": "", "GMAIL_AUTH_RELAX": ""}, clear=False):
+            response = client.post(
+                "/api/users",
+                json={
+                    "userName": "badmail",
+                    "email": "badmail@example.com",
+                    "password": "StrongPass123",
+                },
+            )
         self.assertEqual(response.status_code, 400)
         self.assertIn("Gmail", response.get_json().get("error", ""))
 
