@@ -198,6 +198,7 @@ jobs:
 
       - name: Smoke check core routes
         run: |
+          set -x
           smoke_body_grep() { curl -fsS "$1" | grep -q "$2"; }
           BASE="http://127.0.0.1:${PORT}"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
