@@ -75,7 +75,7 @@ jobs:
       - name: Verify depth UI tokens (BSPMT3-320)
         run: |
           grep -q 'syncit-depth-ui' static/syncit.css
-          grep -q '--syncit-shadow-elevated' static/syncit.css
+          grep -q -e '--syncit-shadow-elevated' static/syncit.css
           grep -q 'syncit-depth-ui' templates/login.html
           grep -q 'syncit-depth-ui' templates/dashboard_student.html
           grep -q 'syncit-depth-ui' templates/dashboard_admin.html
