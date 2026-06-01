@@ -9,7 +9,7 @@ from app_core.learning.history_schema import (
 
 class LearningHistorySchemaTests(unittest.TestCase):
     def test_collection_name(self):
-        self.assertEqual(LEARNING_HISTORY_COLLECTION, "learning_history")
+        self.assertEqual(LEARNING_HISTORY_COLLECTION, "lms_history")
 
     def test_validator_requires_core_fields(self):
         schema = learning_history_validator()["$jsonSchema"]

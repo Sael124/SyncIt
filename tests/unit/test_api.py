@@ -835,6 +835,12 @@ class ApiTests(unittest.TestCase):
             "/api/session/login",
             json={"email": "histapi2@example.com", "password": "StrongPass123"},
         )
+        user = self.collection.find_one({"email": "histapi2@example.com"})
+        if user:
+            self.collection.update_one(
+                {"_id": user["_id"]},
+                {"$set": {"enrolledModules": ["devops-intro"]}},
+            )
         self.client.get("/learn/devops-intro")
         response = self.client.get("/api/student/learning-history")
         self.assertEqual(response.status_code, 200)
