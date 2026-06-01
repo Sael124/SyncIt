@@ -766,7 +766,7 @@ def create_app(
         return url_for("reset_password_page", reset_token=token, _external=True)
 
     def _find_user_by_reset_token(active_collection: Any, token: str):
-        if not active_collection or not token:
+        if active_collection is None or not token:
             return None
         return active_collection.find_one({"resetPasswordToken": token})
 
