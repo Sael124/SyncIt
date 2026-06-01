@@ -383,6 +383,39 @@ class FakeLearningModulesCollection:
         return SimpleNamespace(deleted_count=0)
 
 
+class FakeLearningHistoryCollection:
+    def __init__(self):
+        self._docs: List[Dict] = []
+
+    def insert_one(self, doc: Dict[str, Any]):
+        row = dict(doc)
+        row.setdefault("_id", ObjectId())
+        self._docs.append(row)
+        return SimpleNamespace(inserted_id=row["_id"])
+
+    def find(self, filter_dict: Optional[Dict[str, Any]] = None, sort=None, limit: int = 0):
+        filter_dict = filter_dict or {}
+        rows = []
+        for doc in self._docs:
+            if filter_dict and not all(doc.get(k) == v for k, v in filter_dict.items()):
+                continue
+            rows.append(dict(doc))
+        if sort:
+            for key, direction in reversed(sort):
+                reverse = direction == -1
+
+                def _sort_key(row: Dict[str, Any], field: str = key) -> float:
+                    val = row.get(field)
+                    if hasattr(val, "timestamp"):
+                        return val.timestamp()
+                    return 0.0
+
+                rows.sort(key=_sort_key, reverse=reverse)
+        if limit and limit > 0:
+            rows = rows[:limit]
+        return rows
+
+
 class FakeLearningProgressCollection:
     """In-memory `learning_progress` for API tests."""
 

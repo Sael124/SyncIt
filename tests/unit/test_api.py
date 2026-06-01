@@ -5,7 +5,12 @@ from typing import Optional
 
 from app import create_app
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
-from tests.fake_collection import FakeLearningModulesCollection, FakeUserProfilesCollection, FakeUsersCollection
+from tests.fake_collection import (
+    FakeLearningHistoryCollection,
+    FakeLearningModulesCollection,
+    FakeUserProfilesCollection,
+    FakeUsersCollection,
+)
 
 
 def _u(name: str, email: str, pwd: str = "StrongPass123", user_name: Optional[str] = None) -> dict:
@@ -19,9 +24,11 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.collection = FakeUsersCollection()
         self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        self.history = FakeLearningHistoryCollection()
         self.app = create_app(
             users_collection=self.collection,
             learning_modules_collection=self.modules,
+            learning_history_collection=self.history,
         )
         self.client = self.app.test_client()
 
@@ -811,6 +818,30 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/api/student/home")
         self.assertEqual(response.status_code, 403)
 
+    def test_api_student_learning_history_requires_login(self):
+        response = self.client.get("/api/student/learning-history")
+        self.assertEqual(response.status_code, 401)
+
+    def test_api_student_learning_history_returns_events(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "histapi2",
+                "email": "histapi2@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "histapi2@example.com", "password": "StrongPass123"},
+        )
+        self.client.get("/learn/devops-intro")
+        response = self.client.get("/api/student/learning-history")
+        self.assertEqual(response.status_code, 200)
+        rows = (response.get_json() or {}).get("history") or []
+        self.assertGreaterEqual(len(rows), 1)
+        self.assertEqual(rows[0].get("eventType"), "module.opened")
+
     def test_api_student_recent_modules_requires_login(self):
         response = self.client.get("/api/student/recent-modules")
         self.assertEqual(response.status_code, 401)
@@ -1099,6 +1130,9 @@ class ApiTests(unittest.TestCase):
         recent = stored.get("recentModules") or []
         self.assertGreaterEqual(len(recent), 1)
         self.assertEqual(recent[0].get("moduleId"), "devops-intro")
+        opened = [row for row in self.history._docs if row.get("eventType") == "module.opened"]
+        self.assertGreaterEqual(len(opened), 1)
+        self.assertEqual(opened[0].get("moduleId"), "devops-intro")
 
     def test_learning_module_page_redirects_admin_to_admin_dashboard(self):
         from app_core.user_service import hash_password

@@ -26,11 +26,13 @@ from app_core.db_schema import (
     LEARNING_PROGRESS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
+    LEARNING_HISTORY_COLLECTION,
     ROLES_COLLECTION,
     USER_PROFILES_COLLECTION,
     USERS_COLLECTION,
 )
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
+from app_core.learning.history_schema import learning_history_validator
 
 DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@sincit.local")
 DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "ChangeMe123!")
@@ -246,6 +248,29 @@ def _ensure_user_profiles_collection(db) -> None:
         db.create_collection(USER_PROFILES_COLLECTION, validator=profiles_validator)
 
     db[USER_PROFILES_COLLECTION].create_index([("userId", ASCENDING)], unique=True)
+
+
+def _ensure_learning_history_collection(db) -> None:
+    """Append-only learner activity log (module opens, sections, quizzes, progress)."""
+    history_validator = learning_history_validator()
+
+    if LEARNING_HISTORY_COLLECTION in db.list_collection_names():
+        db.command(
+            {
+                "collMod": LEARNING_HISTORY_COLLECTION,
+                "validator": history_validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    else:
+        db.create_collection(LEARNING_HISTORY_COLLECTION, validator=history_validator)
+
+    hcoll = db[LEARNING_HISTORY_COLLECTION]
+    hcoll.create_index([("userId", ASCENDING), ("occurredAt", ASCENDING)])
+    hcoll.create_index([("userEmail", ASCENDING), ("occurredAt", ASCENDING)])
+    hcoll.create_index([("userId", ASCENDING), ("moduleId", ASCENDING), ("occurredAt", ASCENDING)])
+    hcoll.create_index([("eventType", ASCENDING), ("occurredAt", ASCENDING)])
 
 
 def _ensure_audit_logs_collection(db) -> None:
@@ -622,6 +647,8 @@ def main() -> None:
         )
     else:
         db.create_collection(LEARNING_PROGRESS_COLLECTION, validator=learning_progress_validator)
+
+    _ensure_learning_history_collection(db)
 
     db[LEARNING_QUESTIONS_COLLECTION].create_index([("moduleId", ASCENDING), ("order", ASCENDING)])
     db[LEARNING_MODULES_COLLECTION].create_index([("moduleId", ASCENDING)], unique=True)

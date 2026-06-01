@@ -18,11 +18,13 @@ from app_core.db_schema import (
     LMS_PROGRESS_COLLECTION,
     LMS_QUESTIONS_COLLECTION,
     LMS_QUIZZES_COLLECTION,
+    LMS_HISTORY_COLLECTION,
     AUDIT_LOGS_COLLECTION,
     LEARNING_MODULES_COLLECTION,
     LEARNING_PROGRESS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
+    LEARNING_HISTORY_COLLECTION,
     ROLES_COLLECTION,
     USER_PROFILES_COLLECTION,
     USERS_COLLECTION,
@@ -242,6 +244,10 @@ class MongoConnectionManager:
     def get_learning_progress_collection(self) -> Any:
         client = self.connect()
         return client[self.db_name][LMS_PROGRESS_COLLECTION]
+
+    def get_learning_history_collection(self) -> Any:
+        client = self.connect()
+        return client[self.db_name][LEARNING_HISTORY_COLLECTION]
 
     def check_connection(self) -> bool:
         try:

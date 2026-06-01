@@ -63,6 +63,7 @@ jobs:
         run: |
           # Top-level modules + tests/ (learning modules, quiz, progress tracking, recent-modules QA, etc.).
           python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
+          python -c "from app_core.learning.history_schema import learning_history_validator; from app_core.learning.history_service import list_learning_history"
 
       - name: Verify theme static assets
         run: |
@@ -93,11 +94,12 @@ jobs:
 
       - name: Build summary
         if: success()
+        continue-on-error: true
         run: |
           {
             echo "### Build"
             echo ""
-            echo "Build/compile step passed on Python **3.12**."
+            echo "Build/compile step passed on Python **3.12** (incl. learning history)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -173,6 +175,9 @@ jobs:
 
       - name: QA — recently accessed modules (in-memory)
         run: python -m unittest tests.qa.test_recent_modules_qa -v -b
+
+      - name: QA — learning history accuracy and completeness (in-memory)
+        run: python -m unittest tests.qa.test_learning_history_qa -v -b
 
       - name: Start server in background
         run: |
@@ -266,6 +271,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/session/me")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/modules")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/recent-modules")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/learning-history")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/home")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/learning-progress")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/learning-progress" \
@@ -273,7 +279,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
             -H "Content-Type: application/json" -d '{"answers":[]}')" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/health/db")" = "200"
-          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert d.get("collectionCount")==8, d; c=(d.get("collections") or {}); assert c.get("users")=="core_users", d; assert c.get("modules")=="lms_modules", d; assert c.get("quizzes")=="lms_quizzes", d; assert c.get("roles")=="access_roles", d'
+          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert d.get("collectionCount")==9, d; c=(d.get("collections") or {}); assert c.get("users")=="core_users", d; assert c.get("modules")=="lms_modules", d; assert c.get("quizzes")=="lms_quizzes", d; assert c.get("roles")=="access_roles", d; assert c.get("history")=="lms_history", d'
           # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/learn/devops-intro")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/quiz-results")" = "302"
@@ -514,7 +520,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **stacked lesson page** (\`lesson-practice-block\` + \`lesson-quiz-block\`, per-section quiz API), **resume deep-link** (\`step=quiz\` after in-progress section), **admin student analytics** smoke, practice + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, **learning-history QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **stacked lesson page** (\`lesson-practice-block\` + \`lesson-quiz-block\`, per-section quiz API), **resume deep-link** (\`step=quiz\` after in-progress section), **admin student analytics** smoke, practice + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -556,6 +562,15 @@ jobs:
           pip install --progress-bar off coverage
           pip check
 
+      - name: Unit tests — learning history (BSPMT3-102)
+        env:
+          MONGO_URI: "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI"
+        run: |
+          python -m unittest -v -b \
+            tests.unit.test_learning_history_schema \
+            tests.unit.test_learning_history_service \
+            tests.unit.test_learning_history_logging
+
       - name: Run unit tests (exclude integration suites)
         env:
           MONGO_URI: "mongodb+srv://ci-unittest:pass@cluster.example.mongodb.net/?appName=SyncItCI"
@@ -575,6 +590,8 @@ jobs:
           modules = []
           for path in sorted(tests_dir.rglob("test_*.py")):
               if path.name.endswith("_integration.py"):
+                  continue
+              if "qa" in path.parts:
                   continue
               rel = path.relative_to(tests_dir).with_suffix("")
               modules.append("tests." + ".".join(rel.parts))
@@ -766,6 +783,7 @@ jobs:
 
     steps:
       - name: Publish job durations
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -774,6 +792,8 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import sys
+          import urllib.error
           import urllib.request
 
           repo = os.environ["REPO"]
@@ -781,11 +801,15 @@ jobs:
           token = os.environ["GH_TOKEN"]
           url = f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"
 
-          req = urllib.request.Request(url)
-          req.add_header("Authorization", f"Bearer {token}")
-          req.add_header("Accept", "application/vnd.github+json")
-          with urllib.request.urlopen(req, timeout=30) as resp:
-              payload = json.load(resp)
+          try:
+              req = urllib.request.Request(url)
+              req.add_header("Authorization", f"Bearer {token}")
+              req.add_header("Accept", "application/vnd.github+json")
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  payload = json.load(resp)
+          except urllib.error.URLError as exc:
+              print(f"Could not fetch job timings: {exc}")
+              sys.exit(0)
 
           jobs = payload.get("jobs", [])
           rows = []
@@ -811,6 +835,9 @@ jobs:
           rows.sort(key=lambda x: (x[2] is None, -(x[2] or 0)))
 
           out = os.environ.get("GITHUB_STEP_SUMMARY")
+          if not out:
+              print("No GITHUB_STEP_SUMMARY; skipping timing table.")
+              sys.exit(0)
           with open(out, "a", encoding="utf-8") as fh:
               fh.write("### CI job timings\n\n")
               fh.write("| Job | Status | Duration |\n")

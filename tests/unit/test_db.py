@@ -7,6 +7,7 @@ from pymongo.errors import PyMongoError
 from app_core.db import (
     resolve_database_name,
     resolve_mongo_uri,
+    LEARNING_HISTORY_COLLECTION,
     MongoConnectionManager,
 )
 from app_core.db_schema import (
@@ -110,7 +111,11 @@ class MongoConnectionManagerTests(unittest.TestCase):
             manager.get_learning_progress_collection(),
             fake_client["UnitTestDB"][LMS_PROGRESS_COLLECTION],
         )
-        self.assertEqual(collection_count(), 8)
+        self.assertIs(
+            manager.get_learning_history_collection(),
+            fake_client["UnitTestDB"][LEARNING_HISTORY_COLLECTION],
+        )
+        self.assertEqual(collection_count(), 9)
 
     def test_check_connection_false_when_connect_raises_connection_error(self):
         manager = MongoConnectionManager(mongo_uri=_TEST_ATLAS_URI)

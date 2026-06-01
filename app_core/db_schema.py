@@ -17,6 +17,7 @@ LMS_MODULES_COLLECTION = "lms_modules"
 LMS_QUESTIONS_COLLECTION = "lms_questions"
 LMS_PROGRESS_COLLECTION = "lms_progress"
 LMS_QUIZZES_COLLECTION = "lms_quizzes"
+LMS_HISTORY_COLLECTION = "lms_history"
 
 # Backward-compatible aliases used across the codebase/tests.
 USERS_COLLECTION = CORE_USERS_COLLECTION
@@ -27,6 +28,7 @@ LEARNING_MODULES_COLLECTION = LMS_MODULES_COLLECTION
 LEARNING_QUESTIONS_COLLECTION = LMS_QUESTIONS_COLLECTION
 LEARNING_PROGRESS_COLLECTION = LMS_PROGRESS_COLLECTION
 LEARNING_QUIZ_RESULTS_COLLECTION = LMS_QUIZZES_COLLECTION
+LEARNING_HISTORY_COLLECTION = LMS_HISTORY_COLLECTION
 
 # Removed standalone collections (data migrated into access_roles / lms_quizzes).
 DEPRECATED_COLLECTIONS = (
@@ -81,6 +83,7 @@ DB_GROUPS: Dict[str, Dict[str, Any]] = {
             "questions": LMS_QUESTIONS_COLLECTION,
             "progress": LMS_PROGRESS_COLLECTION,
             "quizzes": LMS_QUIZZES_COLLECTION,
+            "history": LMS_HISTORY_COLLECTION,
         },
     },
 }
