@@ -1,0 +1,159 @@
+<script>
+  (function () {
+    if (window.__syncitAdminProfileNavBound) return;
+    window.__syncitAdminProfileNavBound = true;
+
+    var profileDialog = document.getElementById("admin-profile-dialog");
+    var profileBtn = document.getElementById("btn-profile");
+    var profilePhotoError = document.getElementById("admin-profile-photo-error");
+    if (!profileDialog || !profileBtn) return;
+
+    var profileUrl = {{ url_for("api_profile") | tojson }};
+    var profilePhotoUploadUrl = {{ url_for("api_profile_photo_upload") | tojson }};
+
+    function formatProfileRole(role) {
+      var r = String(role || "").trim().toLowerCase();
+      if (r === "admin") return "Admin";
+      if (r === "student") return "Student";
+      return r || "—";
+    }
+
+    function setProfilePhoto(url) {
+      var img = document.getElementById("admin-profile-photo-preview");
+      if (!img) return;
+      var safe = (url || "").trim();
+      if (!safe) {
+        img.src =
+          "data:image/svg+xml;utf8," +
+          encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#1f2937"/><circle cx="60" cy="46" r="22" fill="#9ca3af"/><rect x="25" y="77" width="70" height="28" rx="14" fill="#9ca3af"/></svg>');
+        return;
+      }
+      img.src = safe;
+    }
+
+    function applyProfilePayload(body) {
+      var data = body || {};
+      var emailEl = document.getElementById("admin-profile-email");
+      var usernameEl = document.getElementById("admin-profile-username");
+      var roleEl = document.getElementById("admin-profile-role");
+      var urlInput = document.getElementById("admin-profile-photo-url");
+      if (emailEl) emailEl.textContent = data.email || "—";
+      if (usernameEl) usernameEl.textContent = data.userName || "—";
+      if (roleEl) roleEl.textContent = formatProfileRole(data.role || "");
+      if (urlInput) urlInput.value = data.photoUrl || "";
+      setProfilePhoto(data.photoUrl || "");
+    }
+
+    window.syncitApplyAdminProfile = function (payload) {
+      var profile = (payload && payload.profile) || {};
+      applyProfilePayload({
+        email: payload && payload.email,
+        userName: payload && payload.userName,
+        role: payload && payload.role,
+        photoUrl: profile.photoUrl || payload.photoUrl || "",
+      });
+    };
+
+    function parseJsonResponse(r) {
+      return r.text().then(function (text) {
+        var body = {};
+        if (text) {
+          try {
+            body = JSON.parse(text);
+          } catch (err) {
+            body = {};
+          }
+        }
+        return { ok: r.ok, status: r.status, body: body };
+      });
+    }
+
+    function loadProfileThenOpen() {
+      fetch(profileUrl, { credentials: "same-origin" })
+        .then(parseJsonResponse)
+        .then(function (o) {
+          if (o.ok) applyProfilePayload(o.body || {});
+          if (typeof profileDialog.showModal === "function") profileDialog.showModal();
+        })
+        .catch(function () {
+          if (typeof profileDialog.showModal === "function") profileDialog.showModal();
+        });
+    }
+
+    profileBtn.addEventListener("click", loadProfileThenOpen);
+
+    var closeBtn = document.getElementById("admin-profile-close");
+    if (closeBtn) closeBtn.addEventListener("click", function () { profileDialog.close(); });
+
+    var saveBtn = document.getElementById("admin-profile-photo-save");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", function () {
+        if (profilePhotoError) profilePhotoError.hidden = true;
+        var url = (document.getElementById("admin-profile-photo-url").value || "").trim();
+        fetch(profileUrl, {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ photoUrl: url }),
+        })
+          .then(parseJsonResponse)
+          .then(function (o) {
+            if (!o.ok) {
+              if (profilePhotoError) {
+                profilePhotoError.textContent = (o.body && o.body.error) || "Could not save photo.";
+                profilePhotoError.hidden = false;
+              }
+              return;
+            }
+            setProfilePhoto((o.body || {}).photoUrl || "");
+          })
+          .catch(function () {
+            if (profilePhotoError) {
+              profilePhotoError.textContent = "Network error while saving photo.";
+              profilePhotoError.hidden = false;
+            }
+          });
+      });
+    }
+
+    var uploadBtn = document.getElementById("admin-profile-photo-upload");
+    if (uploadBtn) {
+      uploadBtn.addEventListener("click", function () {
+        if (profilePhotoError) profilePhotoError.hidden = true;
+        var fileInput = document.getElementById("admin-profile-photo-file");
+        var file = fileInput && fileInput.files && fileInput.files[0];
+        if (!file) {
+          if (profilePhotoError) {
+            profilePhotoError.textContent = "Please choose an image file first.";
+            profilePhotoError.hidden = false;
+          }
+          return;
+        }
+        var fd = new FormData();
+        fd.append("photo", file);
+        fetch(profilePhotoUploadUrl, { method: "POST", credentials: "same-origin", body: fd })
+          .then(parseJsonResponse)
+          .then(function (o) {
+            if (!o.ok) {
+              if (profilePhotoError) {
+                profilePhotoError.textContent = (o.body && o.body.error) || "Could not upload photo.";
+                profilePhotoError.hidden = false;
+              }
+              return;
+            }
+            var next = (o.body || {}).photoUrl || "";
+            var urlInput = document.getElementById("admin-profile-photo-url");
+            if (urlInput) urlInput.value = next;
+            setProfilePhoto(next);
+            if (fileInput) fileInput.value = "";
+          })
+          .catch(function () {
+            if (profilePhotoError) {
+              profilePhotoError.textContent = "Network error while uploading photo.";
+              profilePhotoError.hidden = false;
+            }
+          });
+      });
+    }
+  })();
+</script>

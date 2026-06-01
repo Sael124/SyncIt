@@ -1,0 +1,220 @@
+<script>
+  (function () {
+    if (window.SyncItNotificationCenter && window.SyncItNotificationCenter.__bound) return;
+
+    var center = document.getElementById("syncit-notification-center");
+    var bell = document.getElementById("syncit-notification-bell");
+    var panel = document.getElementById("syncit-notification-panel");
+    var closeBtn = document.getElementById("syncit-notification-panel-close");
+    var badge = document.getElementById("syncit-notification-badge");
+    var list = document.getElementById("syncit-notification-list");
+    var emptyEl = document.getElementById("syncit-notification-empty");
+    var leadEl = document.getElementById("syncit-notification-panel-lead");
+    if (!center || !bell || !panel || !list) return;
+
+    var notificationsUrl = {{ url_for("api_student_notifications") | tojson }};
+    var coursesUrl = {{ url_for("student_available_courses_page") | tojson }};
+    var notificationReadBase = {{ url_for("api_student_notification_read", notification_id="__ID__") | tojson }};
+    var notifications = [];
+    var unreadCount = 0;
+    var isOpen = false;
+
+    function parseJsonResponse(r) {
+      return r.text().then(function (text) {
+        var body = {};
+        if (text) {
+          try {
+            body = JSON.parse(text);
+          } catch (e) {
+            body = {};
+          }
+        }
+        return { ok: r.ok, status: r.status, body: body };
+      });
+    }
+
+    function formatWhen(value) {
+      if (!value) return "";
+      var when = new Date(value);
+      if (isNaN(when.getTime())) return "";
+      return when.toLocaleString();
+    }
+
+    function updateBadge() {
+      if (!badge) return;
+      if (unreadCount > 0) {
+        badge.hidden = false;
+        badge.textContent = unreadCount > 9 ? "9+" : String(unreadCount);
+        bell.setAttribute("aria-label", "Open notifications, " + unreadCount + " unread");
+      } else {
+        badge.hidden = true;
+        bell.setAttribute("aria-label", "Open notifications");
+      }
+    }
+
+    function renderList() {
+      list.innerHTML = "";
+      if (!notifications.length) {
+        emptyEl.hidden = false;
+        list.hidden = true;
+        if (leadEl) leadEl.textContent = "Course updates and enrollment replies will appear here.";
+        return;
+      }
+      emptyEl.hidden = true;
+      list.hidden = false;
+      if (leadEl) {
+        leadEl.textContent =
+          unreadCount > 0
+            ? unreadCount + " unread message" + (unreadCount === 1 ? "" : "s")
+            : "You're all caught up.";
+      }
+      notifications.forEach(function (note) {
+        var li = document.createElement("li");
+        li.className = "syncit-student-notification" + (note.read ? "" : " is-unread");
+        var head = document.createElement("div");
+        head.className = "syncit-notification-item-head";
+        var title = document.createElement("p");
+        title.className = "syncit-student-notification-title";
+        title.textContent = note.title || "Notification";
+        head.appendChild(title);
+        var when = formatWhen(note.createdAt);
+        if (when) {
+          var time = document.createElement("span");
+          time.className = "syncit-notification-time";
+          time.textContent = when;
+          head.appendChild(time);
+        }
+        li.appendChild(head);
+        var msg = document.createElement("p");
+        msg.className = "syncit-student-notification-message";
+        msg.textContent = note.message || "";
+        li.appendChild(msg);
+        var actions = document.createElement("div");
+        actions.className = "syncit-notification-item-actions";
+        if (note.moduleId) {
+          var link = document.createElement("a");
+          link.className = "syncit-student-section-link";
+          link.href = coursesUrl;
+          link.textContent = "View course";
+          actions.appendChild(link);
+        }
+        if (!note.read && note.id) {
+          var readBtn = document.createElement("button");
+          readBtn.type = "button";
+          readBtn.className = "syncit-admin-btn-secondary syncit-student-notification-read";
+          readBtn.textContent = "Mark read";
+          readBtn.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            markRead(note);
+          });
+          actions.appendChild(readBtn);
+        }
+        if (actions.childNodes.length) {
+          li.appendChild(actions);
+        }
+        list.appendChild(li);
+      });
+    }
+
+    function applyData(body) {
+      notifications = ((body || {}).notifications) || [];
+      unreadCount = (body || {}).unreadCount != null ? body.unreadCount : notifications.filter(function (n) { return !n.read; }).length;
+      updateBadge();
+      if (isOpen) {
+        renderList();
+      }
+    }
+
+    function markRead(note) {
+      if (!note || !note.id) return;
+      var readUrl = notificationReadBase.replace("__ID__", encodeURIComponent(note.id));
+      fetch(readUrl, { method: "POST", credentials: "same-origin" })
+        .then(parseJsonResponse)
+        .then(function (o) {
+          if (!o.ok) return;
+          note.read = true;
+          unreadCount = Math.max(0, unreadCount - 1);
+          updateBadge();
+          renderList();
+        })
+        .catch(function () {});
+    }
+
+    function openPanel() {
+      isOpen = true;
+      panel.setAttribute("aria-hidden", "false");
+      bell.setAttribute("aria-expanded", "true");
+      center.classList.add("is-open");
+      renderList();
+      if (!notifications.length) {
+        fetchNotifications();
+      }
+    }
+
+    function closePanel() {
+      isOpen = false;
+      panel.setAttribute("aria-hidden", "true");
+      bell.setAttribute("aria-expanded", "false");
+      center.classList.remove("is-open");
+    }
+
+    function togglePanel() {
+      if (isOpen) {
+        closePanel();
+      } else {
+        openPanel();
+      }
+    }
+
+    function fetchNotifications() {
+      fetch(notificationsUrl, { credentials: "same-origin" })
+        .then(parseJsonResponse)
+        .then(function (o) {
+          if (!o.ok) return;
+          applyData(o.body || {});
+        })
+        .catch(function () {});
+    }
+
+    bell.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      togglePanel();
+    });
+    if (closeBtn) {
+      closeBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        closePanel();
+      });
+    }
+    document.addEventListener("click", function (ev) {
+      if (!isOpen) return;
+      if (!center.contains(ev.target)) {
+        closePanel();
+      }
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && isOpen) {
+        closePanel();
+      }
+    });
+
+    closePanel();
+
+    if (window.SYNCIT_STUDENT_HOME_BOOTSTRAP) {
+      applyData({
+        notifications: window.SYNCIT_STUDENT_HOME_BOOTSTRAP.notifications || [],
+        unreadCount: window.SYNCIT_STUDENT_HOME_BOOTSTRAP.unreadNotifications || 0,
+      });
+    } else {
+      fetchNotifications();
+    }
+
+    window.SyncItNotificationCenter = {
+      __bound: true,
+      refresh: applyData,
+      fetch: fetchNotifications,
+      open: openPanel,
+      close: closePanel,
+    };
+  })();
+</script>

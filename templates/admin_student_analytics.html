@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>Student analytics — SyncIt Admin</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-admin-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-admin-shell syncit-admin-shell--hub">
+      <p class="syncit-dash-loading syncit-page-loading" id="admin-page-loading" role="status" hidden>Loading analytics…</p>
+      <div class="syncit-dash-error-box" id="admin-page-error" hidden>
+        <p class="syncit-admin-users-error" id="admin-page-error-msg" role="alert"></p>
+        <button type="button" class="syncit-admin-btn-secondary" id="admin-page-retry">Try again</button>
+      </div>
+
+      <div id="admin-page-main">
+        {% set workspace_eyebrow = 'Admin workspace' %}
+        {% set workspace_title = 'Student analytics' %}
+        {% set workspace_title_class = 'syncit-admin-h1' %}
+        {% set workspace_tagline_html = 'Pick a student to view their statistics, activity, and progress. Manage accounts on the <a href="' ~ url_for('admin_users_page') ~ '">Users</a> page.' %}
+        {% set workspace_tagline_class = 'syncit-admin-tagline' %}
+        {% include 'partials/workspace_header.html' %}
+
+        <section class="syncit-workspace-panel syncit-admin-analytics-toolbar-wrap">
+          <div class="syncit-admin-analytics-toolbar">
+          <label class="syncit-admin-field syncit-admin-analytics-picker">
+            <span class="syncit-admin-field-label">Student</span>
+            <select id="admin-analytics-student-select" class="syncit-admin-add-input">
+              <option value="">Select a student…</option>
+            </select>
+          </label>
+          </div>
+        </section>
+
+        <section class="syncit-admin-analytics-diagram syncit-workspace-panel" id="admin-analytics-diagram" aria-label="Student progress chart">
+          <div id="admin-analytics-chart-empty" class="syncit-admin-analytics-chart-empty">
+            <p class="syncit-admin-analytics-diagram-label">Progress chart</p>
+            <p class="syncit-admin-analytics-diagram-hint" id="admin-analytics-diagram-hint">
+              Select a student above to load their progress chart.
+            </p>
+          </div>
+          <div id="admin-analytics-chart-panel" class="syncit-admin-analytics-chart-panel" hidden>
+            <div class="syncit-admin-analytics-chart-head">
+              <h2 class="syncit-admin-analytics-chart-title" id="admin-analytics-chart-title">Student progress</h2>
+              <button type="button" class="syncit-admin-btn-secondary" id="admin-analytics-view-details">
+                Full details
+              </button>
+            </div>
+            <div class="syncit-admin-analytics-chart-grid">
+              <div class="syncit-admin-analytics-chart-donut-wrap">
+                <p class="syncit-admin-chart-caption">Overall completion</p>
+                <div id="admin-analytics-donut" class="syncit-chart-donut-host"></div>
+              </div>
+              <div class="syncit-admin-analytics-chart-bars-wrap">
+                <p class="syncit-admin-chart-caption">Progress by module</p>
+                <div id="admin-analytics-bars" class="syncit-chart-bars-host"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    {% include 'partials/admin_student_detail_dialog.html' %}
+
+    {% set admin_page_mode = 'picker' %}
+    {% include 'partials/admin_workspace_script.html' %}
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

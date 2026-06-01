@@ -1,0 +1,65 @@
+<dialog class="syncit-student-profile-dialog" id="admin-profile-dialog">
+  <form method="dialog" class="syncit-profile-card syncit-admin-profile-card">
+    <header class="syncit-profile-head">
+      <h2>Admin profile</h2>
+      <button type="button" class="syncit-dialog-close" id="admin-profile-close" aria-label="Close admin profile dialog">
+        ×
+      </button>
+    </header>
+
+    <div class="syncit-admin-profile-hero">
+      <div class="syncit-profile-photo-wrap">
+        <img id="admin-profile-photo-preview" class="syncit-profile-photo" alt="Admin profile photo" />
+      </div>
+
+      <dl class="syncit-student-profile-dl syncit-admin-profile-dl">
+        <div>
+          <dt>Email</dt>
+          <dd id="admin-profile-email">—</dd>
+        </div>
+        <div>
+          <dt>Username</dt>
+          <dd id="admin-profile-username">—</dd>
+        </div>
+        <div>
+          <dt>Role</dt>
+          <dd id="admin-profile-role">—</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="syncit-profile-photo-section">
+      <p class="syncit-student-profile-section-title">Profile photo</p>
+      <div class="syncit-profile-field syncit-profile-field--upload">
+        <div class="syncit-profile-input-head">
+          <label class="syncit-profile-input-label" for="admin-profile-photo-url">Photo URL</label>
+          <span class="syncit-profile-input-chip">JPG, PNG, GIF, WEBP</span>
+        </div>
+        <input
+          class="syncit-profile-text-input"
+          id="admin-profile-photo-url"
+          type="url"
+          autocomplete="off"
+          placeholder="Paste an image URL"
+        />
+        <div class="syncit-profile-upload-row">
+          <label class="syncit-profile-upload-field" for="admin-profile-photo-file">
+            <input
+              class="syncit-profile-file-input"
+              id="admin-profile-photo-file"
+              type="file"
+              accept=".jpg,.jpeg,.png,.gif,.webp"
+            />
+          </label>
+          <button type="button" class="syncit-admin-btn-secondary syncit-profile-upload-btn" id="admin-profile-photo-upload">
+            Upload photo
+          </button>
+        </div>
+      </div>
+      <p class="syncit-admin-users-error" id="admin-profile-photo-error" role="alert" hidden></p>
+      <div class="syncit-profile-actions">
+        <button type="button" class="syncit-register-submit" id="admin-profile-photo-save">Save photo</button>
+      </div>
+    </div>
+  </form>
+</dialog>

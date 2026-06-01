@@ -160,6 +160,7 @@ class StudentProgressApiTests(unittest.TestCase):
                 "email": "progressstu@example.com",
                 "passwordHash": hash_password("StrongPass123"),
                 "role": "student",
+                "enrolledModules": ["devops-intro"],
             }
         )
         self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)

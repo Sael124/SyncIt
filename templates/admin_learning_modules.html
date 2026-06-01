@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>Learning modules — SyncIt Admin</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-admin-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-admin-shell syncit-admin-shell--hub">
+      <p class="syncit-dash-loading" id="admin-modules-loading" role="status">Loading modules…</p>
+      <div class="syncit-dash-error-box" id="admin-modules-error" hidden>
+        <p class="syncit-admin-users-error" id="admin-modules-error-msg" role="alert"></p>
+        <button type="button" class="syncit-admin-btn-secondary" id="admin-modules-retry">Try again</button>
+      </div>
+
+      <div id="admin-modules-main" hidden>
+        {% set workspace_eyebrow = 'Admin workspace' %}
+        {% set workspace_title = 'Learning modules' %}
+        {% set workspace_title_class = 'syncit-admin-h1' %}
+        {% set workspace_tagline = '' %}
+        {% set workspace_tagline_class = 'syncit-admin-tagline' %}
+        {% include 'partials/workspace_header.html' %}
+
+        {% include 'partials/admin_enrollment_requests_section.html' %}
+
+        <section class="syncit-workspace-panel" aria-labelledby="admin-module-filter-heading">
+          <h2 class="syncit-admin-module-filter-title" id="admin-module-filter-heading">Filter modules</h2>
+          <div class="syncit-admin-module-filter-actions" role="group" aria-label="Filter modules by status">
+            <button type="button" class="syncit-admin-module-filter is-active" data-module-status-filter="all" aria-pressed="true">
+              All <span id="admin-module-filter-count-all">0</span>
+            </button>
+            <button type="button" class="syncit-admin-module-filter" data-module-status-filter="active" aria-pressed="false">
+              Active <span id="admin-module-filter-count-active">0</span>
+            </button>
+            <button type="button" class="syncit-admin-module-filter" data-module-status-filter="soon" aria-pressed="false">
+              Soon <span id="admin-module-filter-count-soon">0</span>
+            </button>
+            <button type="button" class="syncit-admin-module-filter" data-module-status-filter="draft" aria-pressed="false">
+              Draft <span id="admin-module-filter-count-draft">0</span>
+            </button>
+            <button type="button" class="syncit-admin-module-filter" data-module-status-filter="archived" aria-pressed="false">
+              Archived <span id="admin-module-filter-count-archived">0</span>
+            </button>
+          </div>
+        </section>
+
+        <p class="syncit-admin-users-error" id="admin-modules-global-error" role="alert" hidden></p>
+
+        <section class="syncit-workspace-panel syncit-admin-users" aria-labelledby="admin-modules-list-heading">
+          <div class="syncit-admin-users-headrow">
+            <h2 class="syncit-admin-users-title" id="admin-modules-list-heading">Published modules</h2>
+          </div>
+          <p class="syncit-admin-users-empty" id="admin-modules-empty" hidden>No modules found.</p>
+          <div class="syncit-student-modules" id="admin-modules-list"></div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var modulesApiUrl = {{ url_for("api_admin_modules") | tojson }};
+        var studentDashUrl = {{ url_for("dashboard_student") | tojson }};
+        var loginUrl = {{ url_for("login_page") | tojson }};
+        var editUrlTemplate = {{ url_for("admin_learning_module_edit_page", module_id="__MODULE_ID__") | tojson }};
+        var moduleDeleteBase = {{ url_for("api_admin_delete_module", module_id="__MODULE_ID__") | tojson }};
+
+        var elLoading = document.getElementById("admin-modules-loading");
+        var elError = document.getElementById("admin-modules-error");
+        var elErrorMsg = document.getElementById("admin-modules-error-msg");
+        var elMain = document.getElementById("admin-modules-main");
+        var elList = document.getElementById("admin-modules-list");
+        var elEmpty = document.getElementById("admin-modules-empty");
+        var globalErr = document.getElementById("admin-modules-global-error");
+        var listHeading = document.getElementById("admin-modules-list-heading");
+        var filterButtons = Array.prototype.slice.call(
+          document.querySelectorAll("[data-module-status-filter]"),
+        );
+        var allModules = [];
+        var selectedStatus = "all";
+        var statusLabels = {
+          all: "All modules",
+          active: "Active modules",
+          soon: "Soon modules",
+          draft: "Draft modules",
+          archived: "Archived modules",
+        };
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (e) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function setGlobalError(msg) {
+          globalErr.textContent = msg || "";
+          globalErr.hidden = !msg;
+        }
+
+        function showPageError(msg) {
+          elLoading.hidden = true;
+          elErrorMsg.textContent = msg || "Could not load modules.";
+          elError.hidden = false;
+          elMain.hidden = true;
+        }
+
+        function moduleStatus(m) {
+          return String((m && m.status) || "draft").trim().toLowerCase() || "draft";
+        }
+
+        function filteredModules() {
+          if (selectedStatus === "all") {
+            return allModules;
+          }
+          return allModules.filter(function (m) {
+            return moduleStatus(m) === selectedStatus;
+          });
+        }
+
+        function updateFilterButtons() {
+          var counts = { all: allModules.length, active: 0, soon: 0, draft: 0, archived: 0 };
+          allModules.forEach(function (m) {
+            var key = moduleStatus(m);
+            if (counts[key] != null) {
+              counts[key] += 1;
+            }
+          });
+          filterButtons.forEach(function (btn) {
+            var status = btn.getAttribute("data-module-status-filter") || "all";
+            var isActive = status === selectedStatus;
+            var count = document.getElementById("admin-module-filter-count-" + status);
+            btn.classList.toggle("is-active", isActive);
+            btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+            if (count) {
+              count.textContent = String(counts[status] || 0);
+            }
+          });
+        }
+
+        function renderModuleList(mods) {
+          elList.innerHTML = "";
+          if (!mods.length) {
+            elEmpty.hidden = false;
+            return;
+          }
+          elEmpty.hidden = true;
+          mods.forEach(function (m) {
+            var card = document.createElement("article");
+            card.className = "syncit-student-module-card";
+            var h = document.createElement("h3");
+            h.className = "syncit-student-module-title";
+            h.textContent = m.title || m.id || "";
+            var p = document.createElement("p");
+            p.className = "syncit-student-module-desc";
+            p.textContent = m.description || "";
+            var meta = document.createElement("p");
+            meta.className = "syncit-student-module-meta";
+            var sectionCount = (m.sections || []).length;
+            meta.textContent =
+              (m.status || "draft") +
+              " · " +
+              sectionCount +
+              " section" +
+              (sectionCount === 1 ? "" : "s");
+            var actions = document.createElement("div");
+            actions.className = "syncit-admin-module-card-actions";
+            var btn = document.createElement("a");
+            btn.className = "syncit-register-submit syncit-admin-btn-inline";
+            btn.href = editUrlTemplate.replace("__MODULE_ID__", encodeURIComponent(m.id || ""));
+            btn.textContent = "Edit";
+            var deleteBtn = document.createElement("button");
+            deleteBtn.type = "button";
+            deleteBtn.className = "syncit-admin-btn-secondary syncit-admin-btn-inline syncit-admin-btn-danger";
+            deleteBtn.textContent = "Delete";
+            deleteBtn.addEventListener("click", function () {
+              deleteModule(m, deleteBtn);
+            });
+            actions.appendChild(btn);
+            actions.appendChild(deleteBtn);
+            card.appendChild(h);
+            card.appendChild(p);
+            card.appendChild(meta);
+            card.appendChild(actions);
+            elList.appendChild(card);
+          });
+        }
+
+        function deleteModule(moduleRow, button) {
+          var moduleId = (moduleRow && moduleRow.id) || "";
+          var title = (moduleRow && moduleRow.title) || moduleId;
+          if (!moduleId || button.disabled) return;
+          var confirmed = window.confirm(
+            'Delete "' + title + '"? This removes the course, its questions, progress, and quiz data. This cannot be undone.',
+          );
+          if (!confirmed) return;
+          setGlobalError("");
+          button.disabled = true;
+          button.textContent = "Deleting…";
+          var deleteUrl = moduleDeleteBase.replace("__MODULE_ID__", encodeURIComponent(moduleId));
+          fetch(deleteUrl, { method: "DELETE", credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                button.disabled = false;
+                button.textContent = "Delete";
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                if (o.status === 403) {
+                  window.location.assign(studentDashUrl);
+                  return;
+                }
+                setGlobalError((o.body && o.body.error) || "Could not delete module.");
+                return;
+              }
+              allModules = allModules.filter(function (row) {
+                return (row.id || "") !== moduleId;
+              });
+              renderCurrentFilter();
+            })
+            .catch(function () {
+              button.disabled = false;
+              button.textContent = "Delete";
+              setGlobalError("Network error while deleting module.");
+            });
+        }
+
+        function renderCurrentFilter() {
+          var mods = filteredModules();
+          updateFilterButtons();
+          if (listHeading) {
+            listHeading.textContent = statusLabels[selectedStatus] || "Modules";
+          }
+          elEmpty.textContent =
+            selectedStatus === "all"
+              ? "No modules found."
+              : "No " + selectedStatus + " modules found.";
+          renderModuleList(mods);
+        }
+
+        function loadModules() {
+          elLoading.hidden = false;
+          elError.hidden = true;
+          elMain.hidden = true;
+          setGlobalError("");
+
+          fetch(modulesApiUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              elLoading.hidden = true;
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                if (o.status === 403) {
+                  window.location.assign(studentDashUrl);
+                  return;
+                }
+                showPageError((o.body && o.body.error) || "Could not load modules.");
+                return;
+              }
+              allModules = (o.body && o.body.modules) || [];
+              renderCurrentFilter();
+              elMain.hidden = false;
+            })
+            .catch(function () {
+              elLoading.hidden = true;
+              showPageError("Network error while loading modules.");
+            });
+        }
+
+        document.getElementById("admin-modules-retry").addEventListener("click", loadModules);
+        filterButtons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            selectedStatus = btn.getAttribute("data-module-status-filter") || "all";
+            renderCurrentFilter();
+          });
+        });
+
+        loadModules();
+      })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

@@ -10,21 +10,25 @@ from app_core.learning.questions_defaults import (
     seed_all_builtin_learning_questions,
 )
 
-from app_core.db import (
+from app_core.db import get_database
+from app_core.db_migrate import migrate_database_layout
+from app_core.db_schema import (
+    ACCESS_ROLES_COLLECTION,
+    CORE_AUDIT_COLLECTION,
+    CORE_PROFILES_COLLECTION,
+    CORE_USERS_COLLECTION,
+    LMS_MODULES_COLLECTION,
+    LMS_PROGRESS_COLLECTION,
+    LMS_QUESTIONS_COLLECTION,
+    LMS_QUIZZES_COLLECTION,
     AUDIT_LOGS_COLLECTION,
-    DATABASE_NAME,
-    get_database,
     LEARNING_MODULES_COLLECTION,
-    LEARNING_QUESTION_ATTEMPTS_COLLECTION,
+    LEARNING_PROGRESS_COLLECTION,
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
-    LEARNING_PROGRESS_COLLECTION,
     LEARNING_HISTORY_COLLECTION,
-    PERMISSIONS_COLLECTION,
-    ROLE_PERMISSIONS_COLLECTION,
     ROLES_COLLECTION,
     USER_PROFILES_COLLECTION,
-    USER_ROLES_COLLECTION,
     USERS_COLLECTION,
 )
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
@@ -369,49 +373,21 @@ def _upsert_seed_documents(collection, unique_key: str, docs) -> None:
         )
 
 
-def _seed_role_permissions(db) -> None:
-    role_permissions = db[ROLE_PERMISSIONS_COLLECTION]
-    now = _utc_now()
+def _seed_role_permission_keys(db) -> None:
+    """Store permission keys directly on each role document."""
+    roles = db[ROLES_COLLECTION]
     for role_key, perm_keys in BUILTIN_ROLE_PERMISSIONS.items():
-        for permission_key in perm_keys:
-            role_permissions.update_one(
-                {"roleKey": role_key, "permissionKey": permission_key},
-                {
-                    "$set": {
-                        "roleKey": role_key,
-                        "permissionKey": permission_key,
-                        "updatedAt": now,
-                    },
-                    "$setOnInsert": {"createdAt": now},
-                },
-                upsert=True,
-            )
+        roles.update_one({"roleKey": role_key}, {"$set": {"permissionKeys": perm_keys}})
+        roles.update_one({"slug": role_key}, {"$set": {"permissionKeys": perm_keys}})
 
 
-def _seed_user_roles_from_existing_users(db) -> None:
-    users = db[USERS_COLLECTION]
-    user_roles = db[USER_ROLES_COLLECTION]
-    now = _utc_now()
-    for user in users.find({}, {"_id": 1, "role": 1}):
-        role_key = normalize_role(user.get("role"), fallback=DEFAULT_REGISTRATION_ROLE)
-        if role_key not in {"admin", "student"}:
-            role_key = DEFAULT_REGISTRATION_ROLE
-        user_roles.update_one(
-            {"userId": user["_id"], "roleKey": role_key},
-            {
-                "$set": {
-                    "userId": user["_id"],
-                    "roleKey": role_key,
-                    "updatedAt": now,
-                },
-                "$setOnInsert": {"createdAt": now, "assignedBy": "system-seed"},
-            },
-            upsert=True,
-        )
+def _seed_role_permissions(db) -> None:
+    _seed_role_permission_keys(db)
 
 
 def main() -> None:
     client, db = get_database()
+    migrate_database_layout(db)
 
     users_schema_validator = {
         "$jsonSchema": {
@@ -464,6 +440,10 @@ def main() -> None:
                 "name": {"bsonType": "string", "minLength": 1},
                 "description": {"bsonType": "string"},
                 "isSystem": {"bsonType": "bool"},
+                "permissionKeys": {
+                    "bsonType": "array",
+                    "items": {"bsonType": "string"},
+                },
                 "createdAt": {"bsonType": "date"},
                 "updatedAt": {"bsonType": "date"},
             },
@@ -482,96 +462,9 @@ def main() -> None:
         db.create_collection(ROLES_COLLECTION, validator=roles_validator)
     db[ROLES_COLLECTION].create_index([("roleKey", ASCENDING)], unique=True)
 
-    permissions_validator = {
-        "$jsonSchema": {
-            "bsonType": "object",
-            "required": ["permissionKey", "resource", "action"],
-            "properties": {
-                "_id": {"bsonType": "objectId"},
-                "permissionKey": {"bsonType": "string", "minLength": 1},
-                "resource": {"bsonType": "string", "minLength": 1},
-                "action": {"bsonType": "string", "minLength": 1},
-                "description": {"bsonType": "string"},
-                "createdAt": {"bsonType": "date"},
-                "updatedAt": {"bsonType": "date"},
-            },
-        }
-    }
-    if PERMISSIONS_COLLECTION in db.list_collection_names():
-        db.command(
-            {
-                "collMod": PERMISSIONS_COLLECTION,
-                "validator": permissions_validator,
-                "validationLevel": "strict",
-                "validationAction": "error",
-            }
-        )
-    else:
-        db.create_collection(PERMISSIONS_COLLECTION, validator=permissions_validator)
-    db[PERMISSIONS_COLLECTION].create_index([("permissionKey", ASCENDING)], unique=True)
-
-    user_roles_validator = {
-        "$jsonSchema": {
-            "bsonType": "object",
-            "required": ["userId", "roleKey"],
-            "properties": {
-                "_id": {"bsonType": "objectId"},
-                "userId": {"bsonType": "objectId"},
-                "roleKey": {"enum": _BUILTIN_ROLE_KEYS},
-                "assignedBy": {"bsonType": "string"},
-                "createdAt": {"bsonType": "date"},
-                "updatedAt": {"bsonType": "date"},
-            },
-        }
-    }
-    if USER_ROLES_COLLECTION in db.list_collection_names():
-        db.command(
-            {
-                "collMod": USER_ROLES_COLLECTION,
-                "validator": user_roles_validator,
-                "validationLevel": "strict",
-                "validationAction": "error",
-            }
-        )
-    else:
-        db.create_collection(USER_ROLES_COLLECTION, validator=user_roles_validator)
-    db[USER_ROLES_COLLECTION].create_index([("userId", ASCENDING), ("roleKey", ASCENDING)], unique=True)
-    db[USER_ROLES_COLLECTION].create_index([("roleKey", ASCENDING), ("userId", ASCENDING)])
-
-    role_permissions_validator = {
-        "$jsonSchema": {
-            "bsonType": "object",
-            "required": ["roleKey", "permissionKey"],
-            "properties": {
-                "_id": {"bsonType": "objectId"},
-                "roleKey": {"enum": _BUILTIN_ROLE_KEYS},
-                "permissionKey": {"enum": _BUILTIN_PERMISSION_KEYS},
-                "createdAt": {"bsonType": "date"},
-                "updatedAt": {"bsonType": "date"},
-            },
-        }
-    }
-    if ROLE_PERMISSIONS_COLLECTION in db.list_collection_names():
-        db.command(
-            {
-                "collMod": ROLE_PERMISSIONS_COLLECTION,
-                "validator": role_permissions_validator,
-                "validationLevel": "strict",
-                "validationAction": "error",
-            }
-        )
-    else:
-        db.create_collection(ROLE_PERMISSIONS_COLLECTION, validator=role_permissions_validator)
-    db[ROLE_PERMISSIONS_COLLECTION].create_index(
-        [("roleKey", ASCENDING), ("permissionKey", ASCENDING)],
-        unique=True,
-    )
-
     _ensure_initial_admin(db)
     _upsert_seed_documents(db[ROLES_COLLECTION], "roleKey", BUILTIN_ROLES)
-    _upsert_seed_documents(db[PERMISSIONS_COLLECTION], "permissionKey", BUILTIN_PERMISSIONS)
-    _seed_role_permissions(db)
-    _seed_user_roles_from_existing_users(db)
+    _seed_role_permission_keys(db)
 
     _ensure_roles_catalog(db)
     _ensure_user_profiles_collection(db)
@@ -675,23 +568,6 @@ def main() -> None:
     else:
         db.create_collection(LEARNING_QUESTIONS_COLLECTION, validator=questions_validator)
 
-    attempts_validator = {
-        "$jsonSchema": {
-            "bsonType": "object",
-            "required": ["userEmail", "moduleId", "questionId", "selectedOptionId", "correct", "submittedAt"],
-            "properties": {
-                "_id": {"bsonType": "objectId"},
-                "userEmail": {"bsonType": "string", "minLength": 3},
-                "moduleId": {"bsonType": "string", "minLength": 1},
-                "questionId": {"bsonType": "objectId"},
-                "selectedOptionId": {"bsonType": "string"},
-                "correct": {"bsonType": "bool"},
-                "submittedAt": {"bsonType": "date"},
-                "quizSubmissionId": {"bsonType": "objectId"},
-            },
-        }
-    }
-
     quiz_results_validator = {
         "$jsonSchema": {
             "bsonType": "object",
@@ -717,21 +593,10 @@ def main() -> None:
                 "scorePercent": {"bsonType": "int", "minimum": 0, "maximum": 100},
                 "totalInModule": {"bsonType": "int", "minimum": 0},
                 "answerCount": {"bsonType": "int", "minimum": 0},
+                "answers": {"bsonType": "array"},
             },
         }
     }
-
-    if LEARNING_QUESTION_ATTEMPTS_COLLECTION in db.list_collection_names():
-        db.command(
-            {
-                "collMod": LEARNING_QUESTION_ATTEMPTS_COLLECTION,
-                "validator": attempts_validator,
-                "validationLevel": "strict",
-                "validationAction": "error",
-            }
-        )
-    else:
-        db.create_collection(LEARNING_QUESTION_ATTEMPTS_COLLECTION, validator=attempts_validator)
 
     if LEARNING_QUIZ_RESULTS_COLLECTION in db.list_collection_names():
         db.command(
@@ -789,10 +654,6 @@ def main() -> None:
     db[LEARNING_MODULES_COLLECTION].create_index([("moduleId", ASCENDING)], unique=True)
     db[LEARNING_MODULES_COLLECTION].create_index([("order", ASCENDING), ("moduleId", ASCENDING)])
     db[LEARNING_MODULES_COLLECTION].create_index([("isPublished", ASCENDING), ("order", ASCENDING)])
-    db[LEARNING_QUESTION_ATTEMPTS_COLLECTION].create_index(
-        [("userEmail", ASCENDING), ("moduleId", ASCENDING), ("submittedAt", ASCENDING)]
-    )
-    db[LEARNING_QUESTION_ATTEMPTS_COLLECTION].create_index([("quizSubmissionId", ASCENDING)])
     db[LEARNING_QUIZ_RESULTS_COLLECTION].create_index(
         [("userEmail", ASCENDING), ("moduleId", ASCENDING), ("submittedAt", ASCENDING)]
     )

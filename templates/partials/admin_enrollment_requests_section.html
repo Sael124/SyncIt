@@ -1,0 +1,157 @@
+<section class="syncit-workspace-panel syncit-admin-users" id="admin-enrollment-requests" aria-labelledby="admin-enrollment-requests-heading">
+  <div class="syncit-admin-users-headrow">
+    <div>
+      <h2 class="syncit-admin-users-title" id="admin-enrollment-requests-heading">
+        Enrollment requests
+        <span class="syncit-admin-enrollment-count" id="admin-enrollment-requests-count" hidden></span>
+      </h2>
+    </div>
+  </div>
+  <p class="syncit-admin-users-empty" id="admin-enrollment-requests-empty" hidden>No pending enrollment requests.</p>
+  <div class="syncit-admin-users-table-wrap" id="admin-enrollment-requests-wrap" hidden>
+    <table class="syncit-admin-users-table">
+      <thead>
+        <tr>
+          <th scope="col">Student</th>
+          <th scope="col">Course</th>
+          <th scope="col">Requested</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="admin-enrollment-requests-tbody"></tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+  (function () {
+    if (window.__syncitEnrollmentRequestsBound) return;
+    window.__syncitEnrollmentRequestsBound = true;
+
+    var requestsUrl = {{ url_for("api_admin_enrollment_requests") | tojson }};
+    var approveBase = "/api/admin/enrollment-requests/";
+    var tbody = document.getElementById("admin-enrollment-requests-tbody");
+    var emptyEl = document.getElementById("admin-enrollment-requests-empty");
+    var wrapEl = document.getElementById("admin-enrollment-requests-wrap");
+    var countEl = document.getElementById("admin-enrollment-requests-count");
+    if (!tbody) return;
+
+    function parseJsonResponse(r) {
+      return r.text().then(function (text) {
+        var body = {};
+        if (text) {
+          try {
+            body = JSON.parse(text);
+          } catch (e) {
+            body = {};
+          }
+        }
+        return { ok: r.ok, status: r.status, body: body };
+      });
+    }
+
+    function formatWhen(value) {
+      if (!value) return "—";
+      var when = new Date(value);
+      return isNaN(when.getTime()) ? "—" : when.toLocaleString();
+    }
+
+    function courseLabel(row) {
+      var title = (row.moduleTitle || "").trim();
+      if (title) return title;
+      return (row.moduleId || "—").trim();
+    }
+
+    function reviewRequest(row, approve, button) {
+      if (!row || !row.userId || !row.moduleId || button.disabled) return;
+      button.disabled = true;
+      fetch(
+        approveBase +
+          encodeURIComponent(row.userId) +
+          "/" +
+          encodeURIComponent(row.moduleId) +
+          (approve ? "/approve" : "/reject"),
+        { method: "POST", credentials: "same-origin" },
+      )
+        .then(parseJsonResponse)
+        .then(function (o) {
+          if (!o.ok) {
+            button.disabled = false;
+            return;
+          }
+          loadEnrollmentRequests();
+        })
+        .catch(function () {
+          button.disabled = false;
+        });
+    }
+
+    function updateCount(rows) {
+      if (!countEl) return;
+      if (!rows.length) {
+        countEl.hidden = true;
+        countEl.textContent = "";
+        return;
+      }
+      countEl.hidden = false;
+      countEl.textContent = String(rows.length);
+    }
+
+    function renderRows(rows) {
+      tbody.innerHTML = "";
+      updateCount(rows);
+      if (!rows.length) {
+        emptyEl.hidden = false;
+        wrapEl.hidden = true;
+        return;
+      }
+      emptyEl.hidden = true;
+      wrapEl.hidden = false;
+      rows.forEach(function (row) {
+        var tr = document.createElement("tr");
+        var studentTd = document.createElement("td");
+        studentTd.textContent = (row.userName || row.email || "Student").trim();
+        var courseTd = document.createElement("td");
+        courseTd.textContent = courseLabel(row);
+        var whenTd = document.createElement("td");
+        whenTd.textContent = formatWhen(row.requestedAt);
+        var actionsTd = document.createElement("td");
+        actionsTd.className = "syncit-admin-table-actions";
+        var approveBtn = document.createElement("button");
+        approveBtn.type = "button";
+        approveBtn.className = "syncit-register-submit syncit-admin-btn-inline";
+        approveBtn.textContent = "Approve";
+        approveBtn.addEventListener("click", function () {
+          reviewRequest(row, true, approveBtn);
+        });
+        var rejectBtn = document.createElement("button");
+        rejectBtn.type = "button";
+        rejectBtn.className = "syncit-admin-btn-secondary";
+        rejectBtn.textContent = "Decline";
+        rejectBtn.addEventListener("click", function () {
+          reviewRequest(row, false, rejectBtn);
+        });
+        actionsTd.appendChild(approveBtn);
+        actionsTd.appendChild(rejectBtn);
+        tr.appendChild(studentTd);
+        tr.appendChild(courseTd);
+        tr.appendChild(whenTd);
+        tr.appendChild(actionsTd);
+        tbody.appendChild(tr);
+      });
+    }
+
+    function loadEnrollmentRequests() {
+      fetch(requestsUrl, { credentials: "same-origin" })
+        .then(parseJsonResponse)
+        .then(function (o) {
+          if (!o.ok) return;
+          renderRows((o.body && o.body.requests) || []);
+        })
+        .catch(function () {});
+    }
+
+    window.__syncitReloadEnrollmentRequests = loadEnrollmentRequests;
+    loadEnrollmentRequests();
+  })();
+</script>

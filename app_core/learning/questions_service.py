@@ -79,7 +79,7 @@ def list_quiz_results_for_user(
 
 def get_quiz_result_detail(
     quiz_results_collection: Any,
-    attempts_collection: Any,
+    attempts_collection: Any = None,
     *,
     user_email: str,
     submission_id: str,
@@ -119,11 +119,9 @@ def get_quiz_result_detail(
     }
 
     attempts_out: List[Dict[str, Any]] = []
-    try:
-        ac = attempts_collection.find({"quizSubmissionId": oid, "userEmail": email}).sort(
-            [("questionId", 1)]
-        )
-        for a in ac:
+    embedded = doc.get("answers")
+    if isinstance(embedded, list) and embedded:
+        for a in embedded:
             qoid = a.get("questionId")
             attempts_out.append(
                 {
@@ -133,9 +131,24 @@ def get_quiz_result_detail(
                     "submittedAt": _isoformat_submitted(a.get("submittedAt")),
                 }
             )
-    except Exception as exc:
-        logger.exception("get_quiz_result_detail attempts find failed")
-        return {"ok": False, "error": "could not load attempt details.", "status": 500, "detail": str(exc)}
+    elif attempts_collection is not None:
+        try:
+            ac = attempts_collection.find({"quizSubmissionId": oid, "userEmail": email}).sort(
+                [("questionId", 1)]
+            )
+            for a in ac:
+                qoid = a.get("questionId")
+                attempts_out.append(
+                    {
+                        "questionId": str(qoid) if qoid is not None else "",
+                        "selectedOptionId": str(a.get("selectedOptionId", "")),
+                        "correct": bool(a.get("correct")),
+                        "submittedAt": _isoformat_submitted(a.get("submittedAt")),
+                    }
+                )
+        except Exception as exc:
+            logger.exception("get_quiz_result_detail attempts find failed")
+            return {"ok": False, "error": "could not load attempt details.", "status": 500, "detail": str(exc)}
 
     return {"ok": True, "data": {"summary": summary, "attempts": attempts_out}, "status": 200}
 
@@ -372,7 +385,7 @@ def _validate_answer(doc: Dict[str, Any], selected: str) -> Tuple[bool, str]:
 
 def evaluate_submission(
     questions_collection: Any,
-    attempts_collection: Any,
+    attempts_collection: Optional[Any],
     quiz_results_collection: Any,
     *,
     user_email: str,
@@ -491,19 +504,31 @@ def evaluate_submission(
 
     if attempt_docs:
         submission_id = ObjectId()
+        batch_time = _utcnow()
+        embedded_answers = []
         for doc in attempt_docs:
             doc["submittedAt"] = batch_time
             doc["quizSubmissionId"] = submission_id
-        try:
-            attempts_collection.insert_many(attempt_docs)
-        except Exception as exc:
-            logger.exception("evaluate_submission insert_many failed")
-            return {
-                "ok": False,
-                "error": "could not save your submission.",
-                "status": 500,
-                "detail": str(exc),
-            }
+            qid = doc.get("questionId")
+            embedded_answers.append(
+                {
+                    "questionId": qid,
+                    "selectedOptionId": str(doc.get("selectedOptionId") or ""),
+                    "correct": bool(doc.get("correct")),
+                    "submittedAt": batch_time,
+                }
+            )
+        if attempts_collection is not None:
+            try:
+                attempts_collection.insert_many(attempt_docs)
+            except Exception as exc:
+                logger.exception("evaluate_submission insert_many failed")
+                return {
+                    "ok": False,
+                    "error": "could not save your submission.",
+                    "status": 500,
+                    "detail": str(exc),
+                }
 
         if section_filter:
             total_in_module = sum(
@@ -532,6 +557,7 @@ def evaluate_submission(
         }
         if section_filter:
             summary_doc["sectionId"] = section_filter
+        summary_doc["answers"] = embedded_answers
         try:
             quiz_results_collection.insert_one(summary_doc)
         except Exception as exc:

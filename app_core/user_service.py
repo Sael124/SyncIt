@@ -10,6 +10,16 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from bson.errors import InvalidId
 from pymongo.errors import DuplicateKeyError, OperationFailure, PyMongoError
 
+from app_core.gmail_verification import (
+    ACCOUNT_STATUS_PENDING,
+    activate_registered_user,
+    generate_verification_code,
+    gmail_validation_error,
+    normalize_gmail,
+    store_register_verification,
+    verification_expires_at,
+    verify_register_code,
+)
 from app_core.integrity_rules import EMAIL_MAX_LEN, role_assignment_catalog_error
 from app_core.system_entities import append_audit_log, new_user_profile_document
 
@@ -314,12 +324,16 @@ def admin_create_user(
     return {"ok": True, "status": 201, "data": data}
 
 
-def validate_new_user_payload(payload: Dict[str, Any]) -> Optional[str]:
+def validate_new_user_payload(payload: Dict[str, Any], *, require_gmail: bool = False) -> Optional[str]:
     email_raw = str(payload.get("email", "")).strip()
 
     if not email_raw:
         return "email is required."
-    if not _email_format_valid(email_raw):
+    if require_gmail:
+        gmail_err = gmail_validation_error(email_raw)
+        if gmail_err:
+            return gmail_err
+    elif not _email_format_valid(email_raw):
         return "email is invalid."
 
     password = _password_from_payload(payload)
@@ -345,9 +359,11 @@ def create_user(
     audit_logs_collection: Any = None,
     request_audit: Optional[Dict[str, Any]] = None,
     roles_collection: Any = None,
+    require_gmail: bool = False,
+    require_verification: bool = False,
 ) -> Dict[str, Any]:
     """Public self-registration: always creates a student. Staff roles use admin flows only."""
-    validation_error = validate_new_user_payload(payload)
+    validation_error = validate_new_user_payload(payload, require_gmail=require_gmail)
     if validation_error:
         return {"ok": False, "status": 400, "error": validation_error}
 
@@ -358,12 +374,34 @@ def create_user(
 
     username = _payload_username(payload)
     plain_password = _password_from_payload(payload)
+    email = normalize_gmail(str(payload["email"])) if require_gmail else str(payload["email"]).strip().lower()
+    verification_code = str(payload.get("verificationCode") or "").strip()
+
+    if require_verification:
+        if not verification_code:
+            return _begin_registration_verification(
+                users_collection,
+                email=email,
+                username=username,
+                plain_password=plain_password,
+            )
+        return _complete_registration_verification(
+            users_collection,
+            email=email,
+            verification_code=verification_code,
+            user_roles_collection=user_roles_collection,
+            profiles_collection=profiles_collection,
+            audit_logs_collection=audit_logs_collection,
+            request_audit=request_audit,
+            payload=payload,
+        )
 
     new_user = {
         "userName": username,
-        "email": str(payload["email"]).strip().lower(),
+        "email": email,
         "passwordHash": hash_password(plain_password),
         "role": DEFAULT_REGISTRATION_ROLE,
+        "enrolledModules": [],
     }
 
     try:
@@ -413,6 +451,109 @@ def create_user(
     return {"ok": True, "status": 201, "data": data}
 
 
+def _begin_registration_verification(
+    users_collection: Any,
+    *,
+    email: str,
+    username: str,
+    plain_password: str,
+) -> Dict[str, Any]:
+    existing = users_collection.find_one({"email": email})
+    if existing and (existing.get("accountStatus") or "active") != ACCOUNT_STATUS_PENDING:
+        return {"ok": False, "status": 409, "error": "This email is already registered."}
+
+    code = generate_verification_code()
+    expires_at = verification_expires_at()
+    pending_doc = {
+        "userName": username,
+        "email": email,
+        "passwordHash": hash_password(plain_password),
+        "role": DEFAULT_REGISTRATION_ROLE,
+        "enrolledModules": [],
+    }
+
+    try:
+        if existing:
+            users_collection.update_one({"_id": existing["_id"]}, {"$set": pending_doc})
+            user_id = existing["_id"]
+        else:
+            inserted = users_collection.insert_one(pending_doc)
+            user_id = inserted.inserted_id
+    except DuplicateKeyError:
+        return {"ok": False, "status": 409, "error": "This email or username is already in use."}
+    except OperationFailure as exc:
+        logger.warning("Mongo pending registration failed: %s", exc)
+        return {
+            "ok": False,
+            "status": 400,
+            "error": "Could not save this account. The server may require an updated database setup (run python setup_sincit_db.py).",
+        }
+    except PyMongoError as exc:
+        logger.exception("Mongo pending registration failed: %s", exc)
+        return {"ok": False, "status": 503, "error": "Database error. Please try again in a moment."}
+
+    store_register_verification(users_collection, user_id=user_id, code=code, expires_at=expires_at)
+    return {
+        "ok": True,
+        "status": 200,
+        "data": {
+            "requiresVerification": True,
+            "email": email,
+            "message": "Enter the 4-digit code sent to your Gmail inbox.",
+        },
+        "verificationCode": code,
+    }
+
+
+def _complete_registration_verification(
+    users_collection: Any,
+    *,
+    email: str,
+    verification_code: str,
+    user_roles_collection: Any,
+    profiles_collection: Any,
+    audit_logs_collection: Any,
+    request_audit: Optional[Dict[str, Any]],
+    payload: Dict[str, Any],
+) -> Dict[str, Any]:
+    user = users_collection.find_one({"email": email})
+    verify_err = verify_register_code(user, verification_code)
+    if verify_err:
+        status = 404 if not user else 400
+        return {"ok": False, "status": status, "error": verify_err}
+
+    activate_registered_user(users_collection, user["_id"])
+    created_user = users_collection.find_one({"_id": user["_id"]})
+    if not created_user:
+        return {"ok": False, "status": 500, "error": "Account verified but could not be loaded."}
+
+    if profiles_collection is not None:
+        try:
+            if not profiles_collection.find_one({"userId": created_user.get("_id")}):
+                profiles_collection.insert_one(new_user_profile_document(created_user["_id"], payload))
+        except PyMongoError as exc:
+            logger.warning("user_profiles insert failed after register verify: %s", exc)
+
+    if audit_logs_collection is not None:
+        ra = request_audit or {}
+        append_audit_log(
+            audit_logs_collection,
+            action="user.register",
+            resource_type="user",
+            resource_id=str(created_user["_id"]),
+            ip_address=ra.get("ip_address"),
+        )
+
+    try:
+        data = serialize_user(created_user)
+    except (KeyError, TypeError) as exc:
+        logger.exception("serialize_user failed: %s", exc)
+        return {"ok": False, "status": 500, "error": "Registration saved but response could not be built."}
+
+    _sync_user_role_mapping(user_roles_collection, created_user.get("_id"), data.get("role", ""))
+    return {"ok": True, "status": 201, "data": data}
+
+
 def get_user(users_collection: Any, user_id: Optional[str], email: Optional[str]) -> Dict[str, Any]:
     query: Dict[str, Any] = {}
     if user_id:
@@ -432,21 +573,40 @@ def get_user(users_collection: Any, user_id: Optional[str], email: Optional[str]
     return {"ok": True, "status": 200, "data": serialize_user(user)}
 
 
-def authenticate_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
+def authenticate_user(
+    users_collection: Any,
+    payload: Dict[str, Any],
+    *,
+    require_gmail: bool = False,
+) -> Dict[str, Any]:
     """Verify email + password against the database; returns safe fields (no password hash)."""
     email_raw = str(payload.get("email", "")).strip()
     if not email_raw:
         return {"ok": False, "status": 400, "error": "email is required."}
-    if not _email_format_valid(email_raw):
+    if require_gmail:
+        gmail_err = gmail_validation_error(email_raw)
+        if gmail_err:
+            return {"ok": False, "status": 400, "error": gmail_err}
+        email = normalize_gmail(email_raw)
+    elif not _email_format_valid(email_raw):
         return {"ok": False, "status": 400, "error": "email is invalid."}
+    else:
+        email = email_raw.lower()
 
     password = _password_from_payload(payload)
     if not password:
         return {"ok": False, "status": 400, "error": "password is required."}
 
-    user = users_collection.find_one({"email": email_raw.lower()})
+    user = users_collection.find_one({"email": email})
     if not user:
         return {"ok": False, "status": 401, "error": "invalid email or password."}
+
+    if (user.get("accountStatus") or "active") == ACCOUNT_STATUS_PENDING:
+        return {
+            "ok": False,
+            "status": 403,
+            "error": "Verify your Gmail address before signing in. Check your inbox for the 4-digit code.",
+        }
 
     stored = str(user.get("passwordHash", ""))
     if not verify_password(stored, password):
@@ -466,7 +626,7 @@ def authenticate_user(users_collection: Any, payload: Dict[str, Any]) -> Dict[st
     return {"ok": True, "status": 200, "data": data}
 
 
-def list_registered_users(users_collection: Any) -> Dict[str, Any]:
+def list_registered_users(users_collection: Any, current_email: str = "") -> Dict[str, Any]:
     """Return all users with email, userName, and role only (no password hash)."""
     try:
         cursor = users_collection.find({}, {"passwordHash": 0})
@@ -486,7 +646,14 @@ def list_registered_users(users_collection: Any) -> Dict[str, Any]:
                 "role": normalize_role(doc.get("role", DEFAULT_REGISTRATION_ROLE)),
             }
         )
-    users.sort(key=lambda u: u["email"].lower())
+    current_email_key = str(current_email or "").strip().lower()
+    users.sort(
+        key=lambda u: (
+            0 if u["email"].lower() == current_email_key else 1,
+            0 if role_is_staff(u["role"]) else 1,
+            u["email"].lower(),
+        )
+    )
     admin_count = sum(1 for u in users if role_is_staff(u["role"]))
     student_count = sum(1 for u in users if role_is_learner(u["role"]))
     other = len(users) - admin_count - student_count
@@ -699,3 +866,59 @@ def list_recent_modules(users_collection: Any, *, user_email: str, limit: int = 
             }
         )
     return {"ok": True, "status": 200, "data": {"recentModules": payload}}
+
+
+def student_enrolled_module_ids(user: Optional[Dict[str, Any]]) -> set[str]:
+    """Return module ids the student is enrolled in."""
+    if not user:
+        return set()
+    return {
+        str(module_id).strip()
+        for module_id in (user.get("enrolledModules") or [])
+        if str(module_id).strip()
+    }
+
+
+def is_student_enrolled_in_module(user: Optional[Dict[str, Any]], module_id: str) -> bool:
+    return (module_id or "").strip() in student_enrolled_module_ids(user)
+
+
+def enroll_student_in_module(
+    users_collection: Any,
+    *,
+    user_email: str,
+    module_id: str,
+) -> Dict[str, Any]:
+    email = str(user_email or "").strip().lower()
+    module_id = str(module_id or "").strip()
+    if not email:
+        return {"ok": False, "status": 400, "error": "user_email is required."}
+    if not module_id:
+        return {"ok": False, "status": 400, "error": "moduleId is required."}
+
+    user = users_collection.find_one({"email": email})
+    if not user:
+        return {"ok": False, "status": 404, "error": "user not found."}
+
+    enrolled = student_enrolled_module_ids(user)
+    if module_id in enrolled:
+        return {
+            "ok": True,
+            "status": 200,
+            "data": {"moduleId": module_id, "alreadyEnrolled": True, "enrolledModules": sorted(enrolled)},
+        }
+
+    update = users_collection.update_one(
+        {"_id": user["_id"]},
+        {"$addToSet": {"enrolledModules": module_id}},
+    )
+    if update.matched_count == 0:
+        return {"ok": False, "status": 404, "error": "user not found."}
+
+    refreshed = users_collection.find_one({"_id": user["_id"]}) or user
+    enrolled_ids = sorted(student_enrolled_module_ids(refreshed))
+    return {
+        "ok": True,
+        "status": 200,
+        "data": {"moduleId": module_id, "alreadyEnrolled": False, "enrolledModules": enrolled_ids},
+    }

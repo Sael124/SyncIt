@@ -1,0 +1,133 @@
+<script>
+  (function (global) {
+    var STORAGE_KEY = "syncit_theme";
+    var THEME_API = "/api/profile/theme";
+    var VALID = { dark: true, light: true };
+
+    function getTheme() {
+      var theme = document.documentElement.getAttribute("data-theme");
+      return VALID[theme] ? theme : "dark";
+    }
+
+    function setThemeCookie(theme) {
+      try {
+        document.cookie =
+          STORAGE_KEY +
+          "=" +
+          encodeURIComponent(theme) +
+          "; path=/; max-age=31536000; samesite=lax";
+      } catch (err) {}
+    }
+
+    function canSyncThemeServer() {
+      return !!(document.body && document.body.classList.contains("syncit-has-app-nav"));
+    }
+
+    function syncThemeButtons(theme) {
+      var isLight = theme === "light";
+      document.querySelectorAll(".syncit-theme-button").forEach(function (el) {
+        el.classList.toggle("is-light", isLight);
+        el.setAttribute("aria-label", isLight ? "Use dark mode" : "Use light mode");
+        el.setAttribute("aria-pressed", isLight ? "true" : "false");
+      });
+    }
+
+    function applyTheme(theme, options) {
+      options = options || {};
+      if (!VALID[theme]) {
+        theme = "dark";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+      try {
+        localStorage.setItem(STORAGE_KEY, theme);
+      } catch (err) {}
+      setThemeCookie(theme);
+      syncThemeButtons(theme);
+      if (!options.skipServer && options.syncServer) {
+        fetch(THEME_API, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ theme: theme }),
+        }).catch(function () {});
+      }
+    }
+
+    function toggleTheme() {
+      applyTheme(getTheme() === "dark" ? "light" : "dark", {
+        syncServer: canSyncThemeServer(),
+      });
+    }
+
+    function hasLocalTheme() {
+      if (VALID[getTheme()]) {
+        return true;
+      }
+      try {
+        var stored = localStorage.getItem(STORAGE_KEY);
+        return VALID[stored];
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function loadThemeFromServer() {
+      return fetch(THEME_API, { credentials: "same-origin" })
+        .then(function (res) {
+          return res.ok ? res.json() : null;
+        })
+        .then(function (body) {
+          if (body && VALID[body.theme]) {
+            applyTheme(body.theme, { skipServer: true });
+          }
+          return body;
+        })
+        .catch(function () {
+          return null;
+        });
+    }
+
+    function bindThemeButtons() {
+      document.querySelectorAll(".syncit-theme-button").forEach(function (el) {
+        if (el.getAttribute("data-syncit-theme-bound") === "1") {
+          return;
+        }
+        el.setAttribute("data-syncit-theme-bound", "1");
+        el.addEventListener("click", toggleTheme);
+      });
+      syncThemeButtons(getTheme());
+    }
+
+    global.SyncItTheme = {
+      getTheme: getTheme,
+      applyTheme: applyTheme,
+      toggleTheme: toggleTheme,
+      loadFromServer: loadThemeFromServer,
+    };
+
+    function init() {
+      bindThemeButtons();
+      if (!canSyncThemeServer()) {
+        return;
+      }
+      if (hasLocalTheme()) {
+        var runSync = function () {
+          loadThemeFromServer();
+        };
+        if (typeof requestIdleCallback === "function") {
+          requestIdleCallback(runSync, { timeout: 2000 });
+        } else {
+          setTimeout(runSync, 0);
+        }
+      } else {
+        loadThemeFromServer();
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init);
+    } else {
+      init();
+    }
+  })(window);
+</script>

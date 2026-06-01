@@ -3,302 +3,112 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>Admin dashboard — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=22" />
+    {% include 'partials/syncit_stylesheet.html' %}
+    {% include 'partials/dash_bootstrap_script.html' %}
   </head>
-  <body class="syncit syncit-admin-body">
-    <div class="syncit-admin-shell">
-      <p class="syncit-dash-loading" id="dash-api-loading" role="status">Loading dashboard…</p>
+  <body class="syncit syncit-admin-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-admin-shell syncit-admin-shell--hub">
+      <p class="syncit-dash-loading" id="dash-api-loading" role="status"{% if dash_bootstrap %} hidden{% endif %}>Loading dashboard…</p>
       <div class="syncit-dash-error-box" id="dash-api-error" hidden>
         <p class="syncit-admin-users-error" id="dash-api-error-msg" role="alert"></p>
         <button type="button" class="syncit-admin-btn-secondary" id="dash-api-retry">Try again</button>
       </div>
 
-      <div id="admin-dash-loaded" hidden>
-        <header class="syncit-admin-page-header">
-          <div class="syncit-admin-page-header-text">
-            <p class="syncit-register-logo">SYNCIT</p>
-            <h1 class="syncit-admin-h1">Admin dashboard</h1>
-            <p class="syncit-admin-tagline" id="dash-welcome"></p>
-            <p class="syncit-admin-identity">
-              <span id="dash-name"></span>
-              <span class="syncit-admin-identity-sep">·</span>
-              <span id="dash-role"></span>
-            </p>
+      <div id="admin-dash-loaded"{% if not dash_bootstrap %} hidden{% endif %}>
+        {% set workspace_eyebrow = 'Admin workspace' %}
+        {% set workspace_title = 'Admin dashboard' %}
+        {% set workspace_title_class = 'syncit-admin-h1' %}
+        {% set workspace_tagline = '' %}
+        {% set workspace_identity = (dash_bootstrap.displayName if dash_bootstrap else '') %}
+        {% set workspace_identity_id = 'dash-name' %}
+        {% set workspace_role = 'Admin' %}
+        {% include 'partials/workspace_header.html' %}
+
+        <section class="syncit-admin-hub" aria-labelledby="admin-hub-heading">
+          <div class="syncit-admin-hub-head">
+            <h2 class="syncit-admin-hub-title" id="admin-hub-heading">Quick actions</h2>
           </div>
-          <div class="syncit-admin-page-actions">
-            <button type="button" class="syncit-admin-btn-secondary" id="btn-profile">Profile</button>
-            <button type="button" class="syncit-register-submit syncit-student-logout" id="dash-logout">Log out</button>
+          <div class="syncit-admin-hub-grid">
+            <a class="syncit-admin-hub-card syncit-admin-hub-card--create" href="{{ url_for('admin_learning_module_new_page') }}">
+              <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </span>
+              <span class="syncit-admin-hub-card-body">
+                <span class="syncit-admin-hub-card-label">Start here</span>
+                <span class="syncit-admin-hub-card-title">Add new course</span>
+                <span class="syncit-admin-hub-card-desc">Create a course, add lesson sections, and publish it for students.</span>
+              </span>
+              <span class="syncit-admin-hub-card-cta">Create course</span>
+            </a>
+
+            <a class="syncit-admin-hub-card syncit-admin-hub-card--modules" href="{{ url_for('admin_learning_modules_page') }}">
+              <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
+                  <path d="M4 5.5v16" />
+                  <path d="M8 7h8" />
+                  <path d="M8 11h8" />
+                </svg>
+              </span>
+              <span class="syncit-admin-hub-card-body">
+                <span class="syncit-admin-hub-card-title">Learning modules</span>
+                <span class="syncit-admin-hub-card-desc">Browse, edit, and organize every course module in one place.</span>
+              </span>
+              <span class="syncit-admin-hub-card-cta">Open modules</span>
+            </a>
+
+            <a class="syncit-admin-hub-card syncit-admin-hub-card--analytics" href="{{ url_for('admin_student_analytics_page') }}">
+              <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 19V5" />
+                  <path d="M4 19h16" />
+                  <path d="M8 16v-5" />
+                  <path d="M12 16V8" />
+                  <path d="M16 16v-3" />
+                </svg>
+              </span>
+              <span class="syncit-admin-hub-card-body">
+                <span class="syncit-admin-hub-card-title">Student analytics</span>
+                <span class="syncit-admin-hub-card-desc">Track learner progress, completion rates, and quiz performance.</span>
+              </span>
+              <span class="syncit-admin-hub-card-cta">View analytics</span>
+            </a>
+
+            <a class="syncit-admin-hub-card syncit-admin-hub-card--users" href="{{ url_for('admin_users_page') }}">
+              <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 20v-1.5a4 4 0 0 0-3-3.87" />
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+              </span>
+              <span class="syncit-admin-hub-card-body">
+                <span class="syncit-admin-hub-card-title">Registered Users</span>
+                <span class="syncit-admin-hub-card-desc">Add accounts, update roles, and manage registered users.</span>
+              </span>
+              <span class="syncit-admin-hub-card-cta">Manage users</span>
+            </a>
           </div>
-        </header>
-
-        <div class="syncit-admin-work-block" id="admin-work-area">
-          <p class="syncit-admin-users-error" id="admin-global-error" role="alert" hidden></p>
-
-          <section class="syncit-admin-add-panel" id="add-user" aria-labelledby="admin-add-heading">
-            <div class="syncit-admin-add-panel-head">
-              <h2 class="syncit-admin-add-title" id="admin-add-heading">Add user</h2>
-              <p class="syncit-admin-add-lead">
-                Email, role, and initial password (8+ characters) are required. The username comes from the name field or is derived from the email.
-                <span class="syncit-admin-add-lead-note">Only two roles are used: <strong>student</strong> and <strong>admin</strong> (admin is the lecturer role).</span>
-              </p>
-            </div>
-            <form class="syncit-admin-add-form" id="admin-add-form" novalidate>
-              <div class="syncit-admin-add-grid">
-                <label class="syncit-admin-add-field">
-                  <span class="syncit-admin-add-label">Email</span>
-                  <input name="email" type="email" autocomplete="off" required class="syncit-admin-add-input" />
-                </label>
-                <label class="syncit-admin-add-field">
-                  <span class="syncit-admin-add-label">Full name or username</span>
-                  <input name="name" type="text" autocomplete="off" required minlength="2" maxlength="50" spellcheck="false" class="syncit-admin-add-input" />
-                </label>
-                <label class="syncit-admin-add-field">
-                  <span class="syncit-admin-add-label">Role</span>
-                  <select name="role" required class="syncit-admin-add-input syncit-admin-add-select">
-                    <option value="student" selected>Student</option>
-                    <option value="admin">Admin (lecturer)</option>
-                  </select>
-                </label>
-                <label class="syncit-admin-add-field">
-                  <span class="syncit-admin-add-label">Initial password</span>
-                  <input name="password" type="password" autocomplete="new-password" required minlength="8" class="syncit-admin-add-input" />
-                </label>
-              </div>
-              <p class="syncit-admin-field-error" id="admin-add-error" role="alert" hidden></p>
-              <div class="syncit-admin-add-actions">
-                <button type="submit" class="syncit-register-submit syncit-admin-add-submit">Create user</button>
-              </div>
-            </form>
-          </section>
-
-          <section class="syncit-admin-future-grid" aria-label="Planned features">
-            <article class="syncit-admin-future-card">
-              <h3 class="syncit-admin-future-title">Learning modules</h3>
-              <p class="syncit-admin-future-body">Reserved for creating, editing, and ordering course modules.</p>
-              <span class="syncit-admin-future-badge">Placeholder</span>
-            </article>
-            <article class="syncit-admin-future-card syncit-admin-future-card--live">
-              <h3 class="syncit-admin-future-title">Student analytics</h3>
-              <p class="syncit-admin-future-body">
-                Click a <strong>student</strong> name in the table below to view their progress, module completion, and quiz results.
-              </p>
-            </article>
-          </section>
-
-          <section class="syncit-admin-users" id="registered-users" aria-labelledby="admin-users-heading">
-            <div class="syncit-admin-users-headrow">
-              <h2 class="syncit-admin-users-title" id="admin-users-heading">Registered users</h2>
-              <div class="syncit-admin-user-summary" id="admin-user-summary" aria-label="User counts">
-                <div class="syncit-admin-summary-chip" title="All accounts">
-                  <span class="syncit-admin-summary-value" id="summary-total">0</span>
-                  <span class="syncit-admin-summary-label">Total</span>
-                </div>
-                <div class="syncit-admin-summary-chip syncit-admin-summary-chip--staff" title="Admins">
-                  <span class="syncit-admin-summary-value" id="summary-admins">0</span>
-                  <span class="syncit-admin-summary-label">Admins</span>
-                </div>
-                <div class="syncit-admin-summary-chip syncit-admin-summary-chip--learners" title="Students">
-                  <span class="syncit-admin-summary-value" id="summary-students">0</span>
-                  <span class="syncit-admin-summary-label">Students</span>
-                </div>
-              </div>
-            </div>
-            <p class="syncit-admin-users-loading" id="admin-users-loading" hidden>Loading users…</p>
-            <p class="syncit-admin-users-error" id="admin-users-error" role="alert" hidden></p>
-            <p class="syncit-admin-users-empty" id="admin-users-empty" hidden>No registered users yet.</p>
-            <div class="syncit-admin-users-table-wrap" id="admin-users-table-wrap" hidden>
-              <table class="syncit-admin-users-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Photo</th>
-                    <th scope="col">Email</th>
-                    <th scope="col">Name</th>
-                    <th scope="col">Role</th>
-                    <th scope="col" class="syncit-admin-col-actions">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="admin-users-tbody"></tbody>
-              </table>
-            </div>
-          </section>
-        </div>
+        </section>
       </div>
     </div>
-
-    <dialog class="syncit-admin-dialog syncit-student-profile-dialog" id="admin-profile-dialog" aria-labelledby="admin-profile-title">
-      <div class="syncit-admin-dialog-inner">
-        <h2 class="syncit-admin-dialog-title" id="admin-profile-title">Your profile</h2>
-        <p class="syncit-student-profile-hint">Add a photo URL for your profile picture. Password is never shown here.</p>
-        <div class="syncit-profile-photo-wrap">
-          <img id="admin-profile-photo-preview" class="syncit-profile-photo" alt="Profile photo" />
-        </div>
-        <dl class="syncit-student-profile-dl">
-          <div>
-            <dt>Email</dt>
-            <dd id="admin-profile-email"></dd>
-          </div>
-          <div>
-            <dt>Username</dt>
-            <dd id="admin-profile-username"></dd>
-          </div>
-          <div>
-            <dt>Role</dt>
-            <dd id="admin-profile-role"></dd>
-          </div>
-        </dl>
-        <label class="syncit-admin-field">
-          <span class="syncit-admin-field-label">Photo URL (http/https)</span>
-          <input id="admin-profile-photo-url" type="url" placeholder="https://example.com/my-photo.jpg" />
-        </label>
-        <label class="syncit-admin-field">
-          <span class="syncit-admin-field-label">Or upload from files</span>
-          <input id="admin-profile-photo-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" />
-        </label>
-        <p class="syncit-admin-field-error" id="admin-profile-photo-error" role="alert" hidden></p>
-        <div class="syncit-admin-dialog-actions">
-          <button type="button" class="syncit-admin-btn-secondary" id="admin-profile-photo-upload">Upload file</button>
-          <button type="button" class="syncit-admin-btn-secondary" id="admin-profile-photo-save">Save photo</button>
-          <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="admin-profile-close">Close</button>
-        </div>
-      </div>
-    </dialog>
-
-    <dialog class="syncit-admin-dialog syncit-admin-dialog--wide" id="student-detail-dialog" aria-labelledby="student-detail-title">
-      <div class="syncit-admin-dialog-inner syncit-admin-student-detail-inner">
-        <h2 class="syncit-admin-dialog-title" id="student-detail-title">Student profile</h2>
-        <p class="syncit-admin-users-loading" id="student-detail-loading" hidden>Loading student data…</p>
-        <p class="syncit-admin-field-error" id="student-detail-error" role="alert" hidden></p>
-        <div id="student-detail-content" hidden>
-          <div class="syncit-admin-student-detail-head">
-            <img id="student-detail-photo" class="syncit-admin-user-photo syncit-admin-student-detail-photo" alt="" />
-            <dl class="syncit-student-profile-dl syncit-admin-student-detail-dl">
-              <div>
-                <dt>Name</dt>
-                <dd id="student-detail-name"></dd>
-              </div>
-              <div>
-                <dt>Email</dt>
-                <dd id="student-detail-email"></dd>
-              
-              </div>
-            </dl>
-          </div>
-          <section class="syncit-admin-student-detail-section" aria-labelledby="student-detail-progress-heading">
-            <h3 class="syncit-admin-student-detail-heading" id="student-detail-progress-heading">Learning progress</h3>
-            <p class="syncit-student-progress-label">
-              <span id="student-detail-progress-pct">0</span>% overall ·
-              <span id="student-detail-lessons">0</span> lessons completed ·
-              <span id="student-detail-modules-started">0</span> modules started
-            </p>
-            <div class="syncit-student-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="student-detail-progress-bar-wrap">
-              <div class="syncit-student-progress-fill" id="student-detail-progress-fill" style="width: 0%"></div>
-            </div>
-            <ul class="syncit-admin-student-module-list" id="student-detail-modules"></ul>
-          </section>
-          <section class="syncit-admin-student-detail-section" aria-labelledby="student-detail-quiz-heading">
-            <h3 class="syncit-admin-student-detail-heading" id="student-detail-quiz-heading">Quiz results</h3>
-            <p class="syncit-admin-users-empty" id="student-detail-quiz-empty" hidden>No quiz submissions yet.</p>
-            <ul class="syncit-quiz-results-list syncit-admin-student-quiz-list" id="student-detail-quiz-list" hidden></ul>
-            <div id="student-detail-quiz-detail" class="syncit-admin-student-quiz-detail" hidden>
-              <h4 class="syncit-admin-student-quiz-detail-title" id="student-detail-quiz-detail-title"></h4>
-              <ul class="syncit-module-quiz-result-list" id="student-detail-quiz-attempts"></ul>
-            </div>
-          </section>
-        </div>
-        <div class="syncit-admin-dialog-actions">
-          <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="student-detail-close">Close</button>
-        </div>
-      </div>
-    </dialog>
-
-    <dialog class="syncit-admin-dialog" id="admin-edit-dialog" aria-labelledby="admin-edit-title">
-      <form method="dialog" class="syncit-admin-dialog-inner" id="admin-edit-form">
-        <h2 class="syncit-admin-dialog-title" id="admin-edit-title">Edit user</h2>
-        <input type="hidden" id="edit-user-id" name="userId" />
-        <label class="syncit-admin-field">
-          <span class="syncit-admin-field-label">Email</span>
-          <input id="edit-email" name="email" type="email" autocomplete="off" required />
-        </label>
-        <label class="syncit-admin-field">
-          <span class="syncit-admin-field-label">Username</span>
-          <input id="edit-userName" name="userName" type="text" required minlength="2" maxlength="50" spellcheck="false" />
-        </label>
-        <label class="syncit-admin-field">
-          <span class="syncit-admin-field-label">Role</span>
-          <select id="edit-role" name="role" required>
-            <option value="student">Student</option>
-            <option value="admin">Admin (lecturer)</option>
-          </select>
-        </label>
-        <label class="syncit-admin-field">
-          <span class="syncit-admin-field-label">New password (optional)</span>
-          <input id="edit-password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="Leave blank to keep current" />
-        </label>
-        <p class="syncit-admin-field-error" id="admin-edit-error" role="alert" hidden></p>
-        <div class="syncit-admin-dialog-actions">
-          <button type="button" class="syncit-admin-btn-secondary" id="admin-edit-cancel">Cancel</button>
-          <button type="submit" class="syncit-register-submit syncit-admin-btn-inline" id="admin-edit-save">Save changes</button>
-        </div>
-      </form>
-    </dialog>
 
     <script>
       (function () {
         var dashboardUrl = {{ url_for("api_dashboard") | tojson }};
         var studentDashUrl = {{ url_for("dashboard_student") | tojson }};
-        var usersUrl = {{ url_for("admin_list_registered_users") | tojson }};
-        var profileUrl = {{ url_for("api_profile") | tojson }};
-        var profilePhotoUploadUrl = {{ url_for("api_profile_photo_upload") | tojson }};
-        var logoutUrl = {{ url_for("session_logout") | tojson }};
-        var homeUrl = {{ url_for("index") | tojson }};
         var loginUrl = {{ url_for("login_page") | tojson }};
-        var apiUsersBase = "/api/users/";
-        var adminStudentAnalyticsBase = "/api/admin/students/";
-        var moduleTitles = {{ module_titles | tojson }};
-        var defaultAvatarSvg =
-          "data:image/svg+xml;utf8," +
-          encodeURIComponent(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" fill="#1f2937"/><circle cx="36" cy="28" r="14" fill="#9ca3af"/><rect x="16" y="46" width="40" height="18" rx="9" fill="#9ca3af"/></svg>'
-          );
-
-        var studentDetailDialog = document.getElementById("student-detail-dialog");
-        var studentDetailLoading = document.getElementById("student-detail-loading");
-        var studentDetailError = document.getElementById("student-detail-error");
-        var studentDetailContent = document.getElementById("student-detail-content");
-        var studentDetailQuizDetail = document.getElementById("student-detail-quiz-detail");
-        var activeStudentId = "";
-
-        var dashApiLoading = document.getElementById("dash-api-loading");
-        var dashApiError = document.getElementById("dash-api-error");
-        var dashApiErrorMsg = document.getElementById("dash-api-error-msg");
-        var adminDashLoaded = document.getElementById("admin-dash-loaded");
-        var adminWorkArea = document.getElementById("admin-work-area");
-        var profileDialog = document.getElementById("admin-profile-dialog");
-        var profilePhotoError = document.getElementById("admin-profile-photo-error");
-
-        var loadingEl = document.getElementById("admin-users-loading");
-        var errorEl = document.getElementById("admin-users-error");
-        var emptyEl = document.getElementById("admin-users-empty");
-        var wrapEl = document.getElementById("admin-users-table-wrap");
-        var tbodyEl = document.getElementById("admin-users-tbody");
-        var globalErrEl = document.getElementById("admin-global-error");
-        var sessionEmail = "";
-
-        function setLoading(on) {
-          loadingEl.hidden = !on;
-        }
-        function setListError(msg) {
-          errorEl.textContent = msg || "";
-          errorEl.hidden = !msg;
-        }
-        function clearListError() {
-          setListError("");
-        }
-        function setGlobalError(msg) {
-          globalErrEl.textContent = msg || "";
-          globalErrEl.hidden = !msg;
-        }
+        var loadingEl = document.getElementById("dash-api-loading");
+        var errorEl = document.getElementById("dash-api-error");
+        var errorMsgEl = document.getElementById("dash-api-error-msg");
+        var mainEl = document.getElementById("admin-dash-loaded");
 
         function parseJsonResponse(r) {
           return r.text().then(function (text) {
@@ -306,7 +116,7 @@
             if (text) {
               try {
                 body = JSON.parse(text);
-              } catch (e) {
+              } catch (err) {
                 body = {};
               }
             }
@@ -314,658 +124,61 @@
           });
         }
 
-        function showDashError(msg) {
-          dashApiLoading.hidden = true;
-          dashApiErrorMsg.textContent = msg || "Could not load dashboard.";
-          dashApiError.hidden = false;
-        }
-
         function normalizeRole(role) {
-          var r = (role || "").toLowerCase();
-          if (r === "lecturer") return "admin";
-          if (r === "user") return "student";
-          return r;
+          var normalized = String(role || "").trim().toLowerCase();
+          if (normalized === "lecturer") normalized = "admin";
+          if (normalized === "user") normalized = "student";
+          return normalized;
         }
 
-        function formatProfileRole(role) {
-          var r = normalizeRole(role);
-          if (r === "admin") return "Admin";
-          if (r === "student") return "Student";
-          return r || "—";
+        function applyDashboard(body) {
+          var nameEl = document.getElementById("dash-name");
+          if (nameEl) nameEl.textContent = body.displayName || "Admin";
+          mainEl.hidden = false;
         }
 
-        function setProfilePhoto(url) {
-          var img = document.getElementById("admin-profile-photo-preview");
-          var safe = (url || "").trim();
-          if (!safe) {
-            img.src =
-              "data:image/svg+xml;utf8," +
-              encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#1f2937"/><circle cx="60" cy="46" r="22" fill="#9ca3af"/><rect x="25" y="77" width="70" height="28" rx="14" fill="#9ca3af"/></svg>');
-            return;
-          }
-          img.src = safe;
-        }
-
-        function saveProfilePhoto() {
-          profilePhotoError.hidden = true;
-          var url = (document.getElementById("admin-profile-photo-url").value || "").trim();
-          fetch(profileUrl, {
-            method: "PUT",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ photoUrl: url }),
-          })
-            .then(parseJsonResponse)
-            .then(function (o) {
-              if (!o.ok) {
-                profilePhotoError.textContent = (o.body && o.body.error) || "Could not save photo.";
-                profilePhotoError.hidden = false;
-                return;
-              }
-              setProfilePhoto((o.body || {}).photoUrl || "");
-            })
-            .catch(function () {
-              profilePhotoError.textContent = "Network error while saving photo.";
-              profilePhotoError.hidden = false;
-            });
-        }
-
-        function uploadProfilePhoto() {
-          profilePhotoError.hidden = true;
-          var fileInput = document.getElementById("admin-profile-photo-file");
-          var file = fileInput.files && fileInput.files[0];
-          if (!file) {
-            profilePhotoError.textContent = "Please choose an image file first.";
-            profilePhotoError.hidden = false;
-            return;
-          }
-          var fd = new FormData();
-          fd.append("photo", file);
-          fetch(profilePhotoUploadUrl, {
-            method: "POST",
-            credentials: "same-origin",
-            body: fd,
-          })
-            .then(parseJsonResponse)
-            .then(function (o) {
-              if (!o.ok) {
-                profilePhotoError.textContent = (o.body && o.body.error) || "Could not upload photo.";
-                profilePhotoError.hidden = false;
-                return;
-              }
-              var next = (o.body || {}).photoUrl || "";
-              document.getElementById("admin-profile-photo-url").value = next;
-              setProfilePhoto(next);
-              fileInput.value = "";
-            })
-            .catch(function () {
-              profilePhotoError.textContent = "Network error while uploading photo.";
-              profilePhotoError.hidden = false;
-            });
-        }
-
-        function applyProfileToDialog(b) {
-          var profile = (b && b.profile) || {};
-          document.getElementById("admin-profile-email").textContent = (b && b.email) || "—";
-          document.getElementById("admin-profile-username").textContent = (b && b.userName) || "—";
-          document.getElementById("admin-profile-role").textContent = formatProfileRole((b && b.role) || "");
-          document.getElementById("admin-profile-photo-url").value = profile.photoUrl || "";
-          setProfilePhoto(profile.photoUrl || "");
-        }
-
-        function applySummary(summary) {
-          var s = summary || {};
-          document.getElementById("summary-total").textContent = String(s.total != null ? s.total : 0);
-          document.getElementById("summary-admins").textContent = String(s.admins != null ? s.admins : 0);
-          document.getElementById("summary-students").textContent = String(s.students != null ? s.students : 0);
-        }
-
-        function moduleTitleFor(mid) {
-          var key = (mid || "").trim();
-          if (!key) return "Module";
-          return moduleTitles[key] || key;
-        }
-
-        function formatQuizWhen(iso) {
-          if (!iso) return "";
-          try {
-            var d = new Date(iso);
-            if (isNaN(d.getTime())) return iso;
-            return d.toLocaleString();
-          } catch (e) {
-            return iso;
-          }
-        }
-
-        function resetStudentDetailDialog() {
-          studentDetailLoading.hidden = true;
-          studentDetailError.hidden = true;
-          studentDetailError.textContent = "";
-          studentDetailContent.hidden = true;
-          studentDetailQuizDetail.hidden = true;
-          document.getElementById("student-detail-quiz-list").innerHTML = "";
-          document.getElementById("student-detail-modules").innerHTML = "";
-          document.getElementById("student-detail-quiz-attempts").innerHTML = "";
-        }
-
-        function renderStudentDetail(data) {
-          var student = (data && data.student) || {};
-          var progress = (data && data.progress) || {};
-          var quizResults = (data && data.quizResults) || [];
-          var pct = parseInt(progress.overallProgressPercent, 10) || 0;
-          pct = Math.max(0, Math.min(100, pct));
-
-          document.getElementById("student-detail-title").textContent =
-            (student.userName || student.email || "Student") + " — progress";
-          document.getElementById("student-detail-name").textContent = student.userName || "—";
-          document.getElementById("student-detail-email").textContent = student.email || "—";
-          var photo = (student.photoUrl || "").trim();
-          document.getElementById("student-detail-photo").src = photo || defaultAvatarSvg;
-          document.getElementById("student-detail-progress-pct").textContent = String(pct);
-          document.getElementById("student-detail-lessons").textContent = String(
-            progress.lessonsCompleted != null ? progress.lessonsCompleted : 0
-          );
-          document.getElementById("student-detail-modules-started").textContent = String(
-            progress.modulesStarted != null ? progress.modulesStarted : 0
-          );
-          var fill = document.getElementById("student-detail-progress-fill");
-          fill.style.width = pct + "%";
-          var bar = document.getElementById("student-detail-progress-bar-wrap");
-          bar.setAttribute("aria-valuenow", String(pct));
-
-          var modUl = document.getElementById("student-detail-modules");
-          modUl.innerHTML = "";
-          (progress.byModule || []).forEach(function (m) {
-            var li = document.createElement("li");
-            li.className = "syncit-admin-student-module-row";
-            var title = document.createElement("span");
-            title.className = "syncit-admin-student-module-title";
-            title.textContent = m.title || moduleTitleFor(m.moduleId);
-            var meta = document.createElement("span");
-            meta.className = "syncit-admin-student-module-meta";
-            var mp = parseInt(m.completionPercent, 10) || 0;
-            var parts = [mp + "% complete"];
-            if (m.sectionsCompletedCount != null && m.sectionCount != null) {
-              parts.push(m.sectionsCompletedCount + "/" + m.sectionCount + " sections");
-            }
-            if (typeof m.lastQuizScorePercent === "number") {
-              parts.push("last quiz " + m.lastQuizScorePercent + "%");
-            }
-            meta.textContent = parts.join(" · ");
-            track = document.createElement("div");
-            track.className = "syncit-student-progress-track syncit-admin-student-module-track";
-            track.setAttribute("role", "progressbar");
-            track.setAttribute("aria-valuemin", "0");
-            track.setAttribute("aria-valuemax", "100");
-            track.setAttribute("aria-valuenow", String(mp));
-            var inner = document.createElement("div");
-            inner.className = "syncit-student-progress-fill";
-            inner.style.width = mp + "%";
-            track.appendChild(inner);
-            li.appendChild(title);
-            li.appendChild(meta);
-            li.appendChild(track);
-            modUl.appendChild(li);
-          });
-
-          var quizEmpty = document.getElementById("student-detail-quiz-empty");
-          var quizList = document.getElementById("student-detail-quiz-list");
-          quizList.innerHTML = "";
-          studentDetailQuizDetail.hidden = true;
-          if (!quizResults.length) {
-            quizEmpty.hidden = false;
-            quizList.hidden = true;
-          } else {
-            quizEmpty.hidden = true;
-            quizList.hidden = false;
-            quizResults.forEach(function (q) {
-              var li = document.createElement("li");
-              li.className = "syncit-quiz-results-row";
-              var btn = document.createElement("button");
-              btn.type = "button";
-              btn.className = "syncit-quiz-results-row-link syncit-admin-student-quiz-btn";
-              var score = document.createElement("span");
-              score.className = "syncit-quiz-results-row-score";
-              score.textContent = (q.scorePercent != null ? q.scorePercent : 0) + "%";
-              var meta = document.createElement("span");
-              meta.className = "syncit-quiz-results-row-meta";
-              var h = document.createElement("span");
-              h.className = "syncit-quiz-results-row-title";
-              h.textContent = moduleTitleFor(q.moduleId);
-              var sub = document.createElement("span");
-              sub.className = "syncit-quiz-results-row-sub";
-              sub.textContent =
-                (q.correct != null ? q.correct : 0) +
-                "/" +
-                (q.graded != null ? q.graded : 0) +
-                " correct · " +
-                formatQuizWhen(q.submittedAt);
-              meta.appendChild(h);
-              meta.appendChild(sub);
-              btn.appendChild(score);
-              btn.appendChild(meta);
-              btn.addEventListener("click", function () {
-                loadStudentQuizDetail(activeStudentId, q.submissionId, q);
-              });
-              li.appendChild(btn);
-              quizList.appendChild(li);
-            });
-          }
-
-          studentDetailContent.hidden = false;
-        }
-
-        function loadStudentQuizDetail(userId, submissionId, summary) {
-          if (!userId || !submissionId) return;
-          studentDetailQuizDetail.hidden = true;
-          document.getElementById("student-detail-quiz-attempts").innerHTML = "";
-          var title =
-            moduleTitleFor((summary && summary.moduleId) || "") +
-            " — " +
-            ((summary && summary.scorePercent != null ? summary.scorePercent : 0) + "%");
-          document.getElementById("student-detail-quiz-detail-title").textContent = title;
-          fetch(
-            adminStudentAnalyticsBase +
-              encodeURIComponent(userId) +
-              "/quiz-results/" +
-              encodeURIComponent(submissionId),
-            { credentials: "same-origin" }
-          )
-            .then(parseJsonResponse)
-            .then(function (o) {
-              if (!o.ok) {
-                document.getElementById("student-detail-quiz-detail-title").textContent =
-                  (o.body && o.body.error) || "Could not load quiz detail.";
-                studentDetailQuizDetail.hidden = false;
-                return;
-              }
-              var attempts = ((o.body && o.body.attempts) || []);
-              var ul = document.getElementById("student-detail-quiz-attempts");
-              ul.innerHTML = "";
-              attempts.forEach(function (att, idx) {
-                var li = document.createElement("li");
-                li.className =
-                  "syncit-module-quiz-result " +
-                  (att.correct ? "syncit-module-quiz-result--ok" : "syncit-module-quiz-result--no");
-                var t = document.createElement("p");
-                t.className = "syncit-module-quiz-result-title";
-                t.textContent = "Question " + (idx + 1);
-                var fb = document.createElement("p");
-                fb.className = "syncit-module-quiz-result-feedback";
-                fb.textContent = att.correct ? "Correct" : "Incorrect";
-                li.appendChild(t);
-                li.appendChild(fb);
-                ul.appendChild(li);
-              });
-              studentDetailQuizDetail.hidden = false;
-            })
-            .catch(function () {
-              document.getElementById("student-detail-quiz-detail-title").textContent =
-                "Network error while loading quiz detail.";
-              studentDetailQuizDetail.hidden = false;
-            });
-        }
-
-        function openStudentDetail(userId, displayLabel) {
-          if (!userId) return;
-          activeStudentId = userId;
-          resetStudentDetailDialog();
-          if (typeof studentDetailDialog.showModal !== "function") {
-            window.alert("Your browser does not support dialogs.");
-            return;
-          }
-          document.getElementById("student-detail-title").textContent =
-            (displayLabel || "Student") + " — loading…";
-          studentDetailDialog.showModal();
-          studentDetailLoading.hidden = false;
-          fetch(adminStudentAnalyticsBase + encodeURIComponent(userId) + "/analytics", {
-            credentials: "same-origin",
-          })
-            .then(parseJsonResponse)
-            .then(function (o) {
-              studentDetailLoading.hidden = true;
-              if (!o.ok) {
-                if (o.status === 401) {
-                  window.location.assign(loginUrl + "?reason=session");
-                  return;
-                }
-                studentDetailError.textContent =
-                  (o.body && o.body.error) || "Could not load student data.";
-                studentDetailError.hidden = false;
-                return;
-              }
-              renderStudentDetail(o.body || {});
-            })
-            .catch(function () {
-              studentDetailLoading.hidden = true;
-              studentDetailError.textContent = "Network error while loading student data.";
-              studentDetailError.hidden = false;
-            });
-        }
-
-        function fillRoleCell(td, role) {
-          td.innerHTML = "";
-          var wrap = document.createElement("div");
-          wrap.className = "syncit-admin-role-cell";
-          var b = document.createElement("span");
-          var canonical = normalizeRole(role);
-          b.className =
-            "syncit-admin-role-bucket " +
-            (canonical === "admin" ? "syncit-admin-role-bucket--staff" : "syncit-admin-role-bucket--learner");
-          b.textContent = formatProfileRole(canonical);
-          var code = document.createElement("code");
-          code.className = "syncit-admin-role-code";
-          code.textContent = canonical || "—";
-          wrap.appendChild(b);
-          wrap.appendChild(document.createTextNode(" "));
-          wrap.appendChild(code);
-          td.appendChild(wrap);
+        function showError(message) {
+          loadingEl.hidden = true;
+          errorEl.hidden = false;
+          mainEl.hidden = true;
+          errorMsgEl.textContent = message || "Could not load dashboard.";
         }
 
         function loadDashboard() {
-          dashApiLoading.hidden = false;
-          dashApiError.hidden = true;
-          adminDashLoaded.hidden = true;
-
+          errorEl.hidden = true;
+          if (window.SYNCIT_DASH_BOOTSTRAP) {
+            applyDashboard(window.SYNCIT_DASH_BOOTSTRAP);
+            loadingEl.hidden = true;
+            return;
+          }
+          loadingEl.hidden = false;
           fetch(dashboardUrl, { credentials: "same-origin" })
             .then(parseJsonResponse)
-            .then(function (o) {
-              dashApiLoading.hidden = true;
-              if (!o.ok) {
-                if (o.status === 401) {
+            .then(function (result) {
+              loadingEl.hidden = true;
+              if (!result.ok) {
+                if (result.status === 401) {
                   window.location.assign(loginUrl + "?reason=session");
                   return;
                 }
-                showDashError((o.body && o.body.error) || "Could not load dashboard.");
+                showError((result.body && result.body.error) || "Could not load dashboard.");
                 return;
               }
-              var b = o.body || {};
-              var rl = normalizeRole(b.role || "");
-              if (rl !== "admin") {
+              if (normalizeRole((result.body || {}).role) !== "admin") {
                 window.location.assign(studentDashUrl);
                 return;
               }
-              sessionEmail = (b.email || "").trim();
-              document.getElementById("dash-welcome").textContent = b.welcomeText || "";
-              document.getElementById("dash-name").textContent = b.displayName || "—";
-              document.getElementById("dash-role").textContent = formatProfileRole(rl);
-              applyProfileToDialog(b);
-              adminDashLoaded.hidden = false;
-              adminWorkArea.hidden = false;
-              loadUsers();
+              applyDashboard(result.body || {});
             })
             .catch(function () {
-              dashApiLoading.hidden = true;
-              showDashError("Network error while loading dashboard.");
+              showError("Network error while loading dashboard.");
             });
         }
 
-        function loadUsers() {
-          clearListError();
-          emptyEl.hidden = true;
-          setLoading(true);
-          wrapEl.hidden = true;
-          tbodyEl.innerHTML = "";
-          fetch(usersUrl, { credentials: "same-origin" })
-            .then(function (r) {
-              return parseJsonResponse(r);
-            })
-            .then(function (o) {
-              setLoading(false);
-              if (!o.ok) {
-                if (o.status === 401) {
-                  window.location.assign(loginUrl + "?reason=session");
-                  return;
-                }
-                var msg =
-                  (o.body && o.body.error) ||
-                  (o.status === 403 ? "You do not have access to this list." : "Could not load users.");
-                setListError(msg);
-                return;
-              }
-              var users = (o.body && o.body.users) || [];
-              applySummary(o.body && o.body.summary);
-              if (!users.length) {
-                emptyEl.hidden = false;
-                wrapEl.hidden = true;
-                return;
-              }
-              users.forEach(function (u) {
-                var tr = document.createElement("tr");
-                var id = u.id || "";
-                var photoUrl = (u.photoUrl || "").trim();
-                var email = u.email || "";
-                var un = u.userName || "";
-                var role = normalizeRole(u.role || "");
-
-                var tdPhoto = document.createElement("td");
-                tdPhoto.className = "syncit-admin-col-photo";
-                var img = document.createElement("img");
-                img.className = "syncit-admin-user-photo";
-                img.alt = "User photo";
-                img.src =
-                  photoUrl ||
-                  "data:image/svg+xml;utf8," +
-                    encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" fill="#1f2937"/><circle cx="28" cy="21" r="10" fill="#9ca3af"/><rect x="12" y="36" width="32" height="14" rx="7" fill="#9ca3af"/></svg>');
-                tdPhoto.appendChild(img);
-                var tdEmail = document.createElement("td");
-                tdEmail.textContent = email;
-                var tdUn = document.createElement("td");
-                if (role === "student" && id) {
-                  var nameBtn = document.createElement("button");
-                  nameBtn.type = "button";
-                  nameBtn.className = "syncit-admin-student-name-btn";
-                  nameBtn.textContent = un || email || "Student";
-                  nameBtn.title = "View progress and quiz results";
-                  nameBtn.addEventListener("click", function () {
-                    openStudentDetail(id, un || email);
-                  });
-                  tdUn.appendChild(nameBtn);
-                } else {
-                  tdUn.textContent = un;
-                }
-                var tdRole = document.createElement("td");
-                fillRoleCell(tdRole, role);
-
-                var tdAct = document.createElement("td");
-                tdAct.className = "syncit-admin-col-actions";
-
-                var btnEdit = document.createElement("button");
-                btnEdit.type = "button";
-                btnEdit.className = "syncit-admin-btn-secondary syncit-admin-btn-table";
-                btnEdit.textContent = "Edit";
-                btnEdit.addEventListener("click", function () {
-                  openEditDialog({ id: id, email: email, userName: un, role: role });
-                });
-
-                var btnDel = document.createElement("button");
-                btnDel.type = "button";
-                btnDel.className = "syncit-admin-btn-danger syncit-admin-btn-table";
-                btnDel.textContent = "Delete";
-                if (email.toLowerCase() === (sessionEmail || "").toLowerCase()) {
-                  btnDel.disabled = true;
-                  btnDel.title = "You cannot delete your own account.";
-                } else {
-                  btnDel.addEventListener("click", function () {
-                    if (!id) return;
-                    var ok = window.confirm("Delete user " + email + "? This cannot be undone.");
-                    if (!ok) return;
-                    fetch(apiUsersBase + encodeURIComponent(id), {
-                      method: "DELETE",
-                      credentials: "same-origin",
-                    })
-                      .then(parseJsonResponse)
-                      .then(function (res) {
-                        if (!res.ok) {
-                          if (res.status === 401) {
-                            window.location.assign(loginUrl + "?reason=session");
-                            return;
-                          }
-                          setGlobalError((res.body && res.body.error) || "Delete failed.");
-                          return;
-                        }
-                        setGlobalError("");
-                        loadUsers();
-                      })
-                      .catch(function () {
-                        setGlobalError("Network error while deleting.");
-                      });
-                  });
-                }
-
-                tdAct.appendChild(btnEdit);
-                tdAct.appendChild(btnDel);
-                tr.appendChild(tdPhoto);
-                tr.appendChild(tdEmail);
-                tr.appendChild(tdUn);
-                tr.appendChild(tdRole);
-                tr.appendChild(tdAct);
-                tbodyEl.appendChild(tr);
-              });
-              wrapEl.hidden = false;
-            })
-            .catch(function () {
-              setLoading(false);
-              setListError("Network error while loading users.");
-            });
-        }
-
-        var addForm = document.getElementById("admin-add-form");
-        var addErr = document.getElementById("admin-add-error");
-        var editDialog = document.getElementById("admin-edit-dialog");
-        var editForm = document.getElementById("admin-edit-form");
-        var editErr = document.getElementById("admin-edit-error");
-
-        function setAddError(msg) {
-          addErr.textContent = msg || "";
-          addErr.hidden = !msg;
-        }
-        function setEditError(msg) {
-          editErr.textContent = msg || "";
-          editErr.hidden = !msg;
-        }
-
-        addForm.addEventListener("submit", function (ev) {
-          ev.preventDefault();
-          setAddError("");
-          setGlobalError("");
-          var fd = new FormData(addForm);
-          var body = {
-            email: (fd.get("email") || "").toString().trim(),
-            name: (fd.get("name") || "").toString().trim(),
-            role: (fd.get("role") || "").toString().trim(),
-            password: (fd.get("password") || "").toString(),
-          };
-          fetch(usersUrl, {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          })
-            .then(parseJsonResponse)
-            .then(function (res) {
-              if (!res.ok) {
-                if (res.status === 401) {
-                  window.location.assign(loginUrl + "?reason=session");
-                  return;
-                }
-                setAddError((res.body && res.body.error) || "Could not create user.");
-                return;
-              }
-              addForm.reset();
-              loadUsers();
-            })
-            .catch(function () {
-              setAddError("Network error while creating user.");
-            });
-        });
-
-        function openEditDialog(u) {
-          setEditError("");
-          document.getElementById("edit-user-id").value = u.id;
-          document.getElementById("edit-email").value = u.email;
-          document.getElementById("edit-userName").value = u.userName;
-          document.getElementById("edit-role").value = u.role || "student";
-          document.getElementById("edit-password").value = "";
-          if (typeof editDialog.showModal === "function") {
-            editDialog.showModal();
-          } else {
-            window.alert("Your browser does not support dialogs. Please use a modern browser.");
-          }
-        }
-
-        document.getElementById("admin-edit-cancel").addEventListener("click", function () {
-          editDialog.close();
-        });
-
-        editForm.addEventListener("submit", function (ev) {
-          ev.preventDefault();
-          setEditError("");
-          setGlobalError("");
-          var uid = document.getElementById("edit-user-id").value;
-          if (!uid) {
-            setEditError("Missing user id.");
-            return;
-          }
-          var payload = {
-            email: document.getElementById("edit-email").value.trim(),
-            userName: document.getElementById("edit-userName").value.trim().toLowerCase(),
-            role: document.getElementById("edit-role").value,
-          };
-          var np = document.getElementById("edit-password").value;
-          if (np) {
-            payload.password = np;
-          }
-          fetch(apiUsersBase + encodeURIComponent(uid), {
-            method: "PUT",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          })
-            .then(parseJsonResponse)
-            .then(function (res) {
-              if (!res.ok) {
-                if (res.status === 401) {
-                  window.location.assign(loginUrl + "?reason=session");
-                  return;
-                }
-                setEditError((res.body && res.body.error) || "Could not save changes.");
-                return;
-              }
-              editDialog.close();
-              loadUsers();
-            })
-            .catch(function () {
-              setEditError("Network error while saving.");
-            });
-        });
-
-        document.getElementById("dash-api-retry").addEventListener("click", function () {
-          loadDashboard();
-        });
-
-        document.getElementById("btn-profile").addEventListener("click", function () {
-          if (typeof profileDialog.showModal === "function") {
-            profileDialog.showModal();
-          }
-        });
-        document.getElementById("admin-profile-close").addEventListener("click", function () {
-          profileDialog.close();
-        });
-        document.getElementById("admin-profile-photo-upload").addEventListener("click", uploadProfilePhoto);
-        document.getElementById("admin-profile-photo-save").addEventListener("click", saveProfilePhoto);
-        document.getElementById("student-detail-close").addEventListener("click", function () {
-          studentDetailDialog.close();
-        });
-
+        document.getElementById("dash-api-retry").addEventListener("click", loadDashboard);
         loadDashboard();
-
-        document.getElementById("dash-logout").addEventListener("click", function () {
-          fetch(logoutUrl, { method: "POST", credentials: "same-origin" }).finally(function () {
-            window.location.assign(homeUrl);
-          });
-        });
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>
