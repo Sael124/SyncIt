@@ -2,7 +2,6 @@
 
 @import url("syncit-theme.css?v=6");
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
-@import url("syncit-theme.css");
 
 /* FE: Dark / light theme tokens (pages, buttons, forms) */
 :root,
