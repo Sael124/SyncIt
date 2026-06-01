@@ -321,6 +321,21 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error"], "email is invalid.")
 
+    def test_create_user_rejects_short_password(self):
+        response = self.client.post(
+            "/api/users",
+            json={
+                "userName": "shortpwuser",
+                "email": "shortpw@example.com",
+                "password": "short",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.get_json()["error"],
+            "password must be at least 8 characters.",
+        )
+
     def test_create_user_rejects_duplicate_email(self):
         payload = _u("First User", "dup@example.com", user_name="dupuser_one")
         first = self.client.post("/api/users", json=payload)

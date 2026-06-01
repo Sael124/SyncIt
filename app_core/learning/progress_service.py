@@ -5,6 +5,78 @@ from typing import Any, Dict, List, Optional
 
 from app_core.learning.modules_service import get_published_module, list_published_modules
 
+# Per-module status for dashboard filters (see attach_progress_status_to_modules).
+PROGRESS_STATUS_SOON = "soon"
+PROGRESS_STATUS_NOT_STARTED = "not_started"
+PROGRESS_STATUS_IN_PROGRESS = "in_progress"
+PROGRESS_STATUS_COMPLETED = "completed"
+
+
+def resolve_module_progress_status(
+    *,
+    catalog_status: str = "",
+    section_count: int = 0,
+    sections_completed_count: int = 0,
+    sections_seen_count: int = 0,
+    last_section_id: Optional[str] = None,
+) -> str:
+    """Classify learner progress for one published module.
+
+    Completed when every section is in ``sectionIdsCompleted`` (same rule as dashboard %).
+    """
+    if (catalog_status or "").lower() == "soon":
+        return PROGRESS_STATUS_SOON
+    if section_count > 0 and sections_completed_count >= section_count:
+        return PROGRESS_STATUS_COMPLETED
+    if (
+        sections_seen_count > 0
+        or sections_completed_count > 0
+        or bool(str(last_section_id or "").strip())
+    ):
+        return PROGRESS_STATUS_IN_PROGRESS
+    return PROGRESS_STATUS_NOT_STARTED
+
+
+def attach_progress_status_to_modules(
+    modules: List[Dict[str, Any]],
+    progress_collection: Any,
+    modules_collection: Any,
+    *,
+    user_id: Any,
+) -> None:
+    """Enrich module dicts with completion fields and ``progressStatus`` for filters."""
+    payload = build_student_learning_progress_payload(
+        progress_collection, modules_collection, user_id=user_id
+    )
+    by_mid = {str(r.get("moduleId") or ""): r for r in (payload.get("byModule") or [])}
+
+    for m in modules:
+        mid = str(m.get("id") or "").strip()
+        row = by_mid.get(mid) if mid else None
+        if row:
+            m["completionPercent"] = int(row.get("completionPercent") or 0)
+            m["sectionsSeenCount"] = int(row.get("sectionsSeenCount") or 0)
+            m["sectionsCompletedCount"] = int(row.get("sectionsCompletedCount") or 0)
+            m["sectionCount"] = int(row.get("sectionCount") or 0)
+            q = row.get("lastQuizScorePercent")
+            m["quizScorePercent"] = q if isinstance(q, int) else None
+            last_sid = row.get("lastSectionId")
+        else:
+            m["completionPercent"] = 0
+            m["sectionsSeenCount"] = 0
+            m["sectionsCompletedCount"] = 0
+            m["sectionCount"] = 0
+            m["quizScorePercent"] = None
+            last_sid = None
+
+        m["progressStatus"] = resolve_module_progress_status(
+            catalog_status=str(m.get("status") or ""),
+            section_count=int(m.get("sectionCount") or 0),
+            sections_completed_count=int(m.get("sectionsCompletedCount") or 0),
+            sections_seen_count=int(m.get("sectionsSeenCount") or 0),
+            last_section_id=str(last_sid or "") if last_sid else None,
+        )
+
 
 def _dt_iso_z(value: Any) -> Optional[str]:
     if value is None:

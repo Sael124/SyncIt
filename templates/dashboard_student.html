@@ -169,14 +169,166 @@
           items.forEach(function (item) {
             var card = document.createElement("div");
             card.className = "syncit-student-stat-card";
-            var value = document.createElement("p");
-            value.className = "syncit-student-stat-value";
-            value.textContent = String(item.value);
-            var label = document.createElement("p");
-            label.className = "syncit-student-stat-label";
-            label.textContent = item.label;
-            card.appendChild(value);
-            card.appendChild(label);
+            var v = document.createElement("p");
+            v.className = "syncit-student-stat-value";
+            v.textContent = String(it.value);
+            var lbl = document.createElement("p");
+            lbl.className = "syncit-student-stat-label";
+            lbl.textContent = it.label;
+            card.appendChild(v);
+            card.appendChild(lbl);
+            root.appendChild(card);
+          });
+        }
+
+        function moduleMatchesFilter(m) {
+          var st = (m.progressStatus || "").toLowerCase();
+          if (activeModuleFilter === "all") {
+            return true;
+          }
+          if (activeModuleFilter === "in_progress") {
+            return st === "in_progress";
+          }
+          if (activeModuleFilter === "completed") {
+            return st === "completed";
+          }
+          if (activeModuleFilter === "recommended") {
+            return st === "not_started";
+          }
+          return true;
+        }
+
+        function moduleMatchesSearch(m) {
+          var q = (moduleSearchQuery || "").trim().toLowerCase();
+          if (!q) {
+            return true;
+          }
+          var title = (m.title || "").toLowerCase();
+          var desc = (m.description || "").toLowerCase();
+          var id = (m.id || "").toLowerCase();
+          return title.indexOf(q) !== -1 || desc.indexOf(q) !== -1 || id.indexOf(q) !== -1;
+        }
+
+        function filteredModulesList() {
+          return (allModules || []).filter(function (m) {
+            return moduleMatchesFilter(m) && moduleMatchesSearch(m);
+          });
+        }
+
+        function applyModuleFiltersAndRender() {
+          var visible = filteredModulesList();
+          renderModules(visible);
+          if (elModulesEmpty) {
+            elModulesEmpty.hidden = visible.length > 0;
+          }
+          if (elModulesRoot) {
+            elModulesRoot.hidden = visible.length === 0;
+          }
+        }
+
+        function setActiveModuleFilter(next) {
+          activeModuleFilter = next || "all";
+          if (!elModuleFilters) {
+            return;
+          }
+          var buttons = elModuleFilters.querySelectorAll(".syncit-module-filter-btn");
+          buttons.forEach(function (btn) {
+            var on = (btn.getAttribute("data-filter") || "") === activeModuleFilter;
+            btn.classList.toggle("is-active", on);
+            btn.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          applyModuleFiltersAndRender();
+        }
+
+        function initModuleToolbar() {
+          if (!elModuleToolbar) {
+            return;
+          }
+          elModuleToolbar.hidden = false;
+          if (elModuleSearch && !elModuleSearch.__bound) {
+            elModuleSearch.__bound = true;
+            elModuleSearch.addEventListener("input", function () {
+              moduleSearchQuery = elModuleSearch.value || "";
+              applyModuleFiltersAndRender();
+            });
+          }
+          if (elModuleFilters && !elModuleFilters.__bound) {
+            elModuleFilters.__bound = true;
+            elModuleFilters.addEventListener("click", function (ev) {
+              var btn = ev.target.closest(".syncit-module-filter-btn");
+              if (!btn) {
+                return;
+              }
+              setActiveModuleFilter(btn.getAttribute("data-filter") || "all");
+            });
+          }
+        }
+
+        function renderModules(mods) {
+          var root = elModulesRoot || document.getElementById("dash-modules");
+          root.innerHTML = "";
+          (mods || []).forEach(function (m) {
+            var card = document.createElement("article");
+            card.className = "syncit-student-module-card";
+            if ((m.status || "") === "soon") {
+              card.classList.add("syncit-student-module-card--soon");
+            }
+            var h = document.createElement("h3");
+            h.className = "syncit-student-module-title";
+            h.textContent = m.title || "";
+            var p = document.createElement("p");
+            p.className = "syncit-student-module-desc";
+            p.textContent = m.description || "";
+            var meta = document.createElement("p");
+            meta.className = "syncit-student-module-meta";
+            if ((m.status || "") === "soon") {
+              meta.textContent = "Coming soon";
+            } else {
+              meta.textContent = "Open module";
+            }
+            if ((m.status || "") === "soon") {
+              card.appendChild(h);
+              card.appendChild(p);
+              card.appendChild(meta);
+            } else {
+              var a = document.createElement("a");
+              a.className = "syncit-student-module-link";
+              a.href = m.href || "#";
+              a.appendChild(h);
+              a.appendChild(p);
+              var pct =
+                m.completionPercent != null
+                  ? Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0))
+                  : 0;
+              var seen = m.sectionsSeenCount != null ? parseInt(m.sectionsSeenCount, 10) || 0 : 0;
+              var tot = m.sectionCount != null ? parseInt(m.sectionCount, 10) || 0 : 0;
+              var progWrap = document.createElement("div");
+              progWrap.className = "syncit-student-module-progress";
+              var progLabel = document.createElement("p");
+              progLabel.className = "syncit-student-module-progress-label";
+              var quiz = m.quizScorePercent;
+              var quizPart =
+                typeof quiz === "number" && !isNaN(quiz) ? " · Last quiz: " + String(quiz) + "%" : "";
+              progLabel.textContent =
+                "Sections: " + String(seen) + (tot ? " / " + String(tot) : "") + quizPart;
+              var track = document.createElement("div");
+              track.className =
+                "syncit-student-progress-track syncit-student-module-progress-track";
+              track.setAttribute("role", "progressbar");
+              track.setAttribute("aria-valuemin", "0");
+              track.setAttribute("aria-valuemax", "100");
+              track.setAttribute("aria-valuenow", String(pct));
+              track.setAttribute("aria-label", "Module completion " + String(pct) + " percent");
+              var fill = document.createElement("div");
+              fill.className = "syncit-student-progress-fill";
+              fill.style.width = pct + "%";
+              track.appendChild(fill);
+              progWrap.appendChild(progLabel);
+              progWrap.appendChild(track);
+              a.appendChild(progWrap);
+              a.appendChild(meta);
+              card.appendChild(a);
+            }
             root.appendChild(card);
           });
         }

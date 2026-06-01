@@ -3,10 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=17" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
   </head>
   <body class="syncit">
+    {% with fixed=true %}{% include 'partials/theme_toggle.html' %}{% endwith %}
     <div class="syncit-register-wrap">
       <header class="syncit-register-header" aria-label="SyncIt">
         <p class="syncit-register-logo">SYNCIT</p>
@@ -19,5 +21,6 @@
         </div>
       </main>
     </div>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>

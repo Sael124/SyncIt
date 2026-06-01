@@ -66,6 +66,9 @@ from app_core.learning.history_service import (
     log_section_viewed,
 )
 from app_core.learning.progress_service import (
+    PROGRESS_STATUS_NOT_STARTED,
+    PROGRESS_STATUS_SOON,
+    attach_progress_status_to_modules,
     build_resume_snapshot,
     build_student_learning_progress_payload,
     mark_student_section_completed,
@@ -104,6 +107,9 @@ from app_core.user_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+THEME_COOKIE = "syncit_theme"
+THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 
 ROLE_FALLBACK_PERMISSIONS = {
     "student": {"dashboard.view_student", "modules.view", "modules.navigate"},
@@ -588,6 +594,19 @@ def create_app(
         )
         return response
 
+    def _attach_theme_cookie(response, theme: str):
+        from app_core.theme_preference import normalize_theme
+
+        value = normalize_theme(theme) or DEFAULT_THEME
+        response.set_cookie(
+            THEME_COOKIE,
+            value,
+            max_age=THEME_COOKIE_MAX_AGE,
+            httponly=False,
+            samesite="Lax",
+        )
+        return response
+
     def _normalize_photo_url(value: Any):
         raw = str(value or "").strip()
         if not raw:
@@ -758,6 +777,31 @@ def create_app(
         response.headers["Cache-Control"] = "no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
         return response
+
+    @app.context_processor
+    def inject_syncit_nav():
+        if not _session_email():
+            return {"syncit_nav": None, "syncit_nav_body_class": ""}
+        role = _current_role()
+        profile_flag = (request.args.get("profile") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        active = resolve_active_nav(
+            request.endpoint,
+            role_key=role,
+            profile_query=profile_flag,
+        )
+        is_staff = role in PRIVILEGED_ROLES
+        nav = build_syncit_nav(
+            role_key=role,
+            active_nav=active,
+            url_for=url_for,
+            has_users_read=_has_permission("users.read") if is_staff else False,
+        )
+        body_class = (nav or {}).get("body_class", "") if nav else ""
+        return {"syncit_nav": nav, "syncit_nav_body_class": body_class}
 
     def _redirect_to_login():
         return redirect(url_for("login_page"))
@@ -1790,6 +1834,7 @@ def create_app(
             ),
             200,
         )
+        return _attach_theme_cookie(resp, user_theme)
 
     @app.route("/api/password-reset/confirm", methods=["POST"], endpoint="password_reset_confirm_endpoint")
     def password_reset_confirm():
@@ -1869,6 +1914,7 @@ def create_app(
                 "role": role,
                 "profile": {
                     "photoUrl": (profile or {}).get("photoUrl"),
+                    "theme": theme_from_profile(profile),
                 },
                 "modules": modules,
             }
@@ -2093,6 +2139,31 @@ def create_app(
         session["theme"] = theme
         response = jsonify({"ok": True, "theme": theme})
         return _attach_theme_cookie(response, theme), 200
+
+    @app.route("/api/profile/theme", methods=["GET", "PUT"])
+    def api_profile_theme():
+        """BE: read / save the signed-in user's dark or light theme preference."""
+        email = _session_email()
+        if not email:
+            return jsonify({"error": "authentication required."}), 401
+
+        user, profile = _load_current_user_and_profile()
+        if user is None:
+            return jsonify({"error": "user not found."}), 404
+
+        if request.method == "GET":
+            theme = theme_from_profile(profile)
+            resp = make_response(jsonify({"theme": theme}), 200)
+            return _attach_theme_cookie(resp, theme)
+
+        payload = request.get_json(silent=True) or {}
+        _ensure_profiles_audit()
+        result = set_user_theme(profiles_coll, user.get("_id"), payload.get("theme"))
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        theme = result["theme"]
+        resp = make_response(jsonify({"ok": True, "theme": theme}), 200)
+        return _attach_theme_cookie(resp, theme)
 
     @app.route("/api/profile/photo", methods=["POST"])
     def api_profile_photo_upload():

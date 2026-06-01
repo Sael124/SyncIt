@@ -6,9 +6,14 @@ from bson import ObjectId
 from app import create_app
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.learning.progress_service import (
+    PROGRESS_STATUS_COMPLETED,
+    PROGRESS_STATUS_IN_PROGRESS,
+    PROGRESS_STATUS_NOT_STARTED,
+    attach_progress_status_to_modules,
     build_resume_snapshot,
     build_student_learning_progress_payload,
     mark_student_section_completed,
+    resolve_module_progress_status,
     upsert_student_section_progress,
 )
 from app_core.user_service import hash_password
@@ -171,6 +176,23 @@ class StudentProgressApiTests(unittest.TestCase):
             learning_progress_collection=self.progress,
         )
         self.client = self.app.test_client()
+
+    def test_api_student_modules_includes_progress_status(self):
+        self.client.post(
+            "/api/session/login",
+            json={"email": "progressstu@example.com", "password": "StrongPass123"},
+        )
+        self.client.post(
+            "/api/student/learning-progress",
+            json={"moduleId": "devops-intro", "sectionId": "devops-overview"},
+        )
+        resp = self.client.get("/api/student/modules")
+        self.assertEqual(resp.status_code, 200)
+        modules = (resp.get_json() or {}).get("learningModules") or []
+        devops = next((m for m in modules if m.get("id") == "devops-intro"), None)
+        self.assertIsNotNone(devops)
+        self.assertEqual(devops.get("progressStatus"), PROGRESS_STATUS_IN_PROGRESS)
+        self.assertIn("sectionCount", devops)
 
     def test_post_progress_then_home_includes_resume(self):
         self.client.post(

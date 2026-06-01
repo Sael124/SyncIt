@@ -61,7 +61,7 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycompile-cache
         run: |
-          # Top-level modules + tests/ (learning modules, quiz, progress tracking, recent-modules QA, etc.).
+          # Top-level modules + tests/ (learning modules, quiz, progress, recent-modules QA, theme QA, etc.).
           python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
           python -c "from app_core.learning.history_schema import learning_history_validator; from app_core.learning.history_service import list_learning_history"
 
@@ -91,6 +91,21 @@ jobs:
           grep -q 'admin-analytics-chart-panel' templates/admin_student_analytics.html
           grep -q 'student-detail-donut' templates/partials/admin_student_detail_dialog.html
           grep -q 'renderProgressCharts' templates/partials/admin_workspace_script.html
+
+      - name: Verify theme static assets
+        run: |
+          test -f static/syncit-theme.css
+          test ! -e static/syncit-theme.js
+          grep -q 'syncit-theme.css' static/syncit.css
+          grep -q 'syncit-theme-checkbox' static/syncit-theme.css
+
+      - name: Verify registration validation assets
+        run: |
+          test -f templates/partials/form_field_validation.html
+          test ! -e static/syncit-form-validation.js
+          grep -q 'syncit-field-error' static/syncit.css
+          grep -q "partials/form_field_validation.html" templates/register.html
+          grep -q "partials/form_field_validation.html" templates/login.html
 
       - name: Build summary
         if: success()
@@ -210,6 +225,11 @@ jobs:
             rm -f "$page"
           }
           BASE="http://127.0.0.1:${PORT}"
+          # No pipe to grep (avoids curl 23 / echo "Broken pipe" under pipefail).
+          smoke_body_grep() {
+            local url="$1" pattern="$2"
+            grep -qF "$pattern" <<< "$(curl -fsS "$url")"
+          }
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/forgot-password")" = "200"
@@ -302,6 +322,10 @@ jobs:
         run: |
           BASE="http://127.0.0.1:${PORT}"
           export BASE
+          smoke_body_grep() {
+            local url="$1" pattern="$2"
+            grep -qF "$pattern" <<< "$(curl -fsS "$url")"
+          }
           CJ="$(mktemp)"
           LOGIN_JSON="$(mktemp)"
           EMAIL="smoke-progress@example.com"
@@ -309,6 +333,7 @@ jobs:
           curl -s -c "$CJ" -b "$CJ" -X POST "${BASE}/api/users" \
             -H "Content-Type: application/json" \
             -d "{\"userName\":\"smokeprog\",\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+          LOGIN_JSON="$(mktemp)"
           curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
             -H "Content-Type: application/json" \
             -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" -o "$LOGIN_JSON"
