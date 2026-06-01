@@ -343,44 +343,6 @@ def create_app(
             "modules": [],
         }
 
-    def attach_progress_status_to_modules(
-        modules: list[dict],
-        progress_collection: Any,
-        modules_collection: Any,
-        *,
-        user_id: Any,
-    ) -> None:
-        if not modules:
-            return
-        progress_payload = build_student_learning_progress_payload(
-            progress_collection,
-            modules_collection,
-            user_id=user_id,
-        )
-        by_module = {
-            str(row.get("moduleId") or ""): row for row in (progress_payload.get("byModule") or [])
-        }
-        for module in modules:
-            status = (module.get("status") or "").lower()
-            if status == "soon":
-                module["progressStatus"] = PROGRESS_STATUS_SOON
-                continue
-            row = by_module.get(str(module.get("id") or "")) or {}
-            pct = int(row.get("completionPercent") or 0)
-            if pct >= 100:
-                progress_status = PROGRESS_STATUS_COMPLETED
-            elif pct > 0:
-                progress_status = PROGRESS_STATUS_IN_PROGRESS
-            else:
-                progress_status = PROGRESS_STATUS_NOT_STARTED
-            module["progressStatus"] = progress_status
-            module["completionPercent"] = pct
-            module["sectionsSeenCount"] = int(row.get("sectionsSeenCount") or 0)
-            module["sectionsCompletedCount"] = int(row.get("sectionsCompletedCount") or 0)
-            module["sectionCount"] = int(row.get("sectionCount") or 0)
-            quiz_pct = row.get("lastQuizScorePercent")
-            module["quizScorePercent"] = quiz_pct if isinstance(quiz_pct, int) else None
-
     def _filter_modules_for_student(user_doc: Any, modules: list) -> list:
         enrolled = student_enrolled_module_ids(user_doc)
         return [module for module in modules if (module.get("id") or "") in enrolled]
