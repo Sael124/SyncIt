@@ -6,7 +6,7 @@ from pymongo.errors import PyMongoError
 
 import setup_sincit_db
 from app import create_app
-from app_core.db import MongoConnectionManager, USER_ROLES_COLLECTION, USERS_COLLECTION, create_mongo_client
+from app_core.db import MongoConnectionManager, USERS_COLLECTION, create_mongo_client
 
 
 class RbacApiIntegrationTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class RbacApiIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
 
-    def test_registration_creates_student_user_roles_mapping(self):
+    def test_registration_creates_student_account(self):
         email = f"api-rbac-create-{uuid.uuid4().hex[:6]}@example.com"
         response = self.http.post(
             "/api/users",
@@ -59,11 +59,9 @@ class RbacApiIntegrationTests(unittest.TestCase):
 
         user = self.db[USERS_COLLECTION].find_one({"email": email})
         self.assertIsNotNone(user)
+        self.assertEqual(user.get("role"), "student")
 
-        link = self.db[USER_ROLES_COLLECTION].find_one({"userId": user["_id"], "roleKey": "student"})
-        self.assertIsNotNone(link)
-
-    def test_admin_update_user_role_refreshes_user_roles_mapping(self):
+    def test_admin_update_user_role_updates_account(self):
         email = f"api-rbac-update-{uuid.uuid4().hex[:6]}@example.com"
         created = self.http.post(
             "/api/users",
@@ -77,11 +75,10 @@ class RbacApiIntegrationTests(unittest.TestCase):
         updated = self.http.put(f"/api/users/{str(user['_id'])}", json={"role": "admin"})
         self.assertEqual(updated.status_code, 200)
 
-        links = list(self.db[USER_ROLES_COLLECTION].find({"userId": user["_id"]}))
-        role_keys = {row.get("roleKey") for row in links}
-        self.assertEqual(role_keys, {"admin"})
+        refreshed = self.db[USERS_COLLECTION].find_one({"_id": user["_id"]})
+        self.assertEqual(refreshed.get("role"), "admin")
 
-    def test_admin_delete_user_removes_user_roles_mapping(self):
+    def test_admin_delete_user_removes_account(self):
         email = f"api-rbac-delete-{uuid.uuid4().hex[:6]}@example.com"
         created = self.http.post(
             "/api/users",
@@ -95,36 +92,7 @@ class RbacApiIntegrationTests(unittest.TestCase):
         deleted = self.http.delete(f"/api/users/{str(user['_id'])}")
         self.assertEqual(deleted.status_code, 200)
 
-        link = self.db[USER_ROLES_COLLECTION].find_one({"userId": user["_id"]})
-        self.assertIsNone(link)
-
-    def test_user_roles_mapping_keeps_audit_fields_across_create_and_update(self):
-        email = f"api-rbac-audit-{uuid.uuid4().hex[:6]}@example.com"
-        created = self.http.post(
-            "/api/users",
-            json={"userName": "apirbacaudit", "email": email, "password": "StrongPass123"},
-        )
-        self.assertEqual(created.status_code, 201)
-        user = self.db[USERS_COLLECTION].find_one({"email": email})
-        self.assertIsNotNone(user)
-
-        initial_link = self.db[USER_ROLES_COLLECTION].find_one(
-            {"userId": user["_id"], "roleKey": "student"}
-        )
-        self.assertIsNotNone(initial_link)
-        self.assertEqual(initial_link.get("assignedBy"), "system-sync")
-        self.assertIsNotNone(initial_link.get("createdAt"))
-        self.assertIsNotNone(initial_link.get("updatedAt"))
-
-        self._login_admin()
-        updated = self.http.put(f"/api/users/{str(user['_id'])}", json={"role": "admin"})
-        self.assertEqual(updated.status_code, 200)
-
-        updated_link = self.db[USER_ROLES_COLLECTION].find_one({"userId": user["_id"], "roleKey": "admin"})
-        self.assertIsNotNone(updated_link)
-        self.assertEqual(updated_link.get("assignedBy"), "system-sync")
-        self.assertIsNotNone(updated_link.get("createdAt"))
-        self.assertIsNotNone(updated_link.get("updatedAt"))
+        self.assertIsNone(self.db[USERS_COLLECTION].find_one({"_id": user["_id"]}))
 
     def test_admin_post_rejects_duplicate_email_in_real_db_flow(self):
         self._login_admin()

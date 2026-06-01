@@ -5,18 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {% include 'partials/theme_head.html' %}
     <title>{{ module_title }} — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=33" />
+    {% include 'partials/theme_head.html' %}
+    {% include 'partials/syncit_stylesheet.html' %}
   </head>
   <body class="syncit syncit-student-body {{ syncit_nav_body_class }}">
     {% include 'partials/app_nav.html' %}
-    <main class="syncit-student-shell">
-      <header class="syncit-page-heading">
-        <p class="syncit-register-logo">SYNCIT</p>
-        <h1 class="syncit-student-h1">{{ module_title }}</h1>
-        <p class="syncit-student-tagline">{{ module_description }}</p>
-      </header>
+    <main class="syncit-student-shell syncit-student-shell--hub">
+      <section class="syncit-student-section">
+        {% set workspace_eyebrow = 'Learning workspace' %}
+        {% set workspace_title = module_title %}
+        {% set workspace_tagline = module_description %}
+        {% include 'partials/workspace_header.html' %}
+      </section>
 
-      <section class="syncit-student-section syncit-module-layout" aria-label="Module sections">
+      <section class="syncit-workspace-panel syncit-student-section syncit-module-layout" aria-label="Module sections">
         <aside class="syncit-module-sidebar">
           <h2 class="syncit-student-section-title">Sections</h2>
           <ol class="syncit-module-section-list" id="module-section-list">
@@ -46,23 +48,18 @@
 
           <div class="syncit-lesson-flow" id="lesson-flow">
             <nav class="syncit-lesson-stepper" id="lesson-stepper" aria-label="Lesson steps">
-              <span class="syncit-lesson-step is-active" data-step="read">1. Read</span>
-              <span class="syncit-lesson-step" data-step="practice">2. Practice</span>
-              <span class="syncit-lesson-step" data-step="quiz">3. Quiz</span>
+              <button type="button" class="syncit-lesson-step is-active" data-step="read">1. Read</button>
+              <button type="button" class="syncit-lesson-step" data-step="practice">2. Practice</button>
+              <button type="button" class="syncit-lesson-step" data-step="quiz">3. Quiz</button>
             </nav>
-            <div class="syncit-lesson-pane" id="lesson-pane-read">
-              <article class="syncit-module-content">
+            <article class="syncit-lesson-block" id="lesson-read-block">
                 <h2 class="syncit-student-section-title" id="module-section-title">{{ module_sections[0].title }}</h2>
-                <p class="syncit-student-section-lead" id="module-section-body">{{ module_sections[0].content }}</p>
-              </article>
-              <p class="syncit-lesson-hint">Read the material above, then continue to practice questions.</p>
-              <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="lesson-to-practice-btn">
-                Continue to practice
-              </button>
-            </div>
-            <div class="syncit-lesson-pane" id="lesson-pane-practice" hidden>
+                <p class="syncit-student-section-lead syncit-module-content" id="module-section-body">{{ module_sections[0].content }}</p>
+              <p class="syncit-lesson-hint">Read above, then scroll down for practice and quiz questions.</p>
+            </article>
+            <section class="syncit-lesson-block syncit-lesson-block--questions" id="lesson-practice-block">
               <h2 class="syncit-student-section-title">Practice questions</h2>
-              <p class="syncit-student-section-lead">Check your understanding before the graded quiz.</p>
+              <p class="syncit-student-section-lead">Optional — check your understanding. You can take the quiz at any time.</p>
               <p class="syncit-module-quiz-status" id="practice-status" role="status" aria-live="polite"></p>
               <div class="syncit-module-quiz-error" id="practice-error" hidden></div>
               <form class="syncit-module-quiz-form" id="practice-form">
@@ -74,11 +71,8 @@
                 </div>
               </form>
               <div class="syncit-module-quiz-feedback" id="practice-feedback" hidden aria-live="polite"></div>
-              <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="lesson-to-quiz-btn" hidden disabled>
-                Continue to quiz
-              </button>
-            </div>
-            <div class="syncit-lesson-pane" id="lesson-pane-quiz" hidden>
+            </section>
+            <section class="syncit-lesson-block syncit-lesson-block--questions" id="lesson-quiz-block">
               <h2 class="syncit-student-section-title">Lesson quiz</h2>
               <p class="syncit-student-section-lead">Submit your answer to complete this lesson.</p>
               <p class="syncit-module-quiz-status" id="quiz-status" role="status" aria-live="polite"></p>
@@ -92,7 +86,7 @@
                 </div>
               </form>
               <div class="syncit-module-quiz-feedback" id="quiz-feedback" hidden aria-live="polite"></div>
-            </div>
+            </section>
           </div>
 
           <p class="syncit-module-boundary" id="module-boundary-msg" role="status" aria-live="polite"></p>
@@ -119,7 +113,9 @@
         var progressSaveUrl = {{ progress_save_url | tojson }};
         var moduleIdStr = {{ module_id | tojson }};
         var initialSectionId = {{ initial_section_id | tojson }};
+        var initialLessonStep = {{ (initial_lesson_step or "") | tojson }};
         var sections = {{ module_sections | tojson }};
+        var LESSON_STEPS = ["read", "practice", "quiz"];
         var total = sections.length;
         var current = 0;
         var completed = {};
@@ -223,7 +219,6 @@
         var sectionButtons = [];
         var sectionList = document.getElementById("module-section-list");
         var moduleHeading = document.querySelector(".syncit-student-h1");
-        var moduleLead = document.querySelector(".syncit-student-tagline");
 
         function updateProgress() {
           var done = 0;
@@ -424,12 +419,12 @@
               if (moduleHeading) {
                 moduleHeading.textContent = mod.title || moduleHeading.textContent;
               }
-              if (moduleLead) {
-                moduleLead.textContent = mod.description || moduleLead.textContent;
-              }
               sections = mod.sections || [];
               total = sections.length;
-              current = 0;
+              var keepSectionId = sectionIdAt(current);
+              var keepStep = lessonStep;
+              var prevIndex = sectionIndexFromId(keepSectionId);
+              current = prevIndex >= 0 ? prevIndex : 0;
               completed = {};
               renderSectionList();
               if (!total) {
@@ -444,6 +439,11 @@
               applyInitialSectionFromUrl();
               if (total) {
                 scheduleProgressSave();
+              }
+              if (keepStep && LESSON_STEPS.indexOf(keepStep) >= 0) {
+                showLessonStep(keepStep);
+              } else if (initialLessonStep && LESSON_STEPS.indexOf(initialLessonStep) >= 0) {
+                showLessonStep(initialLessonStep);
               }
             })
             .catch(function () {
@@ -460,20 +460,18 @@
             });
         }
 
+        var lessonStep = "read";
+        var lastLessonSectionIndex = -1;
+        var allQuestions = [];
+
         loadCompletedFromStorage();
         bindSectionButtons();
         render();
         loadModuleDetails();
-
-        var lessonStep = "read";
-        var lastLessonSectionIndex = -1;
-        var allQuestions = [];
-        var paneRead = document.getElementById("lesson-pane-read");
-        var panePractice = document.getElementById("lesson-pane-practice");
-        var paneQuiz = document.getElementById("lesson-pane-quiz");
+        var blockRead = document.getElementById("lesson-read-block");
+        var blockPractice = document.getElementById("lesson-practice-block");
+        var blockQuiz = document.getElementById("lesson-quiz-block");
         var stepper = document.getElementById("lesson-stepper");
-        var toPracticeBtn = document.getElementById("lesson-to-practice-btn");
-        var toQuizBtn = document.getElementById("lesson-to-quiz-btn");
         var practiceForm = document.getElementById("practice-form");
         var practiceList = document.getElementById("practice-list");
         var practiceStatus = document.getElementById("practice-status");
@@ -525,33 +523,63 @@
 
         function questionsForSection(sectionId, role) {
           return allQuestions.filter(function (q) {
-            return (q.sectionId || "") === sectionId && (q.questionRole || "quiz") === role;
+            var qSid = (q.sectionId || "").trim();
+            var qRole = (q.questionRole || "quiz");
+            if (qRole !== role) {
+              return false;
+            }
+            if (!qSid) {
+              return true;
+            }
+            return qSid === sectionId;
           });
         }
 
+        function lessonBlockForStep(step) {
+          if (step === "practice") {
+            return blockPractice;
+          }
+          if (step === "quiz") {
+            return blockQuiz;
+          }
+          return blockRead;
+        }
+
+        function lessonStepStorageKey() {
+          return "syncit_lesson_step_" + moduleIdStr + "_" + sectionIdAt(current);
+        }
+
+        function loadSavedLessonStep() {
+          try {
+            var raw = sessionStorage.getItem(lessonStepStorageKey());
+            if (raw && LESSON_STEPS.indexOf(raw) >= 0) {
+              return raw;
+            }
+          } catch (e) {}
+          return null;
+        }
+
+        function persistLessonStep(step) {
+          try {
+            sessionStorage.setItem(lessonStepStorageKey(), step);
+          } catch (e) {}
+        }
+
         function showLessonStep(step) {
+          if (LESSON_STEPS.indexOf(step) < 0) {
+            step = "read";
+          }
           lessonStep = step;
-          if (paneRead) {
-            paneRead.hidden = step !== "read";
-          }
-          if (panePractice) {
-            panePractice.hidden = step !== "practice";
-          }
-          if (paneQuiz) {
-            paneQuiz.hidden = step !== "quiz";
-          }
+          persistLessonStep(step);
           if (stepper) {
-            var steps = stepper.querySelectorAll(".syncit-lesson-step");
-            steps.forEach(function (el) {
-              el.classList.toggle("is-active", el.getAttribute("data-step") === step);
-              el.classList.toggle(
-                "is-done",
-                (step === "practice" && el.getAttribute("data-step") === "read") ||
-                  (step === "quiz" &&
-                    (el.getAttribute("data-step") === "read" ||
-                      el.getAttribute("data-step") === "practice"))
-              );
+            stepper.querySelectorAll(".syncit-lesson-step").forEach(function (el) {
+              var elStep = el.getAttribute("data-step");
+              el.classList.toggle("is-active", elStep === step);
             });
+          }
+          var target = lessonBlockForStep(step);
+          if (target && typeof target.scrollIntoView === "function") {
+            target.scrollIntoView({ behavior: "smooth", block: "start" });
           }
         }
 
@@ -566,16 +594,19 @@
         }
 
         function initLessonStepForCurrentSection() {
-          lessonStep = "read";
-          if (completed[current]) {
-            showLessonStep("quiz");
-          } else {
-            showLessonStep("read");
+          var step = loadSavedLessonStep();
+          if (
+            !step &&
+            initialLessonStep &&
+            initialSectionId &&
+            sectionIdAt(current) === initialSectionId
+          ) {
+            step = initialLessonStep;
           }
-          if (toQuizBtn) {
-            toQuizBtn.hidden = true;
-            toQuizBtn.disabled = true;
+          if (!step) {
+            step = "read";
           }
+          showLessonStep(step);
         }
 
         function refreshLessonQuestions() {
@@ -600,7 +631,9 @@
               : "No practice questions for this lesson yet.";
           }
           if (quizStatus) {
-            quizStatus.textContent = quizQs.length ? "" : "No quiz for this lesson yet.";
+            quizStatus.textContent = quizQs.length
+              ? ""
+              : "No quiz questions for this lesson yet. Ask your lecturer to refresh module questions, or try another section.";
           }
         }
 
@@ -702,20 +735,16 @@
             });
         }
 
-        if (toPracticeBtn) {
-          toPracticeBtn.addEventListener("click", function () {
-            showLessonStep("practice");
-            if (panePractice) {
-              panePractice.scrollIntoView({ behavior: "smooth", block: "start" });
-            }
+        if (stepper) {
+          stepper.querySelectorAll(".syncit-lesson-step").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var s = btn.getAttribute("data-step");
+              if (s) {
+                showLessonStep(s);
+              }
+            });
           });
         }
-        if (toQuizBtn) {
-          toQuizBtn.addEventListener("click", function () {
-            showLessonStep("quiz");
-          });
-        }
-
         if (practiceForm) {
           practiceForm.addEventListener("submit", function (ev) {
             ev.preventDefault();
@@ -754,15 +783,10 @@
                 var summary = (o.body && o.body.summary) || {};
                 var results = (o.body && o.body.results) || [];
                 showResultFeedback(practiceFeedback, results, summary);
-                if (summary.allCorrect) {
-                  if (toQuizBtn) {
-                    toQuizBtn.hidden = false;
-                    toQuizBtn.disabled = false;
-                  }
-                } else {
+                if (!summary.allCorrect) {
                   setInlineError(
                     practiceError,
-                    "Fix incorrect answers, then check again before the quiz."
+                    "Some answers were incorrect — review the feedback, or go to the quiz when you are ready."
                   );
                 }
               })
@@ -856,6 +880,12 @@
         }
 
         loadAllQuestions();
+
+        if (initialLessonStep && LESSON_STEPS.indexOf(initialLessonStep) >= 0) {
+          window.setTimeout(function () {
+            showLessonStep(initialLessonStep);
+          }, 300);
+        }
       })();
     </script>
     {% include 'partials/theme_foot.html' %}

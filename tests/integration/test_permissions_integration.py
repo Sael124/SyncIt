@@ -6,7 +6,7 @@ from pymongo.errors import PyMongoError
 
 import setup_sincit_db
 from app import create_app
-from app_core.db import MongoConnectionManager, USER_ROLES_COLLECTION, USERS_COLLECTION, create_mongo_client
+from app_core.db import MongoConnectionManager, USERS_COLLECTION, create_mongo_client
 
 
 class PermissionsIntegrationTests(unittest.TestCase):
@@ -125,8 +125,8 @@ class PermissionsIntegrationTests(unittest.TestCase):
         users_get = self.http.get("/api/admin/users")
         self.assertEqual(users_get.status_code, 200)
 
-        mapping = self.db[USER_ROLES_COLLECTION].find_one({"userId": user["_id"], "roleKey": "admin"})
-        self.assertIsNotNone(mapping)
+        refreshed = self.db[USERS_COLLECTION].find_one({"_id": user["_id"]})
+        self.assertEqual(refreshed.get("role"), "admin")
 
 
 if __name__ == "__main__":

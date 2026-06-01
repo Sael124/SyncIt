@@ -13,20 +13,16 @@
       <header class="syncit-register-header" aria-label="SyncIt">
         <p class="syncit-register-logo">SYNCIT</p>
         <h1 class="syncit-register-title">Register</h1>
+        <p class="syncit-register-lead">
+          Create an account with your Gmail address, username, and password.
+        </p>
       </header>
 
       <main class="syncit-card syncit-register-card">
         <form class="syncit-register-form" novalidate>
           <label class="syncit-register-label" for="register-email">
-            Email
-            <input
-              id="register-email"
-              name="email"
-              type="email"
-              autocomplete="email"
-              required
-              aria-describedby="register-email-error"
-            />
+            Gmail address
+            <input id="register-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="register-email-error" />
             <span class="syncit-field-error" id="register-email-error" role="alert" hidden></span>
           </label>
 
@@ -134,9 +130,18 @@
           V.setFieldError(emailInput, emailError, emailErr);
           V.setFieldError(passwordInput, passwordError, passwordErr);
 
-          var userName = (userNameInput.value || "").trim().toLowerCase();
-          if (emailErr) {
-            return emailErr;
+          if (!email) {
+            return "Gmail address is required.";
+          }
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return "Please enter a valid Gmail address.";
+          }
+          var domain = email.split("@").pop().toLowerCase();
+          if (domain !== "gmail.com" && domain !== "googlemail.com") {
+            return "Only Gmail addresses are allowed. Use your @gmail.com address.";
+          }
+          if (!password) {
+            return "Password is required.";
           }
           if (passwordErr) {
             return passwordErr;
@@ -169,11 +174,10 @@
             return;
           }
 
-          var un = userNameInput.value.trim().toLowerCase();
           var payload = {
             email: emailInput.value.trim(),
             password: passwordInput.value,
-            userName: un,
+            userName: userNameInput.value.trim().toLowerCase(),
           };
 
           submitBtn.disabled = true;
@@ -237,7 +241,7 @@
             })
             .catch(function (err) {
               var hint =
-                "Could not reach the sign-up service. Start the API with: python3 main.py — use http://127.0.0.1:PORT (not https) unless you configured TLS.";
+                "Could not reach the sign-up service. Start the API with: python3 main.py.";
               if (err && err.message) {
                 hint += " Details: " + err.message;
               }

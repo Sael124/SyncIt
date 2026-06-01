@@ -3,6 +3,7 @@ import unittest
 from app import create_app
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from tests.fake_collection import FakeLearningModulesCollection, FakeUsersCollection
+from tests.qa.enrollment_helpers import enroll_modules
 
 
 class RecentModulesQaTests(unittest.TestCase):
@@ -30,6 +31,7 @@ class RecentModulesQaTests(unittest.TestCase):
 
     def test_recent_modules_tracks_when_student_opens_module(self):
         self._login_student()
+        enroll_modules(self.users, "recentqa@example.com", "devops-intro")
         open_res = self.client.get("/learn/devops-intro")
         self.assertEqual(open_res.status_code, 200)
 
@@ -42,6 +44,7 @@ class RecentModulesQaTests(unittest.TestCase):
 
     def test_recent_modules_are_newest_first_and_deduped(self):
         self._login_student(email="recentqa2@example.com", user_name="recentqa2")
+        enroll_modules(self.users, "recentqa2@example.com", "devops-intro", "git-collab")
         self.client.get("/learn/devops-intro")
         self.client.get("/learn/git-collab")
         self.client.get("/learn/devops-intro")
@@ -54,6 +57,13 @@ class RecentModulesQaTests(unittest.TestCase):
 
     def test_recent_modules_endpoint_limit_is_enforced(self):
         self._login_student(email="recentqa3@example.com", user_name="recentqa3")
+        enroll_modules(
+            self.users,
+            "recentqa3@example.com",
+            "devops-intro",
+            "git-collab",
+            "cicd-lab",
+        )
         self.client.get("/learn/devops-intro")
         self.client.get("/learn/git-collab")
         self.client.get("/learn/cicd-lab")

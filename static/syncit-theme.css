@@ -1,125 +1,87 @@
-/* Dark / light mode: toggle control (theme tokens live in syncit.css) */
-
-.syncit-theme-slot {
-  display: inline-flex;
+:root[data-theme="light"] {
+  --syncit-bg: #f8fafc;
+  --syncit-surface: #ffffff;
+  --syncit-surface-elevated: #f1f5f9;
+  --syncit-border: #cbd5e1;
+  --syncit-text: #0f172a;
+  --syncit-text-muted: #334155;
+  --syncit-text-subtle: #64748b;
+  --syncit-accent: #4f46e5;
+  --syncit-accent-strong: #6d28d9;
+  --syncit-accent-soft: #818cf8;
+  --syncit-glow: rgba(79, 70, 229, 0.14);
 }
 
-.syncit-theme-checkbox {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.syncit-theme-toggle {
+.syncit-theme-button {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem 0.75rem;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid rgba(245, 158, 11, 0.38);
   border-radius: 999px;
-  border: 1px solid var(--syncit-border);
-  background: var(--syncit-surface-elevated);
-  color: var(--syncit-text-muted);
-  font-family: var(--font-body);
-  font-size: 0.82rem;
-  font-weight: 600;
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+  box-shadow: 0 3px 12px rgba(245, 158, 11, 0.14);
   cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    color 0.15s ease,
-    background 0.15s ease,
-    box-shadow 0.15s ease;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
-.syncit-theme-toggle:hover {
-  border-color: var(--syncit-accent);
-  color: var(--syncit-text);
-  background: var(--syncit-surface);
+.syncit-theme-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.18);
 }
 
-.syncit-theme-checkbox:focus-visible + .syncit-theme-toggle {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--syncit-focus-ring);
+.syncit-theme-button:focus-visible {
+  outline: 2px solid var(--syncit-accent);
+  outline-offset: 3px;
 }
 
-.syncit-theme-toggle-icons {
-  display: inline-flex;
-  width: 1.1rem;
-  height: 1.1rem;
-  position: relative;
+.syncit-theme-button--fixed {
+  position: fixed;
+  top: 0.9rem;
+  right: 0.9rem;
+  z-index: 20;
 }
 
 .syncit-theme-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 1.1rem;
   height: 1.1rem;
-  position: absolute;
-  inset: 0;
-  transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
-[data-theme="dark"] .syncit-theme-icon--sun {
-  opacity: 1;
-  transform: scale(1);
+.syncit-theme-icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  stroke-width: 2.35;
 }
 
-[data-theme="dark"] .syncit-theme-icon--moon {
-  opacity: 0;
-  transform: scale(0.85);
+.syncit-theme-icon-moon,
+.syncit-theme-button.is-light .syncit-theme-icon-sun {
+  display: none;
 }
 
-[data-theme="light"] .syncit-theme-icon--sun {
-  opacity: 0;
-  transform: scale(0.85);
+.syncit-theme-button.is-light .syncit-theme-icon-moon {
+  display: block;
 }
 
-[data-theme="light"] .syncit-theme-icon--moon {
-  opacity: 1;
-  transform: scale(1);
+.syncit-theme-button.is-light {
+  border-color: rgba(79, 70, 229, 0.38);
+  background: rgba(79, 70, 229, 0.14);
+  color: #4f46e5;
+  box-shadow: 0 3px 12px rgba(79, 70, 229, 0.14);
 }
 
-[data-theme="dark"] .syncit-theme-toggle-label::after {
-  content: "Light";
+.syncit-theme-button--nav {
+  width: 1.55rem;
+  height: 1.55rem;
 }
 
-[data-theme="light"] .syncit-theme-toggle-label::after {
-  content: "Dark";
-}
-
-.syncit-theme-toggle-label {
-  font-size: inherit;
-  font-weight: inherit;
-}
-
-.syncit-theme-slot--fixed {
-  position: fixed;
-  top: 1rem;
-  right: 1rem;
-  z-index: 200;
-}
-
-.syncit-theme-slot--fixed .syncit-theme-toggle {
-  box-shadow: var(--syncit-shadow-card);
-}
-
-@media (max-width: 520px) {
-  .syncit-theme-toggle--fixed .syncit-theme-toggle-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .syncit-theme-toggle--fixed {
-    padding: 0.55rem;
-  }
+.syncit-theme-button--nav .syncit-theme-icon,
+.syncit-theme-button--nav .syncit-theme-icon svg {
+  width: 0.9rem;
+  height: 0.9rem;
 }

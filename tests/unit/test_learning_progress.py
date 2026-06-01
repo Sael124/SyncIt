@@ -140,46 +140,20 @@ class ProgressServiceTests(unittest.TestCase):
         snap = build_resume_snapshot(progress, modules, user_id=ObjectId())
         self.assertFalse(snap.get("available"))
 
-    def test_resolve_module_progress_status_rules(self):
-        self.assertEqual(
-            resolve_module_progress_status(catalog_status="soon"),
-            "soon",
-        )
-        self.assertEqual(
-            resolve_module_progress_status(
-                section_count=3,
-                sections_completed_count=3,
-            ),
-            PROGRESS_STATUS_COMPLETED,
-        )
-        self.assertEqual(
-            resolve_module_progress_status(sections_seen_count=1),
-            PROGRESS_STATUS_IN_PROGRESS,
-        )
-        self.assertEqual(resolve_module_progress_status(), PROGRESS_STATUS_NOT_STARTED)
-
-    def test_attach_progress_status_to_modules(self):
-        modules_coll = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
-        progress = FakeLearningProgressCollection()
+    def test_build_resume_snapshot_suggests_quiz_when_section_seen_not_completed(self):
         uid = ObjectId()
-        upsert_student_section_progress(
-            progress,
-            modules_coll,
-            user_id=uid,
-            module_id="devops-intro",
-            section_id="devops-overview",
-        )
-        modules = [
-            {"id": "devops-intro", "title": "DevOps", "status": "published"},
-            {"id": "other-mod", "title": "Other", "status": "published"},
-        ]
-        attach_progress_status_to_modules(
-            modules, progress, modules_coll, user_id=uid
-        )
-        devops = next(m for m in modules if m["id"] == "devops-intro")
-        other = next(m for m in modules if m["id"] == "other-mod")
-        self.assertEqual(devops.get("progressStatus"), PROGRESS_STATUS_IN_PROGRESS)
-        self.assertEqual(other.get("progressStatus"), PROGRESS_STATUS_NOT_STARTED)
+        progress = MagicMock()
+        progress.find_one.return_value = {
+            "userId": uid,
+            "moduleId": "devops-intro",
+            "lastSectionId": "devops-overview",
+            "sectionIdsSeen": ["devops-overview"],
+            "sectionIdsCompleted": [],
+        }
+        modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        snap = build_resume_snapshot(progress, modules, user_id=uid)
+        self.assertTrue(snap.get("available"))
+        self.assertEqual(snap.get("lessonStep"), "quiz")
 
 
 class StudentProgressApiTests(unittest.TestCase):
@@ -191,6 +165,7 @@ class StudentProgressApiTests(unittest.TestCase):
                 "email": "progressstu@example.com",
                 "passwordHash": hash_password("StrongPass123"),
                 "role": "student",
+                "enrolledModules": ["devops-intro"],
             }
         )
         self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)

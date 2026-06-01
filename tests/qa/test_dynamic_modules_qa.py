@@ -3,6 +3,7 @@ import unittest
 from app import create_app
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from tests.fake_collection import FakeLearningModulesCollection, FakeUsersCollection
+from tests.qa.enrollment_helpers import enroll_modules
 
 
 class DynamicModulesQaTests(unittest.TestCase):
@@ -43,6 +44,7 @@ class DynamicModulesQaTests(unittest.TestCase):
 
     def test_student_loads_dynamic_modules_from_api(self):
         self._login_student()
+        enroll_modules(self.users, "qastudent@example.com", "devops-intro")
         list_res = self.client.get("/api/student/modules")
         self.assertEqual(list_res.status_code, 200)
         modules = (list_res.get_json() or {}).get("learningModules") or []

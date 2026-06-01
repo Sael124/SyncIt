@@ -5,28 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {% include 'partials/theme_head.html' %}
     <title>Quiz results — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=33" />
+    {% include 'partials/syncit_stylesheet.html' %}
   </head>
   <body class="syncit syncit-student-body {{ syncit_nav_body_class }}">
     {% include 'partials/app_nav.html' %}
-    <main class="syncit-student-shell">
-      <header class="syncit-page-heading">
-        <p class="syncit-register-logo">SYNCIT</p>
-        <h1 class="syncit-student-h1">Quiz results</h1>
-        <p class="syncit-student-tagline">Scores and summaries from your module quizzes.</p>
-      </header>
+    <main class="syncit-student-shell syncit-student-shell--hub">
+      {% set workspace_eyebrow = 'Learning workspace' %}
+      {% set workspace_title = 'Quiz results' %}
+      {% set workspace_tagline = '' %}
+      {% include 'partials/workspace_header.html' %}
 
-      <p class="syncit-dash-loading" id="qr-loading" role="status">Loading results…</p>
-      <div class="syncit-dash-error-box" id="qr-error" hidden>
-        <p class="syncit-admin-users-error" id="qr-error-msg" role="alert"></p>
-        <button type="button" class="syncit-admin-btn-secondary" id="qr-retry">Try again</button>
-      </div>
+      <section class="syncit-workspace-panel syncit-quiz-results-panel">
+        <p class="syncit-dash-loading" id="qr-loading" role="status">Loading results…</p>
+        <div class="syncit-dash-error-box" id="qr-error" hidden>
+          <p class="syncit-admin-users-error" id="qr-error-msg" role="alert"></p>
+          <button type="button" class="syncit-admin-btn-secondary" id="qr-retry">Try again</button>
+        </div>
 
-      <div id="qr-empty" class="syncit-quiz-results-empty" hidden>
-        <p>No quiz submissions yet. Complete a module quiz to see your results here.</p>
-      </div>
+        <div id="qr-empty" class="syncit-quiz-results-empty" hidden>
+          <p>No quiz submissions yet. Complete a module quiz to see your results here.</p>
+        </div>
 
-      <ul class="syncit-quiz-results-list" id="qr-list" hidden></ul>
+        <ul class="syncit-quiz-results-list" id="qr-list" hidden></ul>
+      </section>
     </main>
     <script>
       (function () {
@@ -114,8 +115,7 @@
                 sub.className = "syncit-quiz-results-row-sub";
                 var g = row.graded != null ? row.graded : 0;
                 var c = row.correct != null ? row.correct : 0;
-                sub.textContent =
-                  c + " / " + g + " correct" + (row.submittedAt ? " · " + formatWhen(row.submittedAt) : "");
+                sub.textContent = c + " / " + g + " correct" + (row.submittedAt ? " · " + formatWhen(row.submittedAt) : "");
                 meta.appendChild(h);
                 meta.appendChild(sub);
                 a.appendChild(score);

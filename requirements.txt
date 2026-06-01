@@ -1,4 +1,6 @@
-flask
-pymongo
+python-dotenv==1.2.1
+Flask
+gunicorn
+pymongo[srv]
 python-dotenv
 certifi

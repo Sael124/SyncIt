@@ -1,0 +1,36 @@
+<header class="syncit-admin-hub-header syncit-workspace-header">
+  <div class="syncit-admin-hub-header-main">
+    {% if workspace_back_href is defined and workspace_back_href %}
+    <p class="syncit-workspace-back">
+      <a
+        class="syncit-workspace-back-link"
+        href="{{ workspace_back_href }}"
+        aria-label="{{ workspace_back_label | default('Back') }}"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M19 12H5" />
+          <path d="M12 19l-7-7 7-7" />
+        </svg>
+      </a>
+    </p>
+    {% endif %}
+    {% if workspace_eyebrow is defined and workspace_eyebrow %}
+    <p class="syncit-admin-hub-eyebrow">{{ workspace_eyebrow }}</p>
+    {% endif %}
+    <h1 class="{{ workspace_title_class | default('syncit-student-h1') }}"{% if workspace_title_id is defined and workspace_title_id %} id="{{ workspace_title_id }}"{% endif %}>{{ workspace_title }}</h1>
+    {% if workspace_tagline is defined and workspace_tagline %}
+    <p class="{{ workspace_tagline_class | default('syncit-student-tagline') }}"{% if workspace_tagline_id is defined and workspace_tagline_id %} id="{{ workspace_tagline_id }}"{% endif %}>{{ workspace_tagline }}</p>
+    {% elif workspace_tagline_html is defined and workspace_tagline_html %}
+    <p class="{{ workspace_tagline_class | default('syncit-student-tagline') }}"{% if workspace_tagline_id is defined and workspace_tagline_id %} id="{{ workspace_tagline_id }}"{% endif %}>{{ workspace_tagline_html | safe }}</p>
+    {% endif %}
+  </div>
+  {% if workspace_identity is defined and workspace_identity %}
+  <p class="syncit-admin-hub-identity">
+    <span{% if workspace_identity_id is defined and workspace_identity_id %} id="{{ workspace_identity_id }}"{% endif %}>{{ workspace_identity }}</span>
+    {% if workspace_role is defined and workspace_role %}
+    <span class="syncit-admin-identity-sep">·</span>
+    <span class="syncit-admin-hub-role">{{ workspace_role }}</span>
+    {% endif %}
+  </p>
+  {% endif %}
+</header>

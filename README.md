@@ -88,9 +88,17 @@ This connects to Atlas using `MONGO_URI` and ensures:
 
 | Area | Collections |
 |------|-------------|
-| **Users & audit** | `users`, `user_profiles`, `audit_logs` |
-| **RBAC** | `roles`, `permissions`, `user_roles`, `role_permissions` |
-| **Learning** | `learning_modules`, `learning_questions`, `learning_question_attempts`, `learning_quiz_results`, `learning_progress` |
+| **Platform** | `core_users`, `core_profiles`, `core_audit` |
+| **Access** | `access_roles` (permissions stored on each role) |
+| **Learning** | `lms_modules`, `lms_questions`, `lms_progress`, `lms_quizzes` |
+
+Eight collections total (down from twelve). Quiz answers live inside each `lms_quizzes` document instead of a separate attempts table.
+
+Re-run setup after pulling to migrate an existing Atlas database in place:
+
+```bash
+python setup_sincit_db.py
+```
 
 It also:
 
@@ -145,7 +153,7 @@ Legacy `lecturer` accounts behave as **admin** in the UI and API.
 - **Dashboard** — overall progress, stats, learning modules, resume link, quiz results list.
 - **Modules** — `GET /learn/<module_id>` with sections, practice checks, and module quizzes.
 - **Progress** — stored in `learning_progress` (sections seen/completed, last quiz score per module).
-- **Quiz results** — stored in `learning_quiz_results` / `learning_question_attempts`; view at `/quiz-results`.
+- **Quiz results** — stored in `lms_quizzes` (answers embedded per submission); view at `/quiz-results`.
 
 ### Admins / lecturers
 
@@ -169,11 +177,20 @@ APIs (admin session required):
 | `MONGO_URI` | Yes (local dev) | — | Atlas `mongodb+srv://...` connection string |
 | `DATABASE_NAME` | No | `syncit_db` | Database name on the cluster |
 | `DEFAULT_ADMIN_EMAIL` | No | `admin@sincit.local` | Seed admin email |
-| `DEFAULT_ADMIN_PASSWORD` | No | `ChangeMe123!` | Seed admin password |
+| `DEFAULT_ADMIN_PASSWORD` | No | `admin123@` | Seed admin password |
 | `FLASK_SECRET_KEY` / `SECRET_KEY` | Production | dev placeholder | Session cookie signing |
 | `PORT` | No | `8001` | HTTP port for `main.py` |
 | `SESSION_LIFETIME_HOURS` | No | `24` | Max session lifetime if permanent sessions are enabled |
 | `REFRESH_LEARNING_QUESTIONS` | No | — | Set to `1` when running `setup_sincit_db.py` to refresh quiz seeds |
+| `SMTP_HOST` | For Gmail sign-in | — | e.g. `smtp.gmail.com` |
+| `SMTP_PORT` | No | `587` | SMTP port (STARTTLS) |
+| `SMTP_USERNAME` | For Gmail sign-in | — | Your Gmail address |
+| `SMTP_PASSWORD` | For Gmail sign-in | — | [Gmail App Password](https://myaccount.google.com/apppasswords) |
+| `SMTP_FROM` | No | `SMTP_USERNAME` | From address on verification emails |
+| `GMAIL_ONLY_ENFORCE` | No | `1` | Set to `0` to allow non-Gmail addresses (dev only) |
+| `EMAIL_VERIFICATION_ENFORCE` | No | `0` | Set to `1` to require a 4-digit email code when registering |
+
+**Gmail sign-in:** Registration and login require an `@gmail.com` address (or `@googlemail.com`). Email verification codes are **off by default**; set `EMAIL_VERIFICATION_ENFORCE=1` and configure SMTP to enable them for registration.
 
 ---
 
@@ -183,7 +200,8 @@ Base URL: `http://127.0.0.1:8001` (or your `PORT`).
 
 **Auth**
 
-- `POST /api/users` — register (always `student`)
+- `POST /api/users` — register (always `student`; Gmail + 4-digit verification when enforced)
+- `POST /api/session/login` — sign in with Gmail and password
 - `POST /api/session/login` — returns `role`, `redirect`
 - `GET /api/session/me` — current session
 - `POST /api/session/logout`

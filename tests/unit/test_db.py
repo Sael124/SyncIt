@@ -7,19 +7,19 @@ from pymongo.errors import PyMongoError
 from app_core.db import (
     resolve_database_name,
     resolve_mongo_uri,
-    AUDIT_LOGS_COLLECTION,
-    LEARNING_MODULES_COLLECTION,
-    LEARNING_QUESTION_ATTEMPTS_COLLECTION,
-    LEARNING_QUESTIONS_COLLECTION,
-    LEARNING_QUIZ_RESULTS_COLLECTION,
-    LEARNING_PROGRESS_COLLECTION,
-    PERMISSIONS_COLLECTION,
-    ROLE_PERMISSIONS_COLLECTION,
-    ROLES_COLLECTION,
-    USERS_COLLECTION,
-    USER_PROFILES_COLLECTION,
-    USER_ROLES_COLLECTION,
+    LEARNING_HISTORY_COLLECTION,
     MongoConnectionManager,
+)
+from app_core.db_schema import (
+    ACCESS_ROLES_COLLECTION,
+    CORE_AUDIT_COLLECTION,
+    CORE_PROFILES_COLLECTION,
+    CORE_USERS_COLLECTION,
+    LMS_MODULES_COLLECTION,
+    LMS_PROGRESS_COLLECTION,
+    LMS_QUESTIONS_COLLECTION,
+    LMS_QUIZZES_COLLECTION,
+    collection_count,
 )
 
 _TEST_ATLAS_URI = "mongodb+srv://unittest:pass@cluster.example.mongodb.net/?appName=Test"
@@ -86,41 +86,36 @@ class MongoConnectionManagerTests(unittest.TestCase):
         self.assertIn("Failed to connect to MongoDB", str(raised.exception))
         self.assertEqual(sleep.call_count, 1)
 
-    def test_collection_getters_use_expected_collection_names(self):
+    def test_collection_getters_use_grouped_collection_names(self):
         manager = MongoConnectionManager(mongo_uri=_TEST_ATLAS_URI, db_name="UnitTestDB")
         fake_client = MagicMock()
         manager.connect = MagicMock(return_value=fake_client)
 
-        self.assertIs(manager.get_users_collection(), fake_client["UnitTestDB"][USERS_COLLECTION])
-        self.assertIs(manager.get_roles_collection(), fake_client["UnitTestDB"][ROLES_COLLECTION])
-        self.assertIs(manager.get_permissions_collection(), fake_client["UnitTestDB"][PERMISSIONS_COLLECTION])
-        self.assertIs(manager.get_user_profiles_collection(), fake_client["UnitTestDB"][USER_PROFILES_COLLECTION])
-        self.assertIs(manager.get_audit_logs_collection(), fake_client["UnitTestDB"][AUDIT_LOGS_COLLECTION])
-        self.assertIs(manager.get_user_roles_collection(), fake_client["UnitTestDB"][USER_ROLES_COLLECTION])
-        self.assertIs(
-            manager.get_role_permissions_collection(),
-            fake_client["UnitTestDB"][ROLE_PERMISSIONS_COLLECTION],
-        )
+        self.assertIs(manager.get_users_collection(), fake_client["UnitTestDB"][CORE_USERS_COLLECTION])
+        self.assertIs(manager.get_roles_collection(), fake_client["UnitTestDB"][ACCESS_ROLES_COLLECTION])
+        self.assertIs(manager.get_user_profiles_collection(), fake_client["UnitTestDB"][CORE_PROFILES_COLLECTION])
+        self.assertIs(manager.get_audit_logs_collection(), fake_client["UnitTestDB"][CORE_AUDIT_COLLECTION])
         self.assertIs(
             manager.get_learning_modules_collection(),
-            fake_client["UnitTestDB"][LEARNING_MODULES_COLLECTION],
+            fake_client["UnitTestDB"][LMS_MODULES_COLLECTION],
         )
         self.assertIs(
             manager.get_learning_questions_collection(),
-            fake_client["UnitTestDB"][LEARNING_QUESTIONS_COLLECTION],
-        )
-        self.assertIs(
-            manager.get_learning_question_attempts_collection(),
-            fake_client["UnitTestDB"][LEARNING_QUESTION_ATTEMPTS_COLLECTION],
+            fake_client["UnitTestDB"][LMS_QUESTIONS_COLLECTION],
         )
         self.assertIs(
             manager.get_learning_quiz_results_collection(),
-            fake_client["UnitTestDB"][LEARNING_QUIZ_RESULTS_COLLECTION],
+            fake_client["UnitTestDB"][LMS_QUIZZES_COLLECTION],
         )
         self.assertIs(
             manager.get_learning_progress_collection(),
-            fake_client["UnitTestDB"][LEARNING_PROGRESS_COLLECTION],
+            fake_client["UnitTestDB"][LMS_PROGRESS_COLLECTION],
         )
+        self.assertIs(
+            manager.get_learning_history_collection(),
+            fake_client["UnitTestDB"][LEARNING_HISTORY_COLLECTION],
+        )
+        self.assertEqual(collection_count(), 9)
 
     def test_check_connection_false_when_connect_raises_connection_error(self):
         manager = MongoConnectionManager(mongo_uri=_TEST_ATLAS_URI)

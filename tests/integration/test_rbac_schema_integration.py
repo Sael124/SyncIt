@@ -2,16 +2,21 @@ import os
 import unittest
 import uuid
 
-from pymongo.errors import PyMongoError, WriteError
+from pymongo.errors import PyMongoError
 
 import setup_sincit_db
-from app_core.db import (
-    PERMISSIONS_COLLECTION,
-    ROLE_PERMISSIONS_COLLECTION,
-    ROLES_COLLECTION,
-    USER_ROLES_COLLECTION,
-    USERS_COLLECTION,
-    create_mongo_client,
+from app_core.db import USERS_COLLECTION, create_mongo_client
+from app_core.db_schema import (
+    ACCESS_ROLES_COLLECTION,
+    CORE_AUDIT_COLLECTION,
+    CORE_PROFILES_COLLECTION,
+    CORE_USERS_COLLECTION,
+    LMS_HISTORY_COLLECTION,
+    LMS_MODULES_COLLECTION,
+    LMS_PROGRESS_COLLECTION,
+    LMS_QUESTIONS_COLLECTION,
+    LMS_QUIZZES_COLLECTION,
+    collection_count,
 )
 
 
@@ -44,50 +49,37 @@ class RbacSchemaIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.db = self.client[self.db_name]
 
-    def test_rbac_collections_exist(self):
+    def test_grouped_collections_exist(self):
         names = set(self.db.list_collection_names())
-        self.assertIn(USERS_COLLECTION, names)
-        self.assertIn(ROLES_COLLECTION, names)
-        self.assertIn(PERMISSIONS_COLLECTION, names)
-        self.assertIn(USER_ROLES_COLLECTION, names)
-        self.assertIn(ROLE_PERMISSIONS_COLLECTION, names)
+        expected = {
+            CORE_USERS_COLLECTION,
+            CORE_PROFILES_COLLECTION,
+            CORE_AUDIT_COLLECTION,
+            ACCESS_ROLES_COLLECTION,
+            LMS_MODULES_COLLECTION,
+            LMS_QUESTIONS_COLLECTION,
+            LMS_PROGRESS_COLLECTION,
+            LMS_QUIZZES_COLLECTION,
+            LMS_HISTORY_COLLECTION,
+        }
+        self.assertTrue(expected.issubset(names), f"missing: {expected - names}")
+        self.assertEqual(collection_count(), 9)
 
-    def test_seeded_roles_and_permissions(self):
-        roles = list(self.db[ROLES_COLLECTION].find({}, {"_id": 0, "roleKey": 1}))
+    def test_seeded_roles_include_permission_keys(self):
+        roles = list(self.db[ACCESS_ROLES_COLLECTION].find({}, {"_id": 0, "roleKey": 1, "permissionKeys": 1}))
         role_keys = {row.get("roleKey") for row in roles}
         self.assertIn("admin", role_keys)
         self.assertIn("student", role_keys)
 
-        perms = list(self.db[PERMISSIONS_COLLECTION].find({}, {"_id": 0, "permissionKey": 1}))
-        perm_keys = {row.get("permissionKey") for row in perms}
-        self.assertIn("dashboard.view_admin", perm_keys)
-        self.assertIn("dashboard.view_student", perm_keys)
-        self.assertIn("users.read", perm_keys)
-        self.assertIn("users.write", perm_keys)
-        self.assertIn("modules.view", perm_keys)
-        self.assertIn("modules.navigate", perm_keys)
+        admin = self.db[ACCESS_ROLES_COLLECTION].find_one({"roleKey": "admin"})
+        student = self.db[ACCESS_ROLES_COLLECTION].find_one({"roleKey": "student"})
+        self.assertIn("users.read", admin.get("permissionKeys") or [])
+        self.assertIn("dashboard.view_student", student.get("permissionKeys") or [])
 
-    def test_seeded_role_permission_relationships(self):
-        admin_links = list(self.db[ROLE_PERMISSIONS_COLLECTION].find({"roleKey": "admin"}))
-        student_links = list(self.db[ROLE_PERMISSIONS_COLLECTION].find({"roleKey": "student"}))
-        self.assertGreaterEqual(len(admin_links), 4)
-        self.assertGreaterEqual(len(student_links), 2)
-
-    def test_initial_admin_user_has_user_role_mapping(self):
+    def test_initial_admin_user_has_admin_role_on_account(self):
         admin_user = self.db[USERS_COLLECTION].find_one({"email": setup_sincit_db.DEFAULT_ADMIN_EMAIL})
         self.assertIsNotNone(admin_user)
-        link = self.db[USER_ROLES_COLLECTION].find_one(
-            {"userId": admin_user["_id"], "roleKey": "admin"}
-        )
-        self.assertIsNotNone(link)
-
-    def test_user_roles_validator_rejects_invalid_role_key(self):
-        admin_user = self.db[USERS_COLLECTION].find_one({"email": setup_sincit_db.DEFAULT_ADMIN_EMAIL})
-        self.assertIsNotNone(admin_user)
-        with self.assertRaises(WriteError):
-            self.db[USER_ROLES_COLLECTION].insert_one(
-                {"userId": admin_user["_id"], "roleKey": "invalid-role"}
-            )
+        self.assertEqual(admin_user.get("role"), "admin")
 
 
 if __name__ == "__main__":

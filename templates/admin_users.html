@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>Users — SyncIt Admin</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-admin-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-admin-shell syncit-admin-shell--hub">
+      <p class="syncit-dash-loading" id="admin-page-loading" role="status">Loading users…</p>
+      <div class="syncit-dash-error-box" id="admin-page-error" hidden>
+        <p class="syncit-admin-users-error" id="admin-page-error-msg" role="alert"></p>
+        <button type="button" class="syncit-admin-btn-secondary" id="admin-page-retry">Try again</button>
+      </div>
+
+      <div id="admin-page-main" hidden>
+        {% set workspace_eyebrow = 'Admin workspace' %}
+        {% set workspace_title = 'Users' %}
+        {% set workspace_title_class = 'syncit-admin-h1' %}
+        {% set workspace_tagline = '' %}
+        {% set workspace_tagline_class = 'syncit-admin-tagline' %}
+        {% include 'partials/workspace_header.html' %}
+
+        <div class="syncit-workspace-panel syncit-admin-work-block" id="admin-page-work">
+          <p class="syncit-admin-users-error" id="admin-global-error" role="alert" hidden></p>
+
+          <section class="syncit-admin-add-panel" id="add-user" aria-labelledby="admin-add-heading">
+            <div class="syncit-admin-add-panel-head">
+              <h2 class="syncit-admin-add-title" id="admin-add-heading">Add user</h2>
+            </div>
+            <form class="syncit-admin-add-form" id="admin-add-form" novalidate>
+              <div class="syncit-admin-add-grid">
+                <label class="syncit-admin-add-field">
+                  <span class="syncit-admin-add-label">Email</span>
+                  <input name="email" type="email" autocomplete="off" required class="syncit-admin-add-input" />
+                </label>
+                <label class="syncit-admin-add-field">
+                  <span class="syncit-admin-add-label">Full name or username</span>
+                  <input name="name" type="text" autocomplete="off" required minlength="2" maxlength="50" spellcheck="false" class="syncit-admin-add-input" />
+                </label>
+                <label class="syncit-admin-add-field">
+                  <span class="syncit-admin-add-label">Role</span>
+                  <select name="role" required class="syncit-admin-add-input syncit-admin-add-select">
+                    <option value="student" selected>Student</option>
+                    <option value="admin">Admin (lecturer)</option>
+                  </select>
+                </label>
+                <label class="syncit-admin-add-field syncit-admin-add-field--full">
+                  <span class="syncit-admin-add-label">Initial password</span>
+                  <input name="password" type="password" autocomplete="new-password" required minlength="8" class="syncit-admin-add-input" />
+                </label>
+              </div>
+              <p class="syncit-admin-field-error" id="admin-add-error" role="alert" hidden></p>
+              <div class="syncit-admin-add-actions">
+                <button type="submit" class="syncit-register-submit syncit-admin-add-submit">Create user</button>
+              </div>
+            </form>
+          </section>
+
+          {% include 'partials/admin_users_table_section.html' %}
+        </div>
+      </div>
+    </div>
+
+    {% include 'partials/admin_student_detail_dialog.html' %}
+    {% include 'partials/admin_edit_user_dialog.html' %}
+
+    {% set admin_page_mode = 'users' %}
+    {% include 'partials/admin_workspace_script.html' %}
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

@@ -6,6 +6,20 @@ from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
 
+def _doc_matches_filter(doc: Dict[str, Any], filter_dict: Dict[str, Any]) -> bool:
+    for key, value in filter_dict.items():
+        doc_value = doc.get(key)
+        if isinstance(value, dict):
+            if "$ne" in value and doc_value == value["$ne"]:
+                return False
+            if "$in" in value and doc_value not in (value.get("$in") or []):
+                return False
+            continue
+        if doc_value != value:
+            return False
+    return True
+
+
 class FakeUsersCollection:
     def __init__(self):
         self._docs: List[Dict] = []
@@ -34,11 +48,7 @@ class FakeUsersCollection:
         filter_dict = filter_dict or {}
         out: List[Dict] = []
         for doc in self._docs:
-            if filter_dict:
-                matched = all(doc.get(k) == v for k, v in filter_dict.items())
-            else:
-                matched = True
-            if not matched:
+            if filter_dict and not _doc_matches_filter(doc, filter_dict):
                 continue
             row = dict(doc)
             if projection:
@@ -72,12 +82,63 @@ class FakeUsersCollection:
                 continue
 
             set_values = update.get("$set", {})
-            updated_doc = dict(doc)
-            updated_doc.update(set_values)
+            unset_values = update.get("$unset", {})
+            add_to_set_values = update.get("$addToSet", {})
+            pull_values = update.get("$pull", {})
+            updated_doc = self._apply_update(
+                doc,
+                {
+                    "$set": set_values,
+                    "$unset": unset_values,
+                    "$addToSet": add_to_set_values,
+                    "$pull": pull_values,
+                },
+            )
             self._docs[index] = updated_doc
             return SimpleNamespace(matched_count=1, modified_count=1)
 
         return SimpleNamespace(matched_count=0, modified_count=0)
+
+    def update_many(self, query: Dict, update: Dict):
+        matched = 0
+        for index, doc in enumerate(self._docs):
+            if query and not _doc_matches_filter(doc, query):
+                continue
+            self._docs[index] = self._apply_update(doc, update)
+            matched += 1
+        return SimpleNamespace(matched_count=matched, modified_count=matched)
+
+    @staticmethod
+    def _apply_update(doc: Dict, update: Dict) -> Dict:
+        updated = dict(doc)
+        updated.update(update.get("$set", {}))
+        for key in update.get("$unset", {}):
+            if "." in key:
+                parent_key, child_key = key.split(".", 1)
+                parent = updated.get(parent_key)
+                if isinstance(parent, dict):
+                    parent = dict(parent)
+                    parent.pop(child_key, None)
+                    updated[parent_key] = parent
+            else:
+                updated.pop(key, None)
+        for key, pull_value in update.get("$pull", {}).items():
+            current = list(updated.get(key) or [])
+            if isinstance(pull_value, dict):
+                updated[key] = [
+                    item
+                    for item in current
+                    if not all((item or {}).get(field) == value for field, value in pull_value.items())
+                ]
+            else:
+                updated[key] = [item for item in current if item != pull_value]
+        add_to_set_values = update.get("$addToSet", {})
+        for key, value in add_to_set_values.items():
+            current = list(updated.get(key) or [])
+            if value not in current:
+                current.append(value)
+            updated[key] = current
+        return updated
 
     def delete_one(self, query: Dict):
         for index, doc in enumerate(self._docs):
@@ -268,15 +329,7 @@ class FakeLearningModulesCollection:
         filter_dict = filter_dict or {}
         matched: List[Dict] = []
         for doc in self._docs:
-            include = True
-            for key, value in filter_dict.items():
-                if isinstance(value, dict) and "$ne" in value:
-                    if doc.get(key) == value["$ne"]:
-                        include = False
-                        break
-                elif doc.get(key) != value:
-                    include = False
-                    break
+            include = _doc_matches_filter(doc, filter_dict)
             if not include:
                 continue
             row = dict(doc)
@@ -291,16 +344,7 @@ class FakeLearningModulesCollection:
 
     def find_one(self, filter_dict: Dict[str, Any], projection: Optional[Dict[str, Any]] = None):
         for doc in self._docs:
-            include = True
-            for key, value in filter_dict.items():
-                if isinstance(value, dict) and "$ne" in value:
-                    if doc.get(key) == value["$ne"]:
-                        include = False
-                        break
-                elif doc.get(key) != value:
-                    include = False
-                    break
-            if not include:
+            if not _doc_matches_filter(doc, filter_dict):
                 continue
             row = dict(doc)
             if projection:
@@ -323,6 +367,53 @@ class FakeLearningModulesCollection:
                 self._docs[idx] = dict(replacement)
                 return SimpleNamespace(matched_count=1, modified_count=1)
         return SimpleNamespace(matched_count=0, modified_count=0)
+
+    def insert_one(self, doc: Dict[str, Any]):
+        row = dict(doc)
+        row.setdefault("_id", ObjectId())
+        self._docs.append(row)
+        return SimpleNamespace(inserted_id=row["_id"])
+
+    def delete_one(self, query: Dict[str, Any]):
+        for idx, doc in enumerate(self._docs):
+            if not _doc_matches_filter(doc, query):
+                continue
+            self._docs.pop(idx)
+            return SimpleNamespace(deleted_count=1)
+        return SimpleNamespace(deleted_count=0)
+
+
+class FakeLearningHistoryCollection:
+    def __init__(self):
+        self._docs: List[Dict] = []
+
+    def insert_one(self, doc: Dict[str, Any]):
+        row = dict(doc)
+        row.setdefault("_id", ObjectId())
+        self._docs.append(row)
+        return SimpleNamespace(inserted_id=row["_id"])
+
+    def find(self, filter_dict: Optional[Dict[str, Any]] = None, sort=None, limit: int = 0):
+        filter_dict = filter_dict or {}
+        rows = []
+        for doc in self._docs:
+            if filter_dict and not all(doc.get(k) == v for k, v in filter_dict.items()):
+                continue
+            rows.append(dict(doc))
+        if sort:
+            for key, direction in reversed(sort):
+                reverse = direction == -1
+
+                def _sort_key(row: Dict[str, Any], field: str = key) -> float:
+                    val = row.get(field)
+                    if hasattr(val, "timestamp"):
+                        return val.timestamp()
+                    return 0.0
+
+                rows.sort(key=_sort_key, reverse=reverse)
+        if limit and limit > 0:
+            rows = rows[:limit]
+        return rows
 
 
 class FakeLearningProgressCollection:
@@ -395,6 +486,8 @@ class FakeUserProfilesCollection:
             if all(doc.get(k) == v for k, v in query.items()):
                 next_doc = dict(doc)
                 next_doc.update(update.get("$set", {}))
+                for key in update.get("$unset", {}):
+                    next_doc.pop(key, None)
                 self._docs[idx] = next_doc
                 return SimpleNamespace(matched_count=1, modified_count=1)
         return SimpleNamespace(matched_count=0, modified_count=0)

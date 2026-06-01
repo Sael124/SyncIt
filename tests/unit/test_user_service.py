@@ -7,12 +7,15 @@ from app_core.user_service import (
     create_user,
     dashboard_path_for_role,
     delete_user,
+    enroll_student_in_module,
     get_user,
     hash_password,
+    is_student_enrolled_in_module,
     list_registered_users,
     list_recent_modules,
     normalize_role,
     record_recent_module_access,
+    student_enrolled_module_ids,
     update_user,
     validate_new_user_payload,
     verify_password,
@@ -301,6 +304,53 @@ class UserServiceTests(unittest.TestCase):
         self.assertEqual(s["admins"], 1)
         self.assertEqual(s["students"], 1)
 
+    def test_list_registered_users_orders_current_user_then_admins_then_students(self):
+        self.users_collection.insert_one(
+            {
+                "userName": "studentb",
+                "email": "student-b@example.com",
+                "passwordHash": hash_password("x"),
+                "role": "student",
+            }
+        )
+        self.users_collection.insert_one(
+            {
+                "userName": "staffb",
+                "email": "staff-b@example.com",
+                "passwordHash": hash_password("x"),
+                "role": "admin",
+            }
+        )
+        self.users_collection.insert_one(
+            {
+                "userName": "current",
+                "email": "current@example.com",
+                "passwordHash": hash_password("x"),
+                "role": "admin",
+            }
+        )
+        self.users_collection.insert_one(
+            {
+                "userName": "studenta",
+                "email": "student-a@example.com",
+                "passwordHash": hash_password("x"),
+                "role": "student",
+            }
+        )
+
+        result = list_registered_users(self.users_collection, current_email="current@example.com")
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(
+            [u["email"] for u in result["data"]["users"]],
+            [
+                "current@example.com",
+                "staff-b@example.com",
+                "student-a@example.com",
+                "student-b@example.com",
+            ],
+        )
+
     def test_admin_create_user(self):
         user_roles = FakeUserRolesCollection()
         result = admin_create_user(
@@ -587,6 +637,37 @@ class UserServiceTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["moduleId"], "devops-intro")
         self.assertTrue(rows[0]["accessedAt"].endswith("Z"))
+
+    def test_enroll_student_in_module_adds_module_id(self):
+        create_user(
+            self.users_collection,
+            _new_user_payload(userName="enrollme", email="enrollme@example.com"),
+        )
+        user = self.users_collection.find_one({"email": "enrollme@example.com"}) or {}
+        self.assertEqual(student_enrolled_module_ids(user), set())
+
+        result = enroll_student_in_module(
+            self.users_collection,
+            user_email="enrollme@example.com",
+            module_id="devops-intro",
+        )
+        self.assertTrue(result["ok"])
+        user = self.users_collection.find_one({"email": "enrollme@example.com"}) or {}
+        self.assertTrue(is_student_enrolled_in_module(user, "devops-intro"))
+        self.assertIn("devops-intro", result["data"]["enrolledModules"])
+
+    def test_legacy_user_without_enrolled_modules_has_empty_catalog(self):
+        self.users_collection.insert_one(
+            {
+                "userName": "legacy",
+                "email": "legacy@example.com",
+                "passwordHash": hash_password("StrongPass123"),
+                "role": "student",
+            }
+        )
+        user = self.users_collection.find_one({"email": "legacy@example.com"}) or {}
+        self.assertEqual(student_enrolled_module_ids(user), set())
+        self.assertFalse(is_student_enrolled_in_module(user, "devops-intro"))
 
 
 if __name__ == "__main__":
