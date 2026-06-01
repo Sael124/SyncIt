@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Discover courses you can enroll in and track enrollment status on SyncIt."
+    />
     {% include 'partials/theme_head.html' %}
     <title>Available courses — SyncIt</title>
     {% include 'partials/syncit_stylesheet.html' %}
@@ -20,7 +24,7 @@
       <div id="courses-main"{% if not courses_bootstrap %} hidden{% endif %}>
         {% set workspace_eyebrow = 'Learning workspace' %}
         {% set workspace_title = 'Available courses' %}
-        {% set workspace_tagline = '' %}
+        {% set workspace_tagline = 'Find new courses and manage your enrollment requests.' %}
         {% include 'partials/workspace_header.html' %}
 
         <section class="syncit-workspace-panel syncit-student-section" aria-labelledby="courses-heading">
