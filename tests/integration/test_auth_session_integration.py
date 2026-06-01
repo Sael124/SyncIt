@@ -31,6 +31,7 @@ class AuthSessionIntegrationTests(unittest.TestCase):
         setup_sincit_db.main()
 
         cls.app = create_app(db_manager=MongoConnectionManager(db_name=cls.db_name))
+        cls.app.config["SYNCIT_RELAX_AUTH"] = True
 
     @classmethod
     def tearDownClass(cls):

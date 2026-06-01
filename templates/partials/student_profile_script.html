@@ -1,0 +1,113 @@
+<script>
+  (function () {
+    var profileDialog = document.getElementById("profile-dialog");
+    var profileBtn = document.getElementById("btn-profile");
+    var closeBtn = document.getElementById("profile-close");
+    var errorEl = document.getElementById("profile-photo-error");
+    var urlInput = document.getElementById("profile-photo-url");
+    var preview = document.getElementById("profile-photo-preview");
+    var fileInput = document.getElementById("profile-photo-file");
+    var nameEl = document.getElementById("profile-display-name");
+    var emailEl = document.getElementById("profile-email");
+    var roleEl = document.getElementById("profile-role");
+    var profileUrl = {{ url_for("api_profile") | tojson }};
+    var uploadUrl = {{ url_for("api_profile_photo_upload") | tojson }};
+
+    var placeholderPhoto =
+      "data:image/svg+xml;utf8," +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="48" fill="#1f2937"/><circle cx="48" cy="36" r="18" fill="#9ca3af"/><rect x="20" y="62" width="56" height="22" rx="11" fill="#9ca3af"/></svg>'
+      );
+
+    function formatRole(role) {
+      var r = String(role || "").trim().toLowerCase();
+      if (r === "admin" || r === "lecturer") return "Admin";
+      if (r === "student" || r === "user") return "Student";
+      return r || "—";
+    }
+
+    function setPreview(url) {
+      if (!preview) return;
+      var safe = (url || "").trim();
+      preview.src = safe || placeholderPhoto;
+    }
+
+    function applyProfile(body) {
+      var data = body || {};
+      if (nameEl) {
+        nameEl.textContent = (data.displayName || data.userName || "").trim() || "—";
+      }
+      if (emailEl) emailEl.textContent = (data.email || "").trim() || "—";
+      if (roleEl) roleEl.textContent = formatRole(data.role);
+      if (urlInput) urlInput.value = data.photoUrl || "";
+      setPreview(data.photoUrl || "");
+    }
+
+    function showError(msg) {
+      if (!errorEl) return;
+      errorEl.textContent = msg || "";
+      errorEl.hidden = !msg;
+    }
+
+    function parseJson(r) {
+      return r.text().then(function (text) {
+        var body = {};
+        try { body = text ? JSON.parse(text) : {}; } catch (err) {}
+        return { ok: r.ok, body: body };
+      });
+    }
+
+    function loadProfileThenOpen() {
+      fetch(profileUrl, { credentials: "same-origin" })
+        .then(parseJson)
+        .then(function (o) {
+          if (o.ok) applyProfile(o.body || {});
+          if (typeof profileDialog.showModal === "function") profileDialog.showModal();
+        })
+        .catch(function () {
+          if (typeof profileDialog.showModal === "function") profileDialog.showModal();
+        });
+    }
+
+    if (profileBtn && profileDialog) {
+      profileBtn.addEventListener("click", loadProfileThenOpen);
+    }
+    if (closeBtn && profileDialog) {
+      closeBtn.addEventListener("click", function () { profileDialog.close(); });
+    }
+    var saveBtn = document.getElementById("profile-photo-save");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", function () {
+        showError("");
+        fetch(profileUrl, {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ photoUrl: (urlInput && urlInput.value) || "" }),
+        }).then(parseJson).then(function (o) {
+          if (!o.ok) return showError((o.body && o.body.error) || "Could not save photo.");
+          setPreview((o.body || {}).photoUrl || "");
+        }).catch(function () { showError("Network error while saving photo."); });
+      });
+    }
+    var uploadBtn = document.getElementById("profile-photo-upload");
+    if (uploadBtn) {
+      uploadBtn.addEventListener("click", function () {
+        showError("");
+        var file = fileInput && fileInput.files && fileInput.files[0];
+        if (!file) return showError("Choose a photo first.");
+        var fd = new FormData();
+        fd.append("photo", file);
+        fetch(uploadUrl, { method: "POST", credentials: "same-origin", body: fd })
+          .then(parseJson)
+          .then(function (o) {
+            if (!o.ok) return showError((o.body && o.body.error) || "Could not upload photo.");
+            var next = (o.body || {}).photoUrl || "";
+            if (urlInput) urlInput.value = next;
+            setPreview(next);
+          })
+          .catch(function () { showError("Network error while uploading photo."); });
+      });
+    }
+  })();
+</script>

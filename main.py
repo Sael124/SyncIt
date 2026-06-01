@@ -1,7 +1,12 @@
 import os
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from app import create_app
 from app_core.db import MongoConnectionManager, resolve_database_name
+from app_core.email_delivery import smtp_status_message
 
 _DEFAULT_PORT = 8001
 _flask_app = None
@@ -41,13 +46,19 @@ if __name__ == "__main__":
     print(f"  Admin dashboard (lecturers too): {base}/dashboard/admin")
     print(f"  Sign up: {base}/join   (same form: {base}/register)")
     print(f"  DB check: {base}/api/health/db")
-    _probe = MongoConnectionManager()
-    if _probe.check_connection():
-        print(f"  [OK] MongoDB Atlas reachable — database «{resolve_database_name()}».")
-    else:
-        print("  [WARN] MongoDB Atlas not reachable — login, registration, and quizzes will fail.")
-        print("         Set MONGO_URI in .env to your Atlas mongodb+srv://... URI and allow your IP in Atlas Network Access.")
-    _probe.close()
+    if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        _probe = MongoConnectionManager()
+        if _probe.check_connection():
+            print(f"  [OK] MongoDB Atlas reachable — database «{resolve_database_name()}».")
+        else:
+            print("  [WARN] MongoDB Atlas not reachable — login, registration, and quizzes will fail.")
+            print("         Set MONGO_URI in .env to your Atlas mongodb+srv://... URI and allow your IP in Atlas Network Access.")
+        smtp_line = smtp_status_message()
+        if smtp_line.startswith("SMTP ready"):
+            print(f"  [OK] {smtp_line}")
+        else:
+            print(f"  [WARN] {smtp_line}")
+        _probe.close()
     print("ERR_CONNECTION_REFUSED means nothing is listening: either this process is not running,")
     print("or the URL port does not match PORT (default 8001 unless you set PORT=8010, etc.).")
     try:

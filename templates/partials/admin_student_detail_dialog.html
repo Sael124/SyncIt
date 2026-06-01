@@ -1,0 +1,66 @@
+<dialog class="syncit-student-profile-dialog" id="student-detail-dialog">
+  <div class="syncit-profile-card">
+    <header class="syncit-profile-head">
+      <h2 id="student-detail-title">Student details</h2>
+      <button type="button" class="syncit-dialog-close" id="student-detail-close" aria-label="Close student profile">
+        <span aria-hidden="true">&times;</span>
+      </button>
+    </header>
+    <p class="syncit-dash-loading" id="student-detail-loading" role="status" hidden>Loading student details...</p>
+    <p class="syncit-admin-users-error" id="student-detail-error" role="alert" hidden></p>
+    <div class="syncit-admin-student-detail-inner" id="student-detail-content" hidden>
+      <div class="syncit-admin-student-detail-head">
+        <img class="syncit-admin-student-detail-photo" id="student-detail-photo" alt="Student photo" />
+        <dl class="syncit-admin-student-detail-dl">
+          <div>
+            <dt>Name</dt>
+            <dd id="student-detail-name">—</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd id="student-detail-email">—</dd>
+          </div>
+        </dl>
+      </div>
+      <div class="syncit-admin-student-detail-section">
+        <h3 class="syncit-admin-student-detail-heading">Progress summary</h3>
+        <div id="student-detail-stats" class="syncit-student-stats-grid"></div>
+        <p><strong id="student-detail-progress-pct">0</strong>% complete</p>
+        <div
+          class="syncit-student-progress-track"
+          id="student-detail-progress-bar-wrap"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div class="syncit-student-progress-fill" id="student-detail-progress-fill"></div>
+        </div>
+        <p>
+          <span id="student-detail-lessons">0</span> lesson(s) completed ·
+          <span id="student-detail-modules-started">0</span> module(s) started
+        </p>
+        <div class="syncit-chart-bar-host" id="student-detail-bars"></div>
+      </div>
+      <div class="syncit-admin-student-detail-section">
+        <h3 class="syncit-admin-student-detail-heading">Modules</h3>
+        <ul class="syncit-admin-student-module-list" id="student-detail-modules"></ul>
+      </div>
+      <div class="syncit-admin-student-detail-section">
+        <h3 class="syncit-admin-student-detail-heading">Recent activity</h3>
+        <p class="syncit-student-history-empty" id="student-detail-activity-empty" hidden>No recent activity.</p>
+        <ul class="syncit-student-history-list" id="student-detail-activity"></ul>
+      </div>
+      <div class="syncit-admin-student-detail-section">
+        <h3 class="syncit-admin-student-detail-heading">Quiz results</h3>
+        <p class="syncit-student-history-empty" id="student-detail-quiz-empty" hidden>No quiz submissions yet.</p>
+        <ul class="syncit-quiz-results-list" id="student-detail-quiz-list"></ul>
+      </div>
+    </div>
+    <div class="syncit-admin-student-quiz-detail" id="student-detail-quiz-detail" hidden>
+      <h3 class="syncit-admin-student-detail-heading" id="student-detail-quiz-detail-title"></h3>
+      <ul class="syncit-module-quiz-results" id="student-detail-quiz-attempts"></ul>
+    </div>
+    <div class="syncit-chart-donut-host" id="student-detail-donut"></div>
+  </div>
+</dialog>

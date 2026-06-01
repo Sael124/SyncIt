@@ -3,47 +3,47 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
     <title>Quiz result — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=21" />
+    {% include 'partials/syncit_stylesheet.html' %}
   </head>
-  <body class="syncit syncit-student-body">
-    <main class="syncit-student-shell syncit-quiz-result-detail">
-      <header class="syncit-student-header syncit-quiz-results-header">
-        <div class="syncit-student-header-text">
-          <p class="syncit-register-logo">SYNCIT</p>
-          <h1 class="syncit-student-h1" id="qr-page-title">Quiz result</h1>
-          <p class="syncit-student-tagline" id="qr-module-line" hidden></p>
-        </div>
-        <div class="syncit-student-header-actions">
-          <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ quiz_results_list_url }}">All results</a>
-          <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ dashboard_url }}">Dashboard</a>
-        </div>
-      </header>
+  <body class="syncit syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <main class="syncit-student-shell syncit-student-shell--hub syncit-quiz-result-detail">
+      {% set workspace_eyebrow = 'Learning workspace' %}
+      {% set workspace_title = 'Quiz result' %}
+      {% set workspace_title_id = 'qr-page-title' %}
+      {% set workspace_back_href = quiz_results_list_url %}
+      {% set workspace_back_label = 'All results' %}
+      {% include 'partials/workspace_header.html' %}
+      <p class="syncit-student-tagline syncit-workspace-subline" id="qr-module-line" hidden></p>
 
-      <p class="syncit-dash-loading" id="qr-loading" role="status">Loading result…</p>
-      <div class="syncit-dash-error-box" id="qr-error" hidden>
-        <p class="syncit-admin-users-error" id="qr-error-msg" role="alert"></p>
-        <a class="syncit-register-submit syncit-admin-btn-inline" id="qr-back" href="{{ quiz_results_list_url }}">Back to list</a>
-      </div>
-
-      <div id="qr-content" class="syncit-quiz-result-body" hidden>
-        <p class="syncit-quiz-result-when" id="qr-when" hidden></p>
-
-        <div class="syncit-module-quiz-score" id="qr-score" aria-live="polite">
-          <p class="syncit-module-quiz-score-label">Your score</p>
-          <p class="syncit-module-quiz-score-value" id="qr-pct">—</p>
-          <p class="syncit-module-quiz-score-sub" id="qr-counts"></p>
+      <section class="syncit-workspace-panel syncit-quiz-result-body-wrap">
+        <p class="syncit-dash-loading" id="qr-loading" role="status">Loading result…</p>
+        <div class="syncit-dash-error-box" id="qr-error" hidden>
+          <p class="syncit-admin-users-error" id="qr-error-msg" role="alert"></p>
+          <a class="syncit-register-submit syncit-admin-btn-inline" id="qr-back" href="{{ quiz_results_list_url }}">Back to list</a>
         </div>
 
-        <p class="syncit-module-quiz-summary" id="qr-summary"></p>
+        <div id="qr-content" class="syncit-quiz-result-body" hidden>
+          <p class="syncit-quiz-result-when" id="qr-when" hidden></p>
 
-        <h2 class="syncit-student-section-title" id="qr-attempts-heading">Review</h2>
-        <ul class="syncit-module-quiz-result-list" id="qr-attempts"></ul>
+          <div class="syncit-module-quiz-score" id="qr-score" aria-live="polite">
+            <p class="syncit-module-quiz-score-label">Your score</p>
+            <p class="syncit-module-quiz-score-value" id="qr-pct">—</p>
+            <p class="syncit-module-quiz-score-sub" id="qr-counts"></p>
+          </div>
 
-        <p class="syncit-quiz-result-nav">
-          <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" id="qr-to-module" href="#" hidden>Back to module</a>
-        </p>
-      </div>
+          <p class="syncit-module-quiz-summary" id="qr-summary"></p>
+
+          <h2 class="syncit-student-section-title" id="qr-attempts-heading">Review</h2>
+          <ul class="syncit-module-quiz-result-list" id="qr-attempts"></ul>
+
+          <p class="syncit-quiz-result-nav">
+            <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" id="qr-to-module" href="#" hidden>Back to module</a>
+          </p>
+        </div>
+      </section>
     </main>
     <script>
       (function () {
@@ -133,13 +133,10 @@
               var graded = summary.graded != null ? summary.graded : 0;
               var correct = summary.correct != null ? summary.correct : 0;
               var totalMod = summary.totalInModule != null ? summary.totalInModule : graded;
-              var sub = document.getElementById("qr-counts");
-              sub.textContent =
+              document.getElementById("qr-counts").textContent =
                 correct + " of " + graded + " answered correctly" +
                 (totalMod > graded ? " · " + totalMod + " questions in this module" : "");
-
-              var sumEl = document.getElementById("qr-summary");
-              sumEl.textContent =
+              document.getElementById("qr-summary").textContent =
                 "You got " + correct + " out of " + graded + " graded correct." +
                 (totalMod > graded ? " This module has " + totalMod + " questions in total." : "");
 
@@ -175,8 +172,7 @@
                     prompt.textContent = (q && q.prompt) || "Question";
                     var ans = document.createElement("p");
                     ans.className = "syncit-module-quiz-result-feedback";
-                    ans.textContent =
-                      "Your answer: " + optionLabel(q, att.selectedOptionId);
+                    ans.textContent = "Your answer: " + optionLabel(q, att.selectedOptionId);
                     li.appendChild(title);
                     li.appendChild(prompt);
                     li.appendChild(ans);
@@ -216,5 +212,6 @@
         load();
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>

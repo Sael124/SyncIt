@@ -4,17 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{{ module_title }} — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=27" />
+    {% include 'partials/theme_head.html' %}
+    {% include 'partials/syncit_stylesheet.html' %}
   </head>
-  <body class="syncit syncit-student-body">
-    <main class="syncit-student-shell">
+  <body class="syncit syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <main class="syncit-student-shell syncit-student-shell--hub">
       <section class="syncit-student-section">
-        <p class="syncit-register-logo">SYNCIT</p>
-        <h1 class="syncit-student-h1">{{ module_title }}</h1>
-        <p class="syncit-student-tagline">{{ module_description }}</p>
+        {% set workspace_eyebrow = 'Learning workspace' %}
+        {% set workspace_title = module_title %}
+        {% set workspace_tagline = module_description %}
+        {% include 'partials/workspace_header.html' %}
       </section>
 
-      <section class="syncit-student-section syncit-module-layout" aria-label="Module sections">
+      <section class="syncit-workspace-panel syncit-student-section syncit-module-layout" aria-label="Module sections">
         <aside class="syncit-module-sidebar">
           <h2 class="syncit-student-section-title">Sections</h2>
           <ol class="syncit-module-section-list" id="module-section-list">
@@ -215,7 +218,6 @@
         var sectionButtons = [];
         var sectionList = document.getElementById("module-section-list");
         var moduleHeading = document.querySelector(".syncit-student-h1");
-        var moduleLead = document.querySelector(".syncit-student-tagline");
 
         function updateProgress() {
           var done = 0;
@@ -415,9 +417,6 @@
               var mod = o.body || {};
               if (moduleHeading) {
                 moduleHeading.textContent = mod.title || moduleHeading.textContent;
-              }
-              if (moduleLead) {
-                moduleLead.textContent = mod.description || moduleLead.textContent;
               }
               sections = mod.sections || [];
               total = sections.length;
@@ -888,5 +887,6 @@
         }
       })();
     </script>
+    {% include 'partials/theme_foot.html' %}
   </body>
 </html>

@@ -1,0 +1,1246 @@
+<script>
+      (function () {
+        var dashboardUrl = {{ url_for("api_dashboard") | tojson }};
+        var studentDashUrl = {{ url_for("dashboard_student") | tojson }};
+        var usersUrl = {{ url_for("admin_list_registered_users") | tojson }};
+        var profileUrl = {{ url_for("api_profile") | tojson }};
+        var profilePhotoUploadUrl = {{ url_for("api_profile_photo_upload") | tojson }};
+        var logoutUrl = {{ url_for("session_logout") | tojson }};
+        var homeUrl = {{ url_for("index") | tojson }};
+        var loginUrl = {{ url_for("login_page") | tojson }};
+        var apiUsersBase = "/api/users/";
+        var adminStudentAnalyticsBase = "/api/admin/students/";
+        var moduleTitles = {{ module_titles | tojson }};
+        var adminPageMode = {{ admin_page_mode | tojson }};
+        var defaultAvatarSvg =
+          "data:image/svg+xml;utf8," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" fill="#1f2937"/><circle cx="36" cy="28" r="14" fill="#9ca3af"/><rect x="16" y="46" width="40" height="18" rx="9" fill="#9ca3af"/></svg>'
+          );
+
+        var studentDetailDialog = document.getElementById("student-detail-dialog");
+        var studentDetailLoading = document.getElementById("student-detail-loading");
+        var studentDetailError = document.getElementById("student-detail-error");
+        var studentDetailContent = document.getElementById("student-detail-content");
+        var studentDetailQuizDetail = document.getElementById("student-detail-quiz-detail");
+        var activeStudentId = "";
+
+        var dashApiLoading = document.getElementById("admin-page-loading");
+        var dashApiError = document.getElementById("admin-page-error");
+        var dashApiErrorMsg = document.getElementById("admin-page-error-msg");
+        var adminDashLoaded = document.getElementById("admin-page-main");
+        var adminWorkArea = document.getElementById("admin-page-work");
+        var profileDialog = document.getElementById("admin-profile-dialog");
+        var profilePhotoError = document.getElementById("admin-profile-photo-error");
+
+        var loadingEl = document.getElementById("admin-users-loading");
+        var errorEl = document.getElementById("admin-users-error");
+        var emptyEl = document.getElementById("admin-users-empty");
+        var wrapEl = document.getElementById("admin-users-table-wrap");
+        var tbodyEl = document.getElementById("admin-users-tbody");
+        var globalErrEl = document.getElementById("admin-global-error");
+        var sessionEmail = "";
+
+        function setLoading(on) {
+          loadingEl.hidden = !on;
+        }
+        function setListError(msg) {
+          errorEl.textContent = msg || "";
+          errorEl.hidden = !msg;
+        }
+        function clearListError() {
+          setListError("");
+        }
+        function setGlobalError(msg) {
+          globalErrEl.textContent = msg || "";
+          globalErrEl.hidden = !msg;
+        }
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (e) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function showDashError(msg) {
+          dashApiLoading.hidden = true;
+          dashApiErrorMsg.textContent = msg || "Could not load dashboard.";
+          dashApiError.hidden = false;
+        }
+
+        function normalizeRole(role) {
+          var r = (role || "").toLowerCase();
+          if (r === "lecturer") return "admin";
+          if (r === "user") return "student";
+          return r;
+        }
+
+        function formatProfileRole(role) {
+          var r = normalizeRole(role);
+          if (r === "admin") return "Admin";
+          if (r === "student") return "Student";
+          return r || "—";
+        }
+
+        function setProfilePhoto(url) {
+          var img = document.getElementById("admin-profile-photo-preview");
+          var safe = (url || "").trim();
+          if (!safe) {
+            img.src =
+              "data:image/svg+xml;utf8," +
+              encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#1f2937"/><circle cx="60" cy="46" r="22" fill="#9ca3af"/><rect x="25" y="77" width="70" height="28" rx="14" fill="#9ca3af"/></svg>');
+            return;
+          }
+          img.src = safe;
+        }
+
+        function saveProfilePhoto() {
+          profilePhotoError.hidden = true;
+          var url = (document.getElementById("admin-profile-photo-url").value || "").trim();
+          fetch(profileUrl, {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ photoUrl: url }),
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                profilePhotoError.textContent = (o.body && o.body.error) || "Could not save photo.";
+                profilePhotoError.hidden = false;
+                return;
+              }
+              setProfilePhoto((o.body || {}).photoUrl || "");
+            })
+            .catch(function () {
+              profilePhotoError.textContent = "Network error while saving photo.";
+              profilePhotoError.hidden = false;
+            });
+        }
+
+        function uploadProfilePhoto() {
+          profilePhotoError.hidden = true;
+          var fileInput = document.getElementById("admin-profile-photo-file");
+          var file = fileInput.files && fileInput.files[0];
+          if (!file) {
+            profilePhotoError.textContent = "Please choose an image file first.";
+            profilePhotoError.hidden = false;
+            return;
+          }
+          var fd = new FormData();
+          fd.append("photo", file);
+          fetch(profilePhotoUploadUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            body: fd,
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                profilePhotoError.textContent = (o.body && o.body.error) || "Could not upload photo.";
+                profilePhotoError.hidden = false;
+                return;
+              }
+              var next = (o.body || {}).photoUrl || "";
+              document.getElementById("admin-profile-photo-url").value = next;
+              setProfilePhoto(next);
+              fileInput.value = "";
+            })
+            .catch(function () {
+              profilePhotoError.textContent = "Network error while uploading photo.";
+              profilePhotoError.hidden = false;
+            });
+        }
+
+        function applyProfileToDialog(b) {
+          if (window.syncitApplyAdminProfile) {
+            window.syncitApplyAdminProfile(b);
+            return;
+          }
+          var profile = (b && b.profile) || {};
+          document.getElementById("admin-profile-email").textContent = (b && b.email) || "—";
+          document.getElementById("admin-profile-username").textContent = (b && b.userName) || "—";
+          document.getElementById("admin-profile-role").textContent = formatProfileRole((b && b.role) || "");
+          document.getElementById("admin-profile-photo-url").value = profile.photoUrl || "";
+          setProfilePhoto(profile.photoUrl || "");
+        }
+
+        function applySummary(summary) {
+          var s = summary || {};
+          var totalEl = document.getElementById("summary-total");
+          var adminsEl = document.getElementById("summary-admins");
+          var studentsEl = document.getElementById("summary-students");
+          if (!totalEl || !adminsEl || !studentsEl) {
+            return;
+          }
+          totalEl.textContent = String(s.total != null ? s.total : 0);
+          adminsEl.textContent = String(s.admins != null ? s.admins : 0);
+          studentsEl.textContent = String(s.students != null ? s.students : 0);
+        }
+
+        function moduleTitleFor(mid) {
+          var key = (mid || "").trim();
+          if (!key) return "Module";
+          return moduleTitles[key] || key;
+        }
+
+        function formatQuizWhen(iso) {
+          if (!iso) return "";
+          try {
+            var d = new Date(iso);
+            if (isNaN(d.getTime())) return iso;
+            return d.toLocaleString();
+          } catch (e) {
+            return iso;
+          }
+        }
+
+        function resetStudentDetailDialog() {
+          studentDetailLoading.hidden = true;
+          studentDetailError.hidden = true;
+          studentDetailError.textContent = "";
+          studentDetailContent.hidden = true;
+          studentDetailQuizDetail.hidden = true;
+          document.getElementById("student-detail-quiz-list").innerHTML = "";
+          document.getElementById("student-detail-modules").innerHTML = "";
+          document.getElementById("student-detail-quiz-attempts").innerHTML = "";
+        }
+
+        function renderStudentDetailStats(stats) {
+          var root = document.getElementById("student-detail-stats");
+          if (!root) {
+            return;
+          }
+          var s = stats || {};
+          var items = [
+            { label: "Lessons completed", value: s.lessonsCompleted != null ? s.lessonsCompleted : 0 },
+            { label: "Modules started", value: s.modulesStarted != null ? s.modulesStarted : 0 },
+            { label: "Quizzes submitted", value: s.quizzesSubmitted != null ? s.quizzesSubmitted : 0 },
+            {
+              label: "Overall progress",
+              value: (s.overallProgressPercent != null ? s.overallProgressPercent : 0) + "%",
+            },
+          ];
+          root.innerHTML = "";
+          items.forEach(function (it) {
+            var card = document.createElement("div");
+            card.className = "syncit-student-stat-card";
+            var v = document.createElement("p");
+            v.className = "syncit-student-stat-value";
+            v.textContent = String(it.value);
+            var lbl = document.createElement("p");
+            lbl.className = "syncit-student-stat-label";
+            lbl.textContent = it.label;
+            card.appendChild(v);
+            card.appendChild(lbl);
+            root.appendChild(card);
+          });
+        }
+
+        function renderStudentDetailActivity(items) {
+          var list = document.getElementById("student-detail-activity");
+          var empty = document.getElementById("student-detail-activity-empty");
+          if (!list || !empty) {
+            return;
+          }
+          list.innerHTML = "";
+          if (!items || !items.length) {
+            empty.hidden = false;
+            list.hidden = true;
+            return;
+          }
+          empty.hidden = true;
+          list.hidden = false;
+          items.forEach(function (item) {
+            var li = document.createElement("li");
+            li.className = "syncit-student-history-item";
+            var line = (item.title || "Activity") + (item.detail ? " — " + item.detail : "");
+            if (item.at) {
+              line += " · " + formatQuizWhen(item.at);
+            }
+            li.textContent = line;
+            list.appendChild(li);
+          });
+        }
+
+        function moduleHasActivity(m) {
+          var seen = parseInt(m.sectionsSeenCount, 10) || 0;
+          var done = parseInt(m.sectionsCompletedCount, 10) || 0;
+          return seen > 0 || done > 0 || typeof m.lastQuizScorePercent === "number";
+        }
+
+        function chartModulesFromProgress(progress) {
+          return (progress.byModule || []).filter(moduleHasActivity);
+        }
+
+        var MODULE_CHART_PALETTE = [
+          { main: "#8b5cf6", light: "#c4b5fd" },
+          { main: "#06b6d4", light: "#67e8f9" },
+          { main: "#10b981", light: "#6ee7b7" },
+          { main: "#f59e0b", light: "#fcd34d" },
+          { main: "#ec4899", light: "#f9a8d4" },
+          { main: "#3b82f6", light: "#93c5fd" },
+          { main: "#f97316", light: "#fdba74" },
+          { main: "#84cc16", light: "#bef264" },
+          { main: "#14b8a6", light: "#5eead4" },
+          { main: "#a855f7", light: "#d8b4fe" },
+        ];
+
+        function moduleChartColorIndex(moduleId, fallbackIndex) {
+          var key = (moduleId || "").trim();
+          if (!key) {
+            return fallbackIndex % MODULE_CHART_PALETTE.length;
+          }
+          var hash = 0;
+          for (var i = 0; i < key.length; i++) {
+            hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+          }
+          return Math.abs(hash) % MODULE_CHART_PALETTE.length;
+        }
+
+        function moduleChartColors(moduleId, fallbackIndex) {
+          return MODULE_CHART_PALETTE[moduleChartColorIndex(moduleId, fallbackIndex)];
+        }
+
+        function applyModuleChartColor(el, moduleId, fallbackIndex) {
+          if (!el) {
+            return;
+          }
+          var colors = moduleChartColors(moduleId, fallbackIndex);
+          el.style.setProperty("--chart-bar-color", colors.main);
+          el.style.setProperty("--chart-bar-color-light", colors.light);
+          el.style.background =
+            "linear-gradient(90deg, " + colors.main + ", " + colors.light + ")";
+        }
+
+        function renderDonutChart(container, percent, subtitle, modules) {
+          if (!container) {
+            return;
+          }
+          var pct = Math.max(0, Math.min(100, parseInt(percent, 10) || 0));
+          var size = 148;
+          var stroke = 14;
+          var r = (size - stroke) / 2;
+          var cx = size / 2;
+          var cy = size / 2;
+          var circ = 2 * Math.PI * r;
+          var list = modules || [];
+          var parts = [
+            '<svg class="syncit-chart-donut" viewBox="0 0 ' +
+              size +
+              " " +
+              size +
+              '" role="img" aria-label="Overall progress ' +
+              pct +
+              ' percent">',
+            '<circle class="syncit-chart-donut-bg" cx="' +
+              cx +
+              '" cy="' +
+              cy +
+              '" r="' +
+              r +
+              '" fill="none" stroke-width="' +
+              stroke +
+              '" />',
+          ];
+
+          if (list.length) {
+            var n = list.length;
+            var segArc = circ / n;
+            var offset = 0;
+            for (var i = 0; i < n; i++) {
+              var mod = list[i];
+              var modPct = Math.max(
+                0,
+                Math.min(100, parseInt(mod.completionPercent, 10) || 0),
+              );
+              var colors = moduleChartColors(mod.moduleId, i);
+              var filled = segArc * (modPct / 100);
+              var trackGap = Math.max(0, circ - segArc);
+              parts.push(
+                '<circle class="syncit-chart-donut-segment syncit-chart-donut-segment-track" cx="' +
+                  cx +
+                  '" cy="' +
+                  cy +
+                  '" r="' +
+                  r +
+                  '" fill="none" stroke-width="' +
+                  stroke +
+                  '" stroke="' +
+                  colors.light +
+                  '" stroke-linecap="butt" stroke-dasharray="' +
+                  segArc +
+                  " " +
+                  trackGap +
+                  '" stroke-dashoffset="' +
+                  -offset +
+                  '" transform="rotate(-90 ' +
+                  cx +
+                  " " +
+                  cy +
+                  ')" />',
+              );
+              if (filled > 0) {
+                var fillGap = Math.max(0, circ - filled);
+                parts.push(
+                  '<circle class="syncit-chart-donut-segment syncit-chart-donut-segment-fill" cx="' +
+                    cx +
+                    '" cy="' +
+                    cy +
+                    '" r="' +
+                    r +
+                    '" fill="none" stroke-width="' +
+                    stroke +
+                    '" stroke="' +
+                    colors.main +
+                    '" stroke-linecap="butt" stroke-dasharray="' +
+                    filled +
+                    " " +
+                    fillGap +
+                    '" stroke-dashoffset="' +
+                    -offset +
+                    '" transform="rotate(-90 ' +
+                    cx +
+                    " " +
+                    cy +
+                    ')" />',
+                );
+              }
+              offset += segArc;
+            }
+          } else {
+            var dash = circ * (pct / 100);
+            var gap = Math.max(0, circ - dash);
+            parts.push(
+              '<circle class="syncit-chart-donut-fill" cx="' +
+                cx +
+                '" cy="' +
+                cy +
+                '" r="' +
+                r +
+                '" fill="none" stroke-width="' +
+                stroke +
+                '" stroke-linecap="round" stroke-dasharray="' +
+                dash +
+                " " +
+                gap +
+                '" transform="rotate(-90 ' +
+                cx +
+                " " +
+                cy +
+                ')" />',
+            );
+          }
+
+          parts.push(
+            '<text class="syncit-chart-donut-text" x="' +
+              cx +
+              '" y="' +
+              (cy - 2) +
+              '" text-anchor="middle">' +
+              pct +
+              "%</text>",
+            '<text class="syncit-chart-donut-sub" x="' +
+              cx +
+              '" y="' +
+              (cy + 18) +
+              '" text-anchor="middle">' +
+              (subtitle || "Overall") +
+              "</text>",
+            "</svg>",
+          );
+          container.innerHTML = parts.join("");
+        }
+
+        function renderModuleBarChart(container, modules) {
+          if (!container) {
+            return;
+          }
+          container.innerHTML = "";
+          var list = modules || [];
+          if (!list.length) {
+            var empty = document.createElement("p");
+            empty.className = "syncit-admin-analytics-diagram-hint";
+            empty.textContent = "No module progress recorded yet.";
+            container.appendChild(empty);
+            return;
+          }
+          list.forEach(function (m, index) {
+            var mp = Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0));
+            var mid = m.moduleId || "";
+            var colors = moduleChartColors(mid, index);
+            var row = document.createElement("div");
+            row.className = "syncit-chart-bar-row";
+            row.style.setProperty("--chart-bar-color", colors.main);
+            var label = document.createElement("span");
+            label.className = "syncit-chart-bar-label";
+            var swatch = document.createElement("span");
+            swatch.className = "syncit-chart-bar-swatch";
+            swatch.setAttribute("aria-hidden", "true");
+            swatch.style.backgroundColor = colors.main;
+            var labelText = document.createElement("span");
+            labelText.className = "syncit-chart-bar-label-text";
+            labelText.textContent = m.title || moduleTitleFor(mid);
+            label.title = labelText.textContent;
+            label.appendChild(swatch);
+            label.appendChild(labelText);
+            var track = document.createElement("span");
+            track.className = "syncit-chart-bar-track";
+            track.setAttribute("role", "progressbar");
+            track.setAttribute("aria-valuemin", "0");
+            track.setAttribute("aria-valuemax", "100");
+            track.setAttribute("aria-valuenow", String(mp));
+            var fill = document.createElement("span");
+            fill.className = "syncit-chart-bar-fill";
+            fill.style.width = mp + "%";
+            applyModuleChartColor(fill, mid, index);
+            if (mp === 0) {
+              track.style.boxShadow = "inset 3px 0 0 " + colors.main;
+            }
+            track.appendChild(fill);
+            var value = document.createElement("span");
+            value.className = "syncit-chart-bar-value";
+            value.style.color = colors.main;
+            value.textContent = mp + "%";
+            row.appendChild(label);
+            row.appendChild(track);
+            row.appendChild(value);
+            container.appendChild(row);
+          });
+        }
+
+        function renderProgressCharts(donutId, barsId, data) {
+          var progress = (data && data.progress) || {};
+          var stats = (data && data.stats) || {};
+          var pct =
+            stats.overallProgressPercent != null
+              ? stats.overallProgressPercent
+              : progress.overallProgressPercent;
+          var donutEl = document.getElementById(donutId);
+          var barsEl = document.getElementById(barsId);
+          var modules = chartModulesFromProgress(progress);
+          renderDonutChart(donutEl, pct, "Overall", modules);
+          renderModuleBarChart(barsEl, modules);
+        }
+
+        function showAnalyticsPageCharts(data, displayLabel) {
+          var empty = document.getElementById("admin-analytics-chart-empty");
+          var panel = document.getElementById("admin-analytics-chart-panel");
+          var title = document.getElementById("admin-analytics-chart-title");
+          if (!panel) {
+            return;
+          }
+          if (empty) {
+            empty.hidden = true;
+          }
+          panel.hidden = false;
+          if (title) {
+            title.textContent = (displayLabel || "Student") + " — progress chart";
+          }
+          renderProgressCharts("admin-analytics-donut", "admin-analytics-bars", data);
+        }
+
+        function hideAnalyticsPageCharts() {
+          var empty = document.getElementById("admin-analytics-chart-empty");
+          var panel = document.getElementById("admin-analytics-chart-panel");
+          if (panel) {
+            panel.hidden = true;
+          }
+          if (empty) {
+            empty.hidden = false;
+          }
+        }
+
+        function renderStudentDetail(data) {
+          var student = (data && data.student) || {};
+          var progress = (data && data.progress) || {};
+          var quizResults = (data && data.quizResults) || [];
+          var stats = (data && data.stats) || {};
+          var activity = (data && data.activity) || [];
+          var pct = parseInt(progress.overallProgressPercent, 10) || 0;
+          pct = Math.max(0, Math.min(100, pct));
+
+          document.getElementById("student-detail-title").textContent =
+            (student.userName || student.email || "Student") + " — progress";
+          document.getElementById("student-detail-name").textContent = student.userName || "—";
+          document.getElementById("student-detail-email").textContent = student.email || "—";
+          var photo = (student.photoUrl || "").trim();
+          document.getElementById("student-detail-photo").src = photo || defaultAvatarSvg;
+          renderStudentDetailStats(stats);
+          renderStudentDetailActivity(activity);
+          renderProgressCharts("student-detail-donut", "student-detail-bars", data);
+          document.getElementById("student-detail-progress-pct").textContent = String(pct);
+          document.getElementById("student-detail-lessons").textContent = String(
+            progress.lessonsCompleted != null ? progress.lessonsCompleted : 0
+          );
+          document.getElementById("student-detail-modules-started").textContent = String(
+            progress.modulesStarted != null ? progress.modulesStarted : 0
+          );
+          var fill = document.getElementById("student-detail-progress-fill");
+          fill.style.width = pct + "%";
+          var bar = document.getElementById("student-detail-progress-bar-wrap");
+          bar.setAttribute("aria-valuenow", String(pct));
+
+          var modUl = document.getElementById("student-detail-modules");
+          modUl.innerHTML = "";
+          var activeModules = (progress.byModule || []).filter(moduleHasActivity);
+          if (!activeModules.length) {
+            var emptyLi = document.createElement("li");
+            emptyLi.className = "syncit-admin-student-module-row syncit-admin-student-module-row--empty";
+            emptyLi.textContent =
+              "No saved progress on the server yet. Ask the student to open their modules again so achievements sync.";
+            modUl.appendChild(emptyLi);
+          }
+          activeModules.forEach(function (m, index) {
+            var li = document.createElement("li");
+            li.className = "syncit-admin-student-module-row";
+            var mid = m.moduleId || "";
+            var colors = moduleChartColors(mid, index);
+            var title = document.createElement("span");
+            title.className = "syncit-admin-student-module-title";
+            title.style.color = colors.main;
+            title.textContent = m.title || moduleTitleFor(mid);
+            var meta = document.createElement("span");
+            meta.className = "syncit-admin-student-module-meta";
+            var mp = parseInt(m.completionPercent, 10) || 0;
+            var parts = [];
+            var status = (m.progressStatus || "").replace("_", " ");
+            if (status) {
+              parts.push(status);
+            }
+            parts.push(mp + "% complete");
+            if (m.sectionsSeenCount != null && m.sectionCount != null) {
+              parts.push(m.sectionsSeenCount + "/" + m.sectionCount + " visited");
+            }
+            if (m.sectionsCompletedCount != null && m.sectionCount != null) {
+              parts.push(m.sectionsCompletedCount + "/" + m.sectionCount + " completed");
+            }
+            if (typeof m.lastQuizScorePercent === "number") {
+              parts.push("last quiz " + m.lastQuizScorePercent + "%");
+            }
+            meta.textContent = parts.join(" · ");
+            var track = document.createElement("div");
+            track.className = "syncit-student-progress-track syncit-admin-student-module-track";
+            track.setAttribute("role", "progressbar");
+            track.setAttribute("aria-valuemin", "0");
+            track.setAttribute("aria-valuemax", "100");
+            track.setAttribute("aria-valuenow", String(mp));
+            var inner = document.createElement("div");
+            inner.className = "syncit-student-progress-fill";
+            inner.style.width = mp + "%";
+            applyModuleChartColor(inner, mid, index);
+            track.appendChild(inner);
+            li.appendChild(title);
+            li.appendChild(meta);
+            li.appendChild(track);
+            modUl.appendChild(li);
+          });
+
+          var quizEmpty = document.getElementById("student-detail-quiz-empty");
+          var quizList = document.getElementById("student-detail-quiz-list");
+          quizList.innerHTML = "";
+          studentDetailQuizDetail.hidden = true;
+          if (!quizResults.length) {
+            quizEmpty.hidden = false;
+            quizList.hidden = true;
+          } else {
+            quizEmpty.hidden = true;
+            quizList.hidden = false;
+            quizResults.forEach(function (q) {
+              var li = document.createElement("li");
+              li.className = "syncit-quiz-results-row";
+              var btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "syncit-quiz-results-row-link syncit-admin-student-quiz-btn";
+              var score = document.createElement("span");
+              score.className = "syncit-quiz-results-row-score";
+              score.textContent = (q.scorePercent != null ? q.scorePercent : 0) + "%";
+              var meta = document.createElement("span");
+              meta.className = "syncit-quiz-results-row-meta";
+              var h = document.createElement("span");
+              h.className = "syncit-quiz-results-row-title";
+              h.textContent = moduleTitleFor(q.moduleId);
+              var sub = document.createElement("span");
+              sub.className = "syncit-quiz-results-row-sub";
+              sub.textContent =
+                (q.correct != null ? q.correct : 0) +
+                "/" +
+                (q.graded != null ? q.graded : 0) +
+                " correct · " +
+                formatQuizWhen(q.submittedAt);
+              meta.appendChild(h);
+              meta.appendChild(sub);
+              btn.appendChild(score);
+              btn.appendChild(meta);
+              btn.addEventListener("click", function () {
+                loadStudentQuizDetail(activeStudentId, q.submissionId, q);
+              });
+              li.appendChild(btn);
+              quizList.appendChild(li);
+            });
+          }
+
+          studentDetailContent.hidden = false;
+        }
+
+        function loadStudentQuizDetail(userId, submissionId, summary) {
+          if (!userId || !submissionId) return;
+          studentDetailQuizDetail.hidden = true;
+          document.getElementById("student-detail-quiz-attempts").innerHTML = "";
+          var title =
+            moduleTitleFor((summary && summary.moduleId) || "") +
+            " — " +
+            ((summary && summary.scorePercent != null ? summary.scorePercent : 0) + "%");
+          document.getElementById("student-detail-quiz-detail-title").textContent = title;
+          fetch(
+            adminStudentAnalyticsBase +
+              encodeURIComponent(userId) +
+              "/quiz-results/" +
+              encodeURIComponent(submissionId),
+            { credentials: "same-origin" }
+          )
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                document.getElementById("student-detail-quiz-detail-title").textContent =
+                  (o.body && o.body.error) || "Could not load quiz detail.";
+                studentDetailQuizDetail.hidden = false;
+                return;
+              }
+              var attempts = ((o.body && o.body.attempts) || []);
+              var ul = document.getElementById("student-detail-quiz-attempts");
+              ul.innerHTML = "";
+              attempts.forEach(function (att, idx) {
+                var li = document.createElement("li");
+                li.className =
+                  "syncit-module-quiz-result " +
+                  (att.correct ? "syncit-module-quiz-result--ok" : "syncit-module-quiz-result--no");
+                var t = document.createElement("p");
+                t.className = "syncit-module-quiz-result-title";
+                t.textContent = "Question " + (idx + 1);
+                var fb = document.createElement("p");
+                fb.className = "syncit-module-quiz-result-feedback";
+                fb.textContent = att.correct ? "Correct" : "Incorrect";
+                li.appendChild(t);
+                li.appendChild(fb);
+                ul.appendChild(li);
+              });
+              studentDetailQuizDetail.hidden = false;
+            })
+            .catch(function () {
+              document.getElementById("student-detail-quiz-detail-title").textContent =
+                "Network error while loading quiz detail.";
+              studentDetailQuizDetail.hidden = false;
+            });
+        }
+
+        function openStudentDetail(userId, displayLabel, options) {
+          options = options || {};
+          if (!userId) return;
+          activeStudentId = userId;
+          var isPickerPage = adminPageMode === "picker";
+          var openDialog = options.openDialog !== false && !isPickerPage;
+          var diagramHint = document.getElementById("admin-analytics-diagram-hint");
+          if (diagramHint && isPickerPage) {
+            diagramHint.textContent = "Loading " + (displayLabel || "student") + "…";
+          }
+          resetStudentDetailDialog();
+          if (openDialog && typeof studentDetailDialog.showModal !== "function") {
+            window.alert("Your browser does not support dialogs.");
+            return;
+          }
+          document.getElementById("student-detail-title").textContent =
+            (displayLabel || "Student") + " — loading…";
+          if (openDialog) {
+            studentDetailDialog.showModal();
+            studentDetailLoading.hidden = false;
+          }
+          fetch(adminStudentAnalyticsBase + encodeURIComponent(userId) + "/analytics", {
+            credentials: "same-origin",
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (openDialog) {
+                studentDetailLoading.hidden = true;
+              }
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                if (openDialog) {
+                  studentDetailError.textContent =
+                    (o.body && o.body.error) || "Could not load student data.";
+                  studentDetailError.hidden = false;
+                }
+                if (isPickerPage && diagramHint) {
+                  diagramHint.textContent =
+                    (o.body && o.body.error) || "Could not load student analytics.";
+                }
+                return;
+              }
+              var payload = o.body || {};
+              if (isPickerPage) {
+                showAnalyticsPageCharts(payload, displayLabel);
+              }
+              if (openDialog) {
+                renderStudentDetail(payload);
+                studentDetailContent.hidden = false;
+              }
+            })
+            .catch(function () {
+              if (openDialog) {
+                studentDetailLoading.hidden = true;
+                studentDetailError.textContent = "Network error while loading student data.";
+                studentDetailError.hidden = false;
+              }
+              if (isPickerPage && diagramHint) {
+                diagramHint.textContent = "Could not load student analytics.";
+              }
+            });
+        }
+
+        function openStudentDetailDialogOnly() {
+          if (!activeStudentId || !studentDetailDialog) {
+            return;
+          }
+          if (typeof studentDetailDialog.showModal !== "function") {
+            return;
+          }
+          studentDetailDialog.showModal();
+        }
+
+        function fillRoleCell(td, role) {
+          td.innerHTML = "";
+          var canonical = normalizeRole(role);
+          var badge = document.createElement("span");
+          badge.className =
+            "syncit-admin-role-bucket " +
+            (canonical === "admin" ? "syncit-admin-role-bucket--staff" : "syncit-admin-role-bucket--learner");
+          badge.textContent = formatProfileRole(canonical);
+          td.appendChild(badge);
+        }
+
+        function applyAdminSession(b) {
+          var rl = normalizeRole(b.role || "");
+          if (rl !== "admin") {
+            window.location.assign(studentDashUrl);
+            return false;
+          }
+          sessionEmail = (b.email || "").trim();
+          applyProfileToDialog(b);
+          adminDashLoaded.hidden = false;
+          return true;
+        }
+
+        function loadAdminPage() {
+          dashApiError.hidden = true;
+
+          function afterSession(b) {
+            if (!applyAdminSession(b)) {
+              return;
+            }
+            if (adminPageMode === "picker") {
+              loadStudentsIntoPicker();
+            } else if (adminPageMode === "users") {
+              if (adminWorkArea) {
+                adminWorkArea.hidden = false;
+              }
+              /* User list already loaded in loadAdminPage — avoid a second fetch. */
+            } else {
+              if (adminWorkArea) {
+                adminWorkArea.hidden = false;
+              }
+              loadUsers();
+            }
+          }
+
+          if (adminPageMode === "picker") {
+            adminDashLoaded.hidden = false;
+            dashApiLoading.hidden = true;
+            loadStudentsIntoPicker();
+            fetch(dashboardUrl, { credentials: "same-origin" })
+              .then(parseJsonResponse)
+              .then(function (o) {
+                if (o.ok) {
+                  afterSession(o.body || {});
+                }
+              })
+              .catch(function () {});
+            return;
+          }
+
+          if (adminPageMode === "users") {
+            adminDashLoaded.hidden = false;
+            if (adminWorkArea) {
+              adminWorkArea.hidden = false;
+            }
+            loadUsers();
+            fetch(dashboardUrl, { credentials: "same-origin" })
+              .then(parseJsonResponse)
+              .then(function (o) {
+                if (o.ok) {
+                  afterSession(o.body || {});
+                }
+              })
+              .catch(function () {});
+            return;
+          }
+
+          dashApiLoading.hidden = false;
+          adminDashLoaded.hidden = true;
+          fetch(dashboardUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              dashApiLoading.hidden = true;
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                showDashError((o.body && o.body.error) || "Could not load dashboard.");
+                return;
+              }
+              afterSession(o.body || {});
+            })
+            .catch(function () {
+              dashApiLoading.hidden = true;
+              showDashError("Network error while loading dashboard.");
+            });
+        }
+
+        function loadStudentsIntoPicker() {
+          var sel = document.getElementById("admin-analytics-student-select");
+          if (!sel) {
+            return;
+          }
+          fetch(usersUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                return;
+              }
+              var users = (o.body && o.body.users) || [];
+              sel.innerHTML = '<option value="">Select a student…</option>';
+              users
+                .filter(function (u) {
+                  return normalizeRole(u.role || "") === "student";
+                })
+                .forEach(function (u) {
+                  var opt = document.createElement("option");
+                  opt.value = u.id || "";
+                  opt.textContent = (u.userName || u.email || "Student") + " (" + (u.email || "") + ")";
+                  sel.appendChild(opt);
+                });
+            })
+            .catch(function () {});
+        }
+
+        function loadUsers() {
+          if (!tbodyEl) {
+            return;
+          }
+          clearListError();
+          emptyEl.hidden = true;
+          setLoading(true);
+          wrapEl.hidden = true;
+          tbodyEl.innerHTML = "";
+          fetch(usersUrl, { credentials: "same-origin" })
+            .then(function (r) {
+              return parseJsonResponse(r);
+            })
+            .then(function (o) {
+              setLoading(false);
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                var msg =
+                  (o.body && o.body.error) ||
+                  (o.status === 403 ? "You do not have access to this list." : "Could not load users.");
+                setListError(msg);
+                return;
+              }
+              var users = (o.body && o.body.users) || [];
+              applySummary(o.body && o.body.summary);
+              if (!users.length) {
+                emptyEl.hidden = false;
+                wrapEl.hidden = true;
+                return;
+              }
+              users.forEach(function (u) {
+                var tr = document.createElement("tr");
+                var id = u.id || "";
+                var photoUrl = (u.photoUrl || "").trim();
+                var email = u.email || "";
+                var un = u.userName || "";
+                var role = normalizeRole(u.role || "");
+
+                var tdPhoto = document.createElement("td");
+                tdPhoto.className = "syncit-admin-col-photo";
+                var img = document.createElement("img");
+                img.className = "syncit-admin-user-photo";
+                img.alt = "User photo";
+                img.src =
+                  photoUrl ||
+                  "data:image/svg+xml;utf8," +
+                    encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" fill="#1f2937"/><circle cx="28" cy="21" r="10" fill="#9ca3af"/><rect x="12" y="36" width="32" height="14" rx="7" fill="#9ca3af"/></svg>');
+                tdPhoto.appendChild(img);
+                var tdEmail = document.createElement("td");
+                tdEmail.textContent = email;
+                var tdUn = document.createElement("td");
+                if (id) {
+                  var nameBtn = document.createElement("button");
+                  nameBtn.type = "button";
+                  nameBtn.className = "syncit-admin-student-name-btn";
+                  nameBtn.textContent = un || email || "User";
+                  nameBtn.title = role === "student" ? "View profile and progress" : "View profile";
+                  nameBtn.addEventListener("click", function () {
+                    if (role === "student") {
+                      openStudentDetail(id, un || email);
+                    } else {
+                      openEditDialog({ id: id, email: email, userName: un, role: role });
+                    }
+                  });
+                  tdUn.appendChild(nameBtn);
+                } else {
+                  tdUn.textContent = un;
+                }
+                var tdRole = document.createElement("td");
+                fillRoleCell(tdRole, role);
+
+                var tdAct = null;
+                if (adminPageMode === "users") {
+                tdAct = document.createElement("td");
+                tdAct.className = "syncit-admin-col-actions";
+
+                var btnEdit = document.createElement("button");
+                btnEdit.type = "button";
+                btnEdit.className = "syncit-admin-btn-secondary syncit-admin-btn-table";
+                btnEdit.textContent = "Edit";
+                btnEdit.addEventListener("click", function () {
+                  openEditDialog({ id: id, email: email, userName: un, role: role });
+                });
+
+                var btnDel = document.createElement("button");
+                btnDel.type = "button";
+                btnDel.className = "syncit-admin-btn-danger syncit-admin-btn-table";
+                btnDel.textContent = "Delete";
+                if (email.toLowerCase() === (sessionEmail || "").toLowerCase()) {
+                  btnDel.disabled = true;
+                  btnDel.title = "You cannot delete your own account.";
+                } else {
+                  btnDel.addEventListener("click", function () {
+                    if (!id) return;
+                    var ok = window.confirm("Delete user " + email + "? This cannot be undone.");
+                    if (!ok) return;
+                    fetch(apiUsersBase + encodeURIComponent(id), {
+                      method: "DELETE",
+                      credentials: "same-origin",
+                    })
+                      .then(parseJsonResponse)
+                      .then(function (res) {
+                        if (!res.ok) {
+                          if (res.status === 401) {
+                            window.location.assign(loginUrl + "?reason=session");
+                            return;
+                          }
+                          setGlobalError((res.body && res.body.error) || "Delete failed.");
+                          return;
+                        }
+                        setGlobalError("");
+                        loadUsers();
+                      })
+                      .catch(function () {
+                        setGlobalError("Network error while deleting.");
+                      });
+                  });
+                }
+
+                tdAct.appendChild(btnEdit);
+                tdAct.appendChild(btnDel);
+                }
+                tr.appendChild(tdPhoto);
+                tr.appendChild(tdEmail);
+                tr.appendChild(tdUn);
+                tr.appendChild(tdRole);
+                if (tdAct) tr.appendChild(tdAct);
+                tbodyEl.appendChild(tr);
+              });
+              wrapEl.hidden = false;
+            })
+            .catch(function () {
+              setLoading(false);
+              setListError("Network error while loading users.");
+            });
+        }
+
+        var addForm = document.getElementById("admin-add-form");
+        var hasAddForm = !!addForm;
+        var addErr = document.getElementById("admin-add-error");
+        var editDialog = document.getElementById("admin-edit-user-dialog");
+        var editForm = document.getElementById("admin-edit-user-form");
+        var editErr = document.getElementById("admin-edit-user-error");
+        var hasEditDialog = !!(editDialog && editForm);
+        function setAddError(msg) {
+          if (!addErr) return;
+          addErr.textContent = msg || "";
+          addErr.hidden = !msg;
+        }
+        function setEditError(msg) {
+          if (!editErr) return;
+          editErr.textContent = msg || "";
+          editErr.hidden = !msg;
+        }
+
+        if (hasAddForm) addForm.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          setAddError("");
+          setGlobalError("");
+          var fd = new FormData(addForm);
+          var body = {
+            email: (fd.get("email") || "").toString().trim(),
+            name: (fd.get("name") || "").toString().trim(),
+            role: (fd.get("role") || "").toString().trim(),
+            password: (fd.get("password") || "").toString(),
+          };
+          fetch(usersUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          })
+            .then(parseJsonResponse)
+            .then(function (res) {
+              if (!res.ok) {
+                if (res.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                setAddError((res.body && res.body.error) || "Could not create user.");
+                return;
+              }
+              addForm.reset();
+              loadUsers();
+            })
+            .catch(function () {
+              setAddError("Network error while creating user.");
+            });
+        });
+
+        function openEditDialog(u) {
+          if (!hasEditDialog) return;
+          setEditError("");
+          document.getElementById("admin-edit-user-id").value = u.id;
+          document.getElementById("admin-edit-user-email").value = u.email;
+          document.getElementById("admin-edit-user-name").value = u.userName;
+          document.getElementById("admin-edit-user-role").value = u.role || "student";
+          document.getElementById("admin-edit-user-password").value = "";
+          if (typeof editDialog.showModal === "function") {
+            editDialog.showModal();
+          } else {
+            window.alert("Your browser does not support dialogs. Please use a modern browser.");
+          }
+        }
+
+        if (hasEditDialog) document.getElementById("admin-edit-user-close").addEventListener("click", function () {
+          editDialog.close();
+        });
+
+        if (hasEditDialog) editForm.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          setEditError("");
+          setGlobalError("");
+          var uid = document.getElementById("admin-edit-user-id").value;
+          if (!uid) {
+            setEditError("Missing user id.");
+            return;
+          }
+          var payload = {
+            email: document.getElementById("admin-edit-user-email").value.trim(),
+            userName: document.getElementById("admin-edit-user-name").value.trim().toLowerCase(),
+            role: document.getElementById("admin-edit-user-role").value,
+          };
+          var np = document.getElementById("admin-edit-user-password").value;
+          if (np) {
+            payload.password = np;
+          }
+          fetch(apiUsersBase + encodeURIComponent(uid), {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then(parseJsonResponse)
+            .then(function (res) {
+              if (!res.ok) {
+                if (res.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                setEditError((res.body && res.body.error) || "Could not save changes.");
+                return;
+              }
+              editDialog.close();
+              loadUsers();
+            })
+            .catch(function () {
+              setEditError("Network error while saving.");
+            });
+        });
+
+        document.getElementById("admin-page-retry").addEventListener("click", function () {
+          loadAdminPage();
+        });
+
+        var studentDetailClose = document.getElementById("student-detail-close");
+        if (studentDetailClose && studentDetailDialog) studentDetailClose.addEventListener("click", function () {
+          studentDetailDialog.close();
+        });
+
+        var analyticsStudentSelect = document.getElementById("admin-analytics-student-select");
+        if (analyticsStudentSelect) {
+          analyticsStudentSelect.addEventListener("change", function () {
+            var uid = (analyticsStudentSelect.value || "").trim();
+            if (!uid) {
+              hideAnalyticsPageCharts();
+              return;
+            }
+            var label =
+              analyticsStudentSelect.options[analyticsStudentSelect.selectedIndex].textContent || "";
+            openStudentDetail(uid, label, { openDialog: false });
+          });
+        }
+        var analyticsViewDetails = document.getElementById("admin-analytics-view-details");
+        if (analyticsViewDetails) {
+          analyticsViewDetails.addEventListener("click", function () {
+            if (!activeStudentId) {
+              return;
+            }
+            fetch(adminStudentAnalyticsBase + encodeURIComponent(activeStudentId) + "/analytics", {
+              credentials: "same-origin",
+            })
+              .then(parseJsonResponse)
+              .then(function (o) {
+                if (!o.ok) {
+                  return;
+                }
+                renderStudentDetail(o.body || {});
+                openStudentDetailDialogOnly();
+              })
+              .catch(function () {});
+          });
+        }
+
+        loadAdminPage();
+      })();
+    </script>

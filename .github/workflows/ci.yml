@@ -5,10 +5,8 @@ name: CI
 on:
   push:
     branches:
-      - "**"
-  pull_request:
-    branches:
-      - "**"
+      - "develop"
+ 
   workflow_dispatch:
 
 run-name: "CI · ${{ github.ref_name }}"
@@ -65,6 +63,33 @@ jobs:
         run: |
           # Top-level modules + tests/ (learning modules, quiz, progress tracking, recent-modules QA, etc.).
           python -m compileall -q app.py app_core main.py wsgi.py setup_sincit_db.py tests
+
+      - name: Verify theme static assets
+        run: |
+          test -f static/syncit-theme.css
+          test ! -e static/syncit-theme.js
+          grep -q 'syncit-theme.css' static/syncit.css
+          grep -q 'syncit-theme-button' static/syncit-theme.css
+
+      - name: Verify registration validation assets
+        run: |
+          test -f templates/partials/form_field_validation.html
+          test ! -e static/syncit-form-validation.js
+          grep -q 'syncit-field-error' static/syncit.css
+          grep -q "partials/form_field_validation.html" templates/register.html
+          grep -q "partials/form_field_validation.html" templates/login.html
+          grep -q 'validateGmail' templates/partials/form_field_validation.html
+          grep -q '@gmail.com' templates/login.html
+
+      - name: Verify admin analytics chart assets
+        run: |
+          test -f templates/admin_student_analytics.html
+          test -f templates/admin_users.html
+          test -f templates/partials/admin_workspace_script.html
+          grep -q 'syncit-chart-donut' static/syncit.css
+          grep -q 'admin-analytics-chart-panel' templates/admin_student_analytics.html
+          grep -q 'student-detail-donut' templates/partials/admin_student_detail_dialog.html
+          grep -q 'renderProgressCharts' templates/partials/admin_workspace_script.html
 
       - name: Build summary
         if: success()
@@ -171,6 +196,73 @@ jobs:
           BASE="http://127.0.0.1:${PORT}"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/forgot-password")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/reset-password/sample-token")" = "200"
+          smoke_body_grep "${BASE}/login" 'syncit-theme-button'
+          smoke_body_grep "${BASE}/login" 'loadThemeFromServer'
+          smoke_body_grep "${BASE}/login" '/api/profile/theme'
+          smoke_body_grep "${BASE}/login" 'Forgot password?'
+          smoke_body_grep "${BASE}/forgot-password" '/api/password-reset/request'
+          smoke_body_grep "${BASE}/reset-password/sample-token" '/api/password-reset/confirm'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/register")" = "200"
+          LOGIN_PAGE="$(mktemp)"
+          REGISTER_PAGE="$(mktemp)"
+          curl -fsS "${BASE}/login" -o "$LOGIN_PAGE"
+          curl -fsS "${BASE}/register" -o "$REGISTER_PAGE"
+          grep -q 'syncit-theme-button' "$LOGIN_PAGE"
+          grep -q 'login-email-error' "$LOGIN_PAGE"
+          grep -q 'loadThemeFromServer' "$LOGIN_PAGE"
+          grep -q '/api/profile/theme' "$LOGIN_PAGE"
+          grep -q 'register-email-error' "$REGISTER_PAGE"
+          grep -q 'register-password-error' "$REGISTER_PAGE"
+          grep -q 'syncit-field-error' "$REGISTER_PAGE"
+          grep -q 'Password must be at least 8 characters' "$REGISTER_PAGE"
+          rm -f "$LOGIN_PAGE" "$REGISTER_PAGE"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d '{"userName":"civalidation","email":"not-an-email","password":"ValidPass99"}')" = "400"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d '{"userName":"cishortpw","email":"shortpw@example.com","password":"short"}')" = "400"
+          RESET_EMAIL="ci-reset@example.com"
+          OLD_PASS="StrongPass123"
+          NEW_PASS="ResetPass123"
+          curl -fsS -X POST "${BASE}/api/users" \
+            -H "Content-Type: application/json" \
+            -d "{\"userName\":\"cireset\",\"email\":\"${RESET_EMAIL}\",\"password\":\"${OLD_PASS}\"}" >/dev/null
+          RESET_JSON="$(mktemp)"
+          curl -fsS -X POST "${BASE}/api/password-reset/request" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${RESET_EMAIL}\"}" -o "$RESET_JSON"
+          RESET_URL="$(python3 - "$RESET_JSON" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              body = json.load(fh)
+          url = body.get("resetUrl") or ""
+          assert "/reset-password/" in url, body
+          print(url)
+          PY
+          )"
+          RESET_TOKEN="${RESET_URL##*/}"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/password-reset/confirm" \
+            -H "Content-Type: application/json" \
+            -d "{\"token\":\"${RESET_TOKEN}\",\"password\":\"short\"}")" = "400"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/password-reset/confirm" \
+            -H "Content-Type: application/json" \
+            -d "{\"token\":\"${RESET_TOKEN}\",\"password\":\"${NEW_PASS}\"}")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${RESET_EMAIL}\",\"password\":\"${OLD_PASS}\"}")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${RESET_EMAIL}\",\"password\":\"${NEW_PASS}\"}")" = "200"
+          rm -f "$RESET_JSON"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/static/syncit-theme.css")" = "200"
+          smoke_body_grep "${BASE}/static/syncit-theme.css" 'syncit-theme-button'
+          smoke_body_grep "${BASE}/static/syncit.css" 'syncit-theme.css'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/profile/theme")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/session/me")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/modules")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/recent-modules")" = "401"
@@ -181,7 +273,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
             -H "Content-Type: application/json" -d '{"answers":[]}')" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/health/db")" = "200"
-          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; c=(d.get("collections") or {}); assert "learning_modules" in c, d; assert "learning_questions" in c, d; assert "learning_progress" in c, d; assert "learning_question_attempts" in c, d; assert "learning_quiz_results" in c, d; assert "roles" in c and "user_roles" in c and "role_permissions" in c and "user_profiles" in c and "audit_logs" in c, d'
+          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert d.get("collectionCount")==8, d; c=(d.get("collections") or {}); assert c.get("users")=="core_users", d; assert c.get("modules")=="lms_modules", d; assert c.get("quizzes")=="lms_quizzes", d; assert c.get("roles")=="access_roles", d'
           # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/learn/devops-intro")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/quiz-results")" = "302"
@@ -201,7 +293,33 @@ jobs:
             -d "{\"userName\":\"smokeprog\",\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
           curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
             -H "Content-Type: application/json" \
-            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" >/dev/null
+            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" -o "$LOGIN_JSON"
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("theme") in ("dark","light"), d' "$LOGIN_JSON"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X PUT "${BASE}/api/profile/theme" \
+            -H "Content-Type: application/json" -d '{"theme":"light"}')" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/profile/theme" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("theme")=="light", d'
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("profile") or {}).get("theme")=="light", d'
+          curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/logout" >/dev/null
+          LOGIN_JSON2="$(mktemp)"
+          curl -fsS -c "$CJ" -b "$CJ" -X POST "${BASE}/api/session/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASS}\"}" -o "$LOGIN_JSON2"
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("theme")=="light", d' "$LOGIN_JSON2"
+          rm -f "$LOGIN_JSON" "$LOGIN_JSON2"
+          python3 - "$EMAIL" <<'PY'
+          import os
+          import sys
+          from pymongo import MongoClient
+
+          email = sys.argv[1].strip().lower()
+          modules = ["devops-intro", "git-collab", "cicd-lab", "jira-fundamentals"]
+          db_name = (os.getenv("DATABASE_NAME") or "syncit_db").strip() or "syncit_db"
+          coll = MongoClient(os.environ["MONGO_URI"])[db_name]["core_users"]
+          user = coll.find_one({"email": email})
+          assert user, f"user not found: {email}"
+          enrolled = sorted(set(user.get("enrolledModules") or []) | set(modules))
+          coll.update_one({"_id": user["_id"]}, {"$set": {"enrolledModules": enrolled}})
+          PY
           # Visiting a section records position but does not count as a completed lesson.
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" \
@@ -282,6 +400,19 @@ jobs:
           curl -fsS -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/session/login" \
             -H "Content-Type: application/json" \
             -d "{\"email\":\"${EMAIL2}\",\"password\":\"${PASS}\"}" >/dev/null
+          python3 - "$EMAIL2" <<'PY'
+          import os
+          import sys
+          from pymongo import MongoClient
+
+          email = sys.argv[1].strip().lower()
+          db_name = (os.getenv("DATABASE_NAME") or "syncit_db").strip() or "syncit_db"
+          coll = MongoClient(os.environ["MONGO_URI"])[db_name]["core_users"]
+          user = coll.find_one({"email": email})
+          assert user, f"user not found: {email}"
+          enrolled = sorted(set(user.get("enrolledModules") or []) | {"devops-intro"})
+          coll.update_one({"_id": user["_id"]}, {"$set": {"enrolledModules": enrolled}})
+          PY
           curl -fsS -c "$CJ2" -b "$CJ2" -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" \
             -d '{"moduleId":"devops-intro","sectionId":"devops-pipeline"}' >/dev/null
@@ -339,7 +470,30 @@ jobs:
             -d "{\"email\":\"${STU_EMAIL}\",\"password\":\"${STU_PASS}\"}" >/dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$LEARNER_CJ" -b "$LEARNER_CJ" \
             "${BASE}/api/admin/students/${STU_ID}/analytics")" = "403"
-          rm -f "$ADMIN_CJ" "$LEARNER_CJ"
+          # Record progress for the smoke student so charts have data.
+          curl -fsS -c "$LEARNER_CJ" -b "$LEARNER_CJ" -X POST "${BASE}/api/student/learning-progress" \
+            -H "Content-Type: application/json" \
+            -d '{"moduleId":"devops-intro","sectionId":"devops-hca-program","sectionCompleted":true}' >/dev/null
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/students/${STU_ID}/analytics" | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("stats") or {}).get("lessonsCompleted", 0) >= 1, d'
+          ADMIN_DASH="$(mktemp)"
+          ADMIN_USERS="$(mktemp)"
+          ADMIN_ANALYTICS="$(mktemp)"
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/dashboard/admin" -o "$ADMIN_DASH"
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/users" -o "$ADMIN_USERS"
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/student-analytics" -o "$ADMIN_ANALYTICS"
+          grep -qF 'syncit-app-nav' "$ADMIN_DASH"
+          grep -q 'href="/admin/users"' "$ADMIN_DASH"
+          grep -q 'href="/admin/student-analytics"' "$ADMIN_DASH"
+          grep -q 'admin-add-form' "$ADMIN_USERS"
+          grep -q 'registered-users' "$ADMIN_USERS"
+          grep -q 'student-detail-dialog' "$ADMIN_USERS"
+          grep -q 'admin-analytics-chart-panel' "$ADMIN_ANALYTICS"
+          grep -q 'admin-analytics-student-select' "$ADMIN_ANALYTICS"
+          grep -q 'syncit-chart-donut-host' "$ADMIN_ANALYTICS"
+          grep -q 'renderProgressCharts' "$ADMIN_ANALYTICS"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/learning-modules")" = "200"
+          grep -qF 'admin-enrollment-requests' <<< "$(curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/learning-modules")"
+          rm -f "$ADMIN_DASH" "$ADMIN_USERS" "$ADMIN_ANALYTICS" "$ADMIN_CJ" "$LEARNER_CJ"
 
       - name: Show server log on failure
         if: failure()

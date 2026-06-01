@@ -9,6 +9,25 @@ from pymongo.database import Database
 from pymongo.errors import PyMongoError
 from pymongo.server_api import ServerApi
 
+from app_core.db_schema import (
+    ACCESS_ROLES_COLLECTION,
+    CORE_AUDIT_COLLECTION,
+    CORE_PROFILES_COLLECTION,
+    CORE_USERS_COLLECTION,
+    LMS_MODULES_COLLECTION,
+    LMS_PROGRESS_COLLECTION,
+    LMS_QUESTIONS_COLLECTION,
+    LMS_QUIZZES_COLLECTION,
+    AUDIT_LOGS_COLLECTION,
+    LEARNING_MODULES_COLLECTION,
+    LEARNING_PROGRESS_COLLECTION,
+    LEARNING_QUESTIONS_COLLECTION,
+    LEARNING_QUIZ_RESULTS_COLLECTION,
+    ROLES_COLLECTION,
+    USER_PROFILES_COLLECTION,
+    USERS_COLLECTION,
+)
+
 load_dotenv()
 
 MONGO_URI = os.getenv("MONGO_URI")
@@ -21,21 +40,7 @@ def resolve_database_name(db_name: Optional[str] = None) -> str:
     return (os.getenv("DATABASE_NAME") or "syncit_db").strip() or "syncit_db"
 
 
-# Back-compat for imports; prefer resolve_database_name() when env may change (e.g. integration tests).
 DATABASE_NAME = resolve_database_name()
-
-USERS_COLLECTION = "users"
-ROLES_COLLECTION = "roles"
-PERMISSIONS_COLLECTION = "permissions"
-USER_ROLES_COLLECTION = "user_roles"
-ROLE_PERMISSIONS_COLLECTION = "role_permissions"
-USER_PROFILES_COLLECTION = "user_profiles"
-AUDIT_LOGS_COLLECTION = "audit_logs"
-LEARNING_MODULES_COLLECTION = "learning_modules"
-LEARNING_QUESTIONS_COLLECTION = "learning_questions"
-LEARNING_QUESTION_ATTEMPTS_COLLECTION = "learning_question_attempts"
-LEARNING_QUIZ_RESULTS_COLLECTION = "learning_quiz_results"
-LEARNING_PROGRESS_COLLECTION = "learning_progress"
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +137,41 @@ def get_database(
     ping_mongo(client, atlas=_is_atlas_uri(uri))
     return client, db
 
+class InMemoryDbManager:
+    """Placeholder manager when unit tests inject in-memory collections (no Mongo URI)."""
+
+    def check_connection(self) -> bool:
+        return False
+
+    def close(self) -> None:
+        return None
+
+    def _unavailable(self) -> None:
+        raise ConnectionError("database connection unavailable.")
+
+    def get_users_collection(self) -> Any:
+        self._unavailable()
+
+    def get_roles_collection(self) -> Any:
+        self._unavailable()
+
+    def get_user_profiles_collection(self) -> Any:
+        self._unavailable()
+
+    def get_audit_logs_collection(self) -> Any:
+        self._unavailable()
+
+    def get_learning_questions_collection(self) -> Any:
+        self._unavailable()
+
+    def get_learning_modules_collection(self) -> Any:
+        self._unavailable()
+
+    def get_learning_quiz_results_collection(self) -> Any:
+        self._unavailable()
+
+    def get_learning_progress_collection(self) -> Any:
+        self._unavailable()
 
 class MongoConnectionManager:
     def __init__(
@@ -173,51 +213,35 @@ class MongoConnectionManager:
 
     def get_users_collection(self) -> Any:
         client = self.connect()
-        return client[self.db_name][USERS_COLLECTION]
+        return client[self.db_name][CORE_USERS_COLLECTION]
 
     def get_roles_collection(self) -> Any:
         client = self.connect()
-        return client[self.db_name][ROLES_COLLECTION]
+        return client[self.db_name][ACCESS_ROLES_COLLECTION]
 
     def get_user_profiles_collection(self) -> Any:
         client = self.connect()
-        return client[self.db_name][USER_PROFILES_COLLECTION]
+        return client[self.db_name][CORE_PROFILES_COLLECTION]
 
     def get_audit_logs_collection(self) -> Any:
         client = self.connect()
-        return client[self.db_name][AUDIT_LOGS_COLLECTION]
-
-    def get_permissions_collection(self) -> Any:
-        client = self.connect()
-        return client[self.db_name][PERMISSIONS_COLLECTION]
-
-    def get_user_roles_collection(self) -> Any:
-        client = self.connect()
-        return client[self.db_name][USER_ROLES_COLLECTION]
-
-    def get_role_permissions_collection(self) -> Any:
-        client = self.connect()
-        return client[self.db_name][ROLE_PERMISSIONS_COLLECTION]
+        return client[self.db_name][CORE_AUDIT_COLLECTION]
 
     def get_learning_questions_collection(self) -> Any:
         client = self.connect()
-        return client[self.db_name][LEARNING_QUESTIONS_COLLECTION]
+        return client[self.db_name][LMS_QUESTIONS_COLLECTION]
 
     def get_learning_modules_collection(self) -> Any:
         client = self.connect()
-        return client[self.db_name][LEARNING_MODULES_COLLECTION]
-
-    def get_learning_question_attempts_collection(self) -> Any:
-        client = self.connect()
-        return client[self.db_name][LEARNING_QUESTION_ATTEMPTS_COLLECTION]
+        return client[self.db_name][LMS_MODULES_COLLECTION]
 
     def get_learning_quiz_results_collection(self) -> Any:
         client = self.connect()
-        return client[self.db_name][LEARNING_QUIZ_RESULTS_COLLECTION]
+        return client[self.db_name][LMS_QUIZZES_COLLECTION]
 
     def get_learning_progress_collection(self) -> Any:
         client = self.connect()
-        return client[self.db_name][LEARNING_PROGRESS_COLLECTION]
+        return client[self.db_name][LMS_PROGRESS_COLLECTION]
 
     def check_connection(self) -> bool:
         try:

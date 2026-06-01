@@ -1,5 +1,5 @@
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Optional
 
@@ -24,6 +24,43 @@ class ApiTests(unittest.TestCase):
             learning_modules_collection=self.modules,
         )
         self.client = self.app.test_client()
+
+    def _ensure_admin(self, email="enrolladmin@example.com", password="EnrollAdmin999!"):
+        from app_core.user_service import hash_password
+
+        if not self.collection.find_one({"email": email}):
+            self.collection.insert_one(
+                {
+                    "userName": "enrolladmin",
+                    "email": email,
+                    "passwordHash": hash_password(password),
+                    "role": "admin",
+                }
+            )
+        return email, password
+
+    def _approve_enrollment(self, student_email, module_id, student_password="StrongPass123"):
+        user = self.collection.find_one({"email": student_email.lower()})
+        self.assertIsNotNone(user)
+        user_id = str(user["_id"])
+        admin_email, admin_password = self._ensure_admin()
+        self.client.post("/api/session/logout")
+        self.client.post(
+            "/api/session/login",
+            json={"email": admin_email, "password": admin_password},
+        )
+        response = self.client.post(f"/api/admin/enrollment-requests/{user_id}/{module_id}/approve")
+        self.assertEqual(response.status_code, 200)
+        self.client.post("/api/session/logout")
+        self.client.post(
+            "/api/session/login",
+            json={"email": student_email, "password": student_password},
+        )
+
+    def _request_and_approve_enrollment(self, student_email, module_id, student_password="StrongPass123"):
+        request = self.client.post("/api/student/enrollments", json={"moduleId": module_id})
+        self.assertIn(request.status_code, (200, 201))
+        self._approve_enrollment(student_email, module_id, student_password=student_password)
 
     def test_profile_photo_update_and_read(self):
         users = FakeUsersCollection()
@@ -51,6 +88,93 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(home_resp.status_code, 200)
         profile = (home_resp.get_json() or {}).get("profile") or {}
         self.assertEqual(profile.get("photoUrl"), "https://example.com/photo.jpg")
+
+    def test_profile_update_supports_display_name_and_theme(self):
+        users = FakeUsersCollection()
+        profiles = FakeUserProfilesCollection()
+        app = create_app(
+            users_collection=users,
+            user_profiles_collection=profiles,
+            learning_modules_collection=FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES),
+        )
+        client = app.test_client()
+        client.post(
+            "/api/users",
+            json={
+                "userName": "profilestu",
+                "email": "profile@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        client.post("/api/session/login", json={"email": "profile@example.com", "password": "StrongPass123"})
+        put_resp = client.put(
+            "/api/profile",
+            json={
+                "displayName": "Profile Student",
+                "photoUrl": "https://example.com/profile.png",
+                "theme": "light",
+            },
+        )
+        self.assertEqual(put_resp.status_code, 200)
+        body = put_resp.get_json() or {}
+        self.assertEqual(body.get("displayName"), "Profile Student")
+        self.assertEqual(body.get("photoUrl"), "https://example.com/profile.png")
+        self.assertEqual(body.get("theme"), "light")
+
+        get_resp = client.get("/api/profile")
+        self.assertEqual(get_resp.status_code, 200)
+        get_body = get_resp.get_json() or {}
+        self.assertEqual(get_body.get("displayName"), "Profile Student")
+        self.assertEqual(get_body.get("photoUrl"), "https://example.com/profile.png")
+        self.assertEqual(get_body.get("theme"), "light")
+
+    def test_profile_update_allows_clearing_photo_url(self):
+        users = FakeUsersCollection()
+        profiles = FakeUserProfilesCollection()
+        app = create_app(
+            users_collection=users,
+            user_profiles_collection=profiles,
+            learning_modules_collection=FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES),
+        )
+        client = app.test_client()
+        client.post(
+            "/api/users",
+            json={
+                "userName": "clearphoto",
+                "email": "clearphoto@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        client.post("/api/session/login", json={"email": "clearphoto@example.com", "password": "StrongPass123"})
+        first_put = client.put(
+            "/api/profile",
+            json={
+                "displayName": "Clear Photo",
+                "photoUrl": "https://example.com/avatar.png",
+                "theme": "dark",
+            },
+        )
+        self.assertEqual(first_put.status_code, 200)
+
+        clear_put = client.put(
+            "/api/profile",
+            json={
+                "displayName": "Clear Photo",
+                "photoUrl": "",
+                "theme": "light",
+            },
+        )
+        self.assertEqual(clear_put.status_code, 200)
+        clear_body = clear_put.get_json() or {}
+        self.assertIsNone(clear_body.get("photoUrl"))
+        self.assertEqual(clear_body.get("theme"), "light")
+
+        get_resp = client.get("/api/profile")
+        self.assertEqual(get_resp.status_code, 200)
+        get_body = get_resp.get_json() or {}
+        self.assertIsNone(get_body.get("photoUrl"))
+        self.assertEqual(get_body.get("displayName"), "Clear Photo")
+        self.assertEqual(get_body.get("theme"), "light")
 
     def test_profile_photo_rejects_invalid_url(self):
         self.client.post(
@@ -220,7 +344,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Register", response.data)
         self.assertIn(b"Create account", response.data)
-        self.assertIn(b"Email", response.data)
+        self.assertIn(b"Gmail address", response.data)
         self.assertIn(b"Password", response.data)
         self.assertIn(b"Username", response.data)
         self.assertNotIn(b"Account type", response.data)
@@ -336,6 +460,194 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Log in", response.data)
         self.assertIn(b"/api/session/login", response.data)
+        self.assertIn(b"Forgot password?", response.data)
+        self.assertIn(b"syncit_theme", response.data)
+        self.assertIn(b"syncit-theme-button", response.data)
+        self.assertIn(b"syncit.css", response.data)
+        self.assertNotIn(b"remember-login.js", response.data)
+        self.assertNotIn(b"Save email and password on this device", response.data)
+
+    def test_forgot_password_page_served(self):
+        response = self.client.get("/forgot-password")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Forgot password", response.data)
+        self.assertIn(b"/api/password-reset/request", response.data)
+
+    def test_reset_password_page_served(self):
+        response = self.client.get("/reset-password/sample-token")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Reset password", response.data)
+        self.assertIn(b"/api/password-reset/confirm", response.data)
+
+    def test_password_reset_request_and_confirm_updates_password(self):
+        self.app.testing = True
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "resetstu",
+                "email": "resetstu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        req = self.client.post(
+            "/api/password-reset/request",
+            json={"email": "resetstu@example.com"},
+        )
+        self.assertEqual(req.status_code, 200)
+        reset_url = (req.get_json() or {}).get("resetUrl") or ""
+        self.assertIn("/reset-password/", reset_url)
+        token = reset_url.rsplit("/", 1)[-1]
+
+        short = self.client.post(
+            "/api/password-reset/confirm",
+            json={"token": token, "password": "short"},
+        )
+        self.assertEqual(short.status_code, 400)
+
+        done = self.client.post(
+            "/api/password-reset/confirm",
+            json={"token": token, "password": "NewStrong123"},
+        )
+        self.assertEqual(done.status_code, 200)
+        self.assertEqual((done.get_json() or {}).get("message"), "Password reset successfully.")
+
+        old_login = self.client.post(
+            "/api/session/login",
+            json={"email": "resetstu@example.com", "password": "StrongPass123"},
+        )
+        self.assertEqual(old_login.status_code, 401)
+        new_login = self.client.post(
+            "/api/session/login",
+            json={"email": "resetstu@example.com", "password": "NewStrong123"},
+        )
+        self.assertEqual(new_login.status_code, 200)
+
+    def test_password_reset_request_is_generic_for_unknown_email(self):
+        response = self.client.post(
+            "/api/password-reset/request",
+            json={"email": "unknown@example.com"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("If an account exists", (response.get_json() or {}).get("message", ""))
+        self.assertNotIn("resetUrl", response.get_json() or {})
+
+    def test_password_reset_rejects_expired_token(self):
+        self.app.testing = True
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "expiredstu",
+                "email": "expiredstu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        req = self.client.post(
+            "/api/password-reset/request",
+            json={"email": "expiredstu@example.com"},
+        )
+        token = ((req.get_json() or {}).get("resetUrl") or "").rsplit("/", 1)[-1]
+        user_id = self.collection.id_for_email("expiredstu@example.com")
+        from bson import ObjectId
+
+        self.collection.update_one(
+            {"_id": ObjectId(user_id)},
+            {"$set": {"resetPasswordExpiresAt": datetime.now(timezone.utc) - timedelta(minutes=1)}},
+        )
+        response = self.client.post(
+            "/api/password-reset/confirm",
+            json={"token": token, "password": "NewStrong123"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("invalid or expired", (response.get_json() or {}).get("error", ""))
+
+    def test_password_reset_accepts_mongo_naive_expiry_datetime(self):
+        self.app.testing = True
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "naivereset",
+                "email": "naivereset@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        req = self.client.post(
+            "/api/password-reset/request",
+            json={"email": "naivereset@example.com"},
+        )
+        token = ((req.get_json() or {}).get("resetUrl") or "").rsplit("/", 1)[-1]
+        user_id = self.collection.id_for_email("naivereset@example.com")
+        from bson import ObjectId
+
+        self.collection.update_one(
+            {"_id": ObjectId(user_id)},
+            {
+                "$set": {
+                    "resetPasswordExpiresAt": (
+                        datetime.now(timezone.utc) + timedelta(minutes=30)
+                    ).replace(tzinfo=None)
+                }
+            },
+        )
+        response = self.client.post(
+            "/api/password-reset/confirm",
+            json={"token": token, "password": "NewStrong123"},
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_theme_stylesheet_served(self):
+        response = self.client.get("/static/syncit-theme.css")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"syncit-theme-button", response.data)
+        self.assertIn(b':root[data-theme="light"]', response.data)
+
+    def test_student_dashboard_includes_theme_toggle(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "themeuser",
+                "email": "themeuser@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "themeuser@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/dashboard/student")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"syncit-theme-button", response.data)
+        self.assertIn(b"syncit.css", response.data)
+        self.assertIn(b"syncit-app-nav", response.data)
+        self.assertIn(b"My Learning", response.data)
+        self.assertIn(b"Quiz results", response.data)
+        self.assertIn(b'id="btn-logout"', response.data)
+
+    def test_admin_dashboard_includes_role_nav(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "navadmin",
+                "email": "navadmin@example.com",
+                "passwordHash": hash_password("AdminPass999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "navadmin@example.com", "password": "AdminPass999!"},
+        )
+        response = self.client.get("/dashboard/admin")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"syncit-app-nav", response.data)
+        self.assertIn(b"Admin Portal", response.data)
+        self.assertIn(b"Registered Users", response.data)
+        self.assertIn(b'id="dash-logout"', response.data)
+
+    def test_login_page_has_no_app_nav(self):
+        response = self.client.get("/login")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b"syncit-app-nav", response.data)
 
     def test_login_normalizes_lecturer_to_admin(self):
         from app_core.user_service import hash_password
@@ -469,7 +781,11 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(body["profile"]["email"], "stuhome@example.com")
         self.assertIn("history", body)
         self.assertIn("progress", body)
+        self.assertIn("recentModules", body)
         self.assertIn("progressPercent", body)
+        self._request_and_approve_enrollment("stuhome@example.com", "devops-intro")
+        response = self.client.get("/api/student/home")
+        body = response.get_json()
         modules = body.get("learningModules") or []
         self.assertGreaterEqual(len(modules), 1)
         self.assertTrue(any(m.get("title") for m in modules))
@@ -512,6 +828,8 @@ class ApiTests(unittest.TestCase):
             "/api/session/login",
             json={"email": "recentapi@example.com", "password": "StrongPass123"},
         )
+        self._request_and_approve_enrollment("recentapi@example.com", "devops-intro")
+        self._request_and_approve_enrollment("recentapi@example.com", "git-collab")
         self.client.get("/learn/devops-intro")
         self.client.get("/learn/git-collab")
         self.client.get("/learn/devops-intro")
@@ -520,6 +838,51 @@ class ApiTests(unittest.TestCase):
         rows = (response.get_json() or {}).get("recentModules") or []
         self.assertGreaterEqual(len(rows), 1)
         self.assertEqual(rows[0].get("moduleId"), "devops-intro")
+
+    def test_api_student_available_courses_and_enrollment(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "enrollapi",
+                "email": "enrollapi@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "enrollapi@example.com", "password": "StrongPass123"},
+        )
+        catalog = self.client.get("/api/student/available-courses")
+        self.assertEqual(catalog.status_code, 200)
+        courses = (catalog.get_json() or {}).get("courses") or []
+        self.assertTrue(any(c.get("id") == "devops-intro" for c in courses))
+        target = next(c for c in courses if c.get("id") == "devops-intro")
+        self.assertTrue(target.get("canRequestEnroll"))
+        self.assertFalse(target.get("enrolled"))
+
+        requested = self.client.post(
+            "/api/student/enrollments",
+            json={"moduleId": "devops-intro"},
+        )
+        self.assertEqual(requested.status_code, 201)
+        body = requested.get_json() or {}
+        self.assertEqual(body.get("requestStatus"), "pending")
+
+        catalog_after = self.client.get("/api/student/available-courses")
+        pending_course = next(
+            c for c in (catalog_after.get_json() or {}).get("courses") or [] if c.get("id") == "devops-intro"
+        )
+        self.assertEqual(pending_course.get("requestStatus"), "pending")
+
+        modules_before = self.client.get("/api/student/modules")
+        self.assertEqual(len((modules_before.get_json() or {}).get("learningModules") or []), 0)
+
+        self._approve_enrollment("enrollapi@example.com", "devops-intro")
+
+        modules = self.client.get("/api/student/modules")
+        self.assertEqual(modules.status_code, 200)
+        rows = (modules.get_json() or {}).get("learningModules") or []
+        self.assertTrue(any(m.get("id") == "devops-intro" for m in rows))
 
     def test_api_student_modules_returns_dynamic_db_modules(self):
         self.client.post(
@@ -534,6 +897,7 @@ class ApiTests(unittest.TestCase):
             "/api/session/login",
             json={"email": "dynmodstu@example.com", "password": "StrongPass123"},
         )
+        self._request_and_approve_enrollment("dynmodstu@example.com", "devops-intro")
         response = self.client.get("/api/student/modules")
         self.assertEqual(response.status_code, 200)
         modules = (response.get_json() or {}).get("learningModules") or []
@@ -718,6 +1082,7 @@ class ApiTests(unittest.TestCase):
             "/api/session/login",
             json={"email": "modulestu@example.com", "password": "StrongPass123"},
         )
+        self._request_and_approve_enrollment("modulestu@example.com", "devops-intro")
         response = self.client.get("/learn/devops-intro")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"DevOps fundamentals", response.data)
@@ -753,6 +1118,164 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/learn/devops-intro", follow_redirects=False)
         self.assertEqual(response.status_code, 302)
         self.assertIn("/dashboard/admin", response.headers.get("Location", ""))
+
+    def test_student_learning_modules_page_requires_auth(self):
+        response = self.client.get("/learning-modules", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.headers.get("Location", ""))
+
+    def test_student_learning_modules_page_loads_for_student(self):
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "modpagestu",
+                "email": "modpagestu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modpagestu@example.com", "password": "StrongPass123"},
+        )
+        response = self.client.get("/learning-modules")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Learning modules", response.data)
+        self.assertIn(b"dash-modules", response.data)
+        self.assertIn(b'href="/profile"', response.data)
+        self.assertIn(b"syncit.css?v=48", response.data)
+
+    def test_admin_learning_modules_page_loads_for_admin(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "modpageadm",
+                "email": "modpageadm@example.com",
+                "passwordHash": hash_password("ModPageAdm999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modpageadm@example.com", "password": "ModPageAdm999!"},
+        )
+        response = self.client.get("/admin/learning-modules")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Published modules", response.data)
+        self.assertIn(b"admin-modules-list", response.data)
+        self.assertIn(b"syncit.css?v=48", response.data)
+        self.assertIn(b"Filter modules", response.data)
+        self.assertIn(b"admin-enrollment-requests", response.data)
+        self.assertIn(b"Enrollment requests", response.data)
+        self.assertIn(b'data-module-status-filter="active"', response.data)
+        self.assertIn(b'data-module-status-filter="draft"', response.data)
+        self.assertIn(b'data-module-status-filter="archived"', response.data)
+        self.assertIn(b"/admin/learning-modules/__MODULE_ID__/edit", response.data)
+        self.assertIn(b"syncit-admin-btn-danger", response.data)
+
+    def test_admin_learning_module_edit_page_loads_for_admin(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "modeditadm",
+                "email": "modeditadm@example.com",
+                "passwordHash": hash_password("ModEditAdm999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modeditadm@example.com", "password": "ModEditAdm999!"},
+        )
+        response = self.client.get("/admin/learning-modules/devops-intro/edit")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Edit module", response.data)
+        self.assertIn(b"admin-module-edit-form", response.data)
+        self.assertIn(b"syncit-workspace-back-link", response.data)
+        self.assertIn(b"Back to learning modules", response.data)
+        self.assertIn(b"/api/admin/modules/", response.data)
+        self.assertIn(b"admin-module-delete", response.data)
+
+    def test_admin_can_delete_learning_module(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "moddeladm",
+                "email": "moddeladm@example.com",
+                "passwordHash": hash_password("ModDelAdm999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "moddeladm@example.com", "password": "ModDelAdm999!"},
+        )
+        created = self.client.post(
+            "/api/admin/modules",
+            json={
+                "moduleId": "delete-me-course",
+                "title": "Delete Me",
+                "description": "Temporary course for delete test.",
+                "status": "draft",
+                "sections": [
+                    {"sectionId": "intro", "title": "Intro", "content": "Hello.", "order": 0},
+                ],
+            },
+        )
+        self.assertEqual(created.status_code, 201)
+        deleted = self.client.delete("/api/admin/modules/delete-me-course")
+        self.assertEqual(deleted.status_code, 200)
+        body = deleted.get_json() or {}
+        self.assertTrue(body.get("deleted"))
+        self.assertIsNone(self.modules.find_one({"moduleId": "delete-me-course"}))
+        missing = self.client.delete("/api/admin/modules/delete-me-course")
+        self.assertEqual(missing.status_code, 404)
+
+    def test_admin_users_page_loads_for_admin(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "userspageadm",
+                "email": "userspageadm@example.com",
+                "passwordHash": hash_password("UsersPageAdm999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "userspageadm@example.com", "password": "UsersPageAdm999!"},
+        )
+        response = self.client.get("/admin/users")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Add user", response.data)
+        self.assertIn(b"admin-add-form", response.data)
+
+    def test_admin_student_analytics_page_loads_for_admin(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "analyticspageadm",
+                "email": "analyticspageadm@example.com",
+                "passwordHash": hash_password("AnalyticsAdm999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "analyticspageadm@example.com", "password": "AnalyticsAdm999!"},
+        )
+        response = self.client.get("/admin/student-analytics")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Student analytics", response.data)
+        self.assertIn(b"admin-analytics-diagram", response.data)
+
+        response_users = self.client.get("/admin/users")
+        self.assertEqual(response_users.status_code, 200)
+        self.assertIn(b"student-detail-dialog", response_users.data)
 
     def test_quiz_results_list_page_requires_authentication(self):
         response = self.client.get("/quiz-results", follow_redirects=False)
@@ -1028,7 +1551,7 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/dashboard/student")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"My dashboard", response.data)
-        self.assertIn(b"Your statistics", response.data)
+        self.assertIn(b"Your progress", response.data)
 
     def test_dashboard_admin_loads_for_admin_session(self):
         from app_core.user_service import hash_password
@@ -1048,6 +1571,121 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/dashboard/admin")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Admin dashboard", response.data)
+        self.assertIn(b"Add new course", response.data)
+        self.assertIn(b"/admin/learning-modules/new", response.data)
+
+    def test_admin_learning_module_new_page_loads_for_admin(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "newmodadmin",
+                "email": "newmodadmin@example.com",
+                "passwordHash": hash_password("NewMod999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "newmodadmin@example.com", "password": "NewMod999!"},
+        )
+        response = self.client.get("/admin/learning-modules/new")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Add new course", response.data)
+        self.assertIn(b"Create course", response.data)
+
+    def test_admin_can_create_module_via_api(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "modcreateadmin",
+                "email": "modcreateadmin@example.com",
+                "passwordHash": hash_password("ModCreate999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "modcreateadmin@example.com", "password": "ModCreate999!"},
+        )
+        response = self.client.post(
+            "/api/admin/modules",
+            json={
+                "moduleId": "new-course-alpha",
+                "title": "New Course Alpha",
+                "description": "A brand new course for students.",
+                "status": "active",
+                "isPublished": True,
+                "sections": [
+                    {
+                        "sectionId": "intro",
+                        "title": "Introduction",
+                        "content": "Welcome to the course.",
+                        "order": 0,
+                    }
+                ],
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        body = response.get_json() or {}
+        self.assertEqual(body.get("id"), "new-course-alpha")
+        self.assertTrue(body.get("isPublished"))
+        list_response = self.client.get("/api/admin/modules")
+        ids = {m.get("id") for m in (list_response.get_json() or {}).get("modules") or []}
+        self.assertIn("new-course-alpha", ids)
+
+    def test_created_active_course_appears_in_student_available_courses(self):
+        from app_core.user_service import hash_password
+
+        self.collection.insert_one(
+            {
+                "userName": "catalogadmin",
+                "email": "catalogadmin@example.com",
+                "passwordHash": hash_password("Catalog999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "catalogadmin@example.com", "password": "Catalog999!"},
+        )
+        create_response = self.client.post(
+            "/api/admin/modules",
+            json={
+                "moduleId": "student-visible-course",
+                "title": "Student Visible Course",
+                "description": "Should appear in the available courses catalog.",
+                "status": "active",
+                "sections": [
+                    {
+                        "sectionId": "intro",
+                        "title": "Intro",
+                        "content": "Welcome.",
+                        "order": 0,
+                    }
+                ],
+            },
+        )
+        self.assertEqual(create_response.status_code, 201)
+
+        self.client.post("/api/session/logout")
+        self.client.post(
+            "/api/users",
+            json={
+                "userName": "catalogstu",
+                "email": "catalogstu@example.com",
+                "password": "StrongPass123",
+            },
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "catalogstu@example.com", "password": "StrongPass123"},
+        )
+        catalog = self.client.get("/api/student/available-courses")
+        self.assertEqual(catalog.status_code, 200)
+        course_ids = {c.get("id") for c in (catalog.get_json() or {}).get("courses") or []}
+        self.assertIn("student-visible-course", course_ids)
 
     def test_dashboard_admin_loads_for_lecturer_session(self):
         from app_core.user_service import hash_password
