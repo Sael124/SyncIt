@@ -750,13 +750,7 @@ body.syncit-has-app-nav .syncit-admin-shell {
   width: 1.05rem;
   height: 1.05rem;
   flex-shrink: 0;
-  background-color: currentColor;
-  mask-size: contain;
-  mask-repeat: no-repeat;
-  mask-position: center;
-  -webkit-mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-position: center;
+  color: currentColor;
 }
 
 .nav-icon-home {
@@ -2032,11 +2026,29 @@ body.syncit.syncit-student-body {
 }
 
 .syncit-student-stat-card {
+  position: relative;
   background: var(--syncit-surface);
   border: 1px solid var(--syncit-border);
   border-radius: 12px;
   padding: 0.9rem 1rem;
   box-shadow: var(--syncit-shadow-stat-inset);
+}
+
+.syncit-student-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 0.65rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--syncit-accent) 13%, transparent);
+  color: var(--syncit-accent);
+}
+
+.syncit-student-stat-icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 .syncit-student-stat-value {
@@ -3137,6 +3149,28 @@ body.syncit.syncit-student-body {
 
 .syncit-student-progress-panel-head .syncit-student-section-title {
   margin: 0;
+}
+
+.syncit-student-progress-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.syncit-student-progress-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--syncit-accent) 14%, transparent);
+  color: var(--syncit-accent);
+}
+
+.syncit-student-progress-icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 .syncit-student-progress-panel .syncit-student-progress-label {

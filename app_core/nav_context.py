@@ -12,7 +12,7 @@ STUDENT_NAV = (
     ("student_dashboard", "Dashboard", "dashboard_student", "home"),
     ("student_modules", "My Learning", "student_learning_modules_page", "book"),
     ("student_courses", "Available courses", "student_available_courses_page", "search"),
-    ("student_quizzes", "Quiz results", "student_quiz_results_list_page", "chart"),
+    ("student_quizzes", "Quiz results", "student_quiz_results_list_page", "quiz"),
 )
 
 ADMIN_NAV = (

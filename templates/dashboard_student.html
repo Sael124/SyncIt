@@ -99,7 +99,18 @@
 
         <section class="syncit-student-progress-panel" aria-labelledby="progress-heading">
           <div class="syncit-student-progress-panel-head">
-            <h2 class="syncit-student-section-title" id="progress-heading">Your progress</h2>
+            <h2 class="syncit-student-section-title syncit-student-progress-title" id="progress-heading">
+              <span class="syncit-student-progress-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 19V5" />
+                  <path d="M4 19h16" />
+                  <path d="M8 16v-4" />
+                  <path d="M12 16V8" />
+                  <path d="M16 16v-7" />
+                </svg>
+              </span>
+              <span>Your progress</span>
+            </h2>
             <p class="syncit-student-progress-label"><span id="dash-progress-pct">0</span>% overall complete</p>
           </div>
           <div class="syncit-student-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="dash-progress-bar-wrap">
@@ -108,14 +119,6 @@
           <div class="syncit-student-stats syncit-student-stats--panel" id="dash-stats"></div>
         </section>
 
-        <section class="syncit-student-recent-panel" aria-labelledby="recent-modules-heading">
-          <div class="syncit-student-section-headrow">
-            <h2 class="syncit-student-section-title" id="recent-modules-heading">Recently accessed</h2>
-            <a class="syncit-student-section-link" href="{{ url_for('student_learning_modules_page') }}">All modules</a>
-          </div>
-          <p class="syncit-student-history-empty" id="dash-recent-empty">No recently accessed modules yet.</p>
-          <div class="syncit-student-modules syncit-student-recent-modules" id="dash-recent-modules" hidden></div>
-        </section>
       </div>
     </div>
 
@@ -159,22 +162,32 @@
 
         function renderStats(stats) {
           var items = [
-            { label: "Lessons completed", value: (stats || {}).lessonsCompleted || 0 },
-            { label: "Modules started", value: (stats || {}).modulesStarted || 0 },
-            { label: "Hours (total)", value: (stats || {}).hoursTotal || 0 },
-            { label: "Day streak", value: (stats || {}).streakDays || 0 }
+            { label: "Lessons completed", value: (stats || {}).lessonsCompleted || 0, icon: "check" },
+            { label: "Modules started", value: (stats || {}).modulesStarted || 0, icon: "book" },
+            { label: "Hours (total)", value: (stats || {}).hoursTotal || 0, icon: "clock" },
+            { label: "Day streak", value: (stats || {}).streakDays || 0, icon: "flame" }
           ];
           var root = document.getElementById("dash-stats");
           root.innerHTML = "";
           items.forEach(function (item) {
             var card = document.createElement("div");
             card.className = "syncit-student-stat-card";
+            var icon = document.createElement("span");
+            icon.className = "syncit-student-stat-icon";
+            icon.setAttribute("aria-hidden", "true");
+            icon.innerHTML = {
+              check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg>',
+              book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"></path><path d="M4 5.5v16"></path><path d="M8 7h8"></path></svg>',
+              clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+              flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c4 0 7-2.7 7-6.7 0-2.6-1.5-4.8-3.2-6.5-.8 2.1-2.3 3.2-3.8 3.6.8-2.9-.4-5.3-2.7-7.4C8.8 8.5 5 10.8 5 15.3 5 19.3 8 22 12 22z"></path></svg>'
+            }[item.icon] || "";
+            card.appendChild(icon);
             var v = document.createElement("p");
             v.className = "syncit-student-stat-value";
-            v.textContent = String(it.value);
+            v.textContent = String(item.value);
             var lbl = document.createElement("p");
             lbl.className = "syncit-student-stat-label";
-            lbl.textContent = it.label;
+            lbl.textContent = item.label;
             card.appendChild(v);
             card.appendChild(lbl);
             root.appendChild(card);
@@ -333,43 +346,11 @@
           });
         }
 
-        function renderRecentModules(mods) {
-          var root = document.getElementById("dash-recent-modules");
-          var empty = document.getElementById("dash-recent-empty");
-          root.innerHTML = "";
-          if (!mods || !mods.length) {
-            empty.hidden = false;
-            root.hidden = true;
-            return;
-          }
-          empty.hidden = true;
-          root.hidden = false;
-          mods.forEach(function (m) {
-            var card = document.createElement("article");
-            card.className = "syncit-student-module-card syncit-student-recent-card";
-            var link = document.createElement("a");
-            link.className = "syncit-student-module-link";
-            link.href = m.href || "#";
-            var title = document.createElement("h3");
-            title.className = "syncit-student-module-title";
-            title.textContent = m.title || m.moduleId || "";
-            var meta = document.createElement("p");
-            meta.className = "syncit-student-module-meta";
-            var when = m.accessedAt ? new Date(m.accessedAt) : null;
-            meta.textContent = when && !isNaN(when.getTime()) ? "Opened " + when.toLocaleString() : "Opened recently";
-            link.appendChild(title);
-            link.appendChild(meta);
-            card.appendChild(link);
-            root.appendChild(card);
-          });
-        }
-
         function applyHomeData(body) {
           var identity = document.getElementById("dash-display-name");
           if (identity) identity.textContent = body.displayName || "Student";
           renderStats(body.stats || {});
           renderResume(body.resume || {});
-          renderRecentModules(body.recentModules || []);
           var pct = Math.max(0, Math.min(100, parseInt(body.progressPercent, 10) || 0));
           document.getElementById("dash-progress-pct").textContent = String(pct);
           document.getElementById("dash-progress-fill").style.width = pct + "%";

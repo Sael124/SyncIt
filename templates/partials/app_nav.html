@@ -28,14 +28,18 @@
             <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
             <path d="M4 5.5v16" />
             <path d="M8 7h8" />
+            <path d="M8 11h6" />
           {% elif item.icon == 'search' %}
             <circle cx="11" cy="11" r="6.5" />
             <path d="M16 16l4.5 4.5" />
+          {% elif item.icon == 'quiz' %}
+            <path d="M7 4h10a2 2 0 0 1 2 2v14H5V6a2 2 0 0 1 2-2z" />
+            <path d="M8 9h8" />
+            <path d="M8 13h4" />
+            <path d="m14 15 1.5 1.5L18 13" />
           {% else %}
-            <rect x="4" y="4" width="7" height="7" rx="1" />
-            <rect x="13" y="4" width="7" height="7" rx="1" />
-            <rect x="4" y="13" width="7" height="7" rx="1" />
-            <rect x="13" y="13" width="7" height="7" rx="1" />
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v4l2.5 2.5" />
           {% endif %}
         </svg>
         <span>{{ item.label }}</span>
