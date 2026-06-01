@@ -1,4 +1,8 @@
-"""Build shared SyncIt navigation state for templates."""
+"""Build shared SyncIt navigation state for templates.
+
+BSPMT3-296: student and admin workspaces use dedicated HTML pages (not hash links
+on a single dashboard). ``STUDENT_NAV`` / ``ADMIN_NAV`` map nav labels to routes.
+"""
 
 from __future__ import annotations
 

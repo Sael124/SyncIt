@@ -33,7 +33,10 @@ Flask learning platform with role-based dashboards, module lessons, quizzes, and
    | Home | `http://127.0.0.1:8001/` |
    | Login | `http://127.0.0.1:8001/login` |
    | Register | `http://127.0.0.1:8001/join` |
-   | Student dashboard | `http://127.0.0.1:8001/dashboard/student` |
+   | Student dashboard (home) | `http://127.0.0.1:8001/dashboard/student` |
+   | My learning (all modules) | `http://127.0.0.1:8001/learning-modules` |
+   | Available courses | `http://127.0.0.1:8001/available-courses` |
+   | Quiz results | `http://127.0.0.1:8001/quiz-results` |
    | Admin dashboard (lecturers) | `http://127.0.0.1:8001/dashboard/admin` |
 
 On startup, `main.py` prints whether Atlas is reachable. If you see a MongoDB warning, fix `.env` and [Atlas Network Access](#mongodb-atlas-not-local) before testing login or quizzes.
