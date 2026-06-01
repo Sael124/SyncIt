@@ -2140,31 +2140,6 @@ def create_app(
         response = jsonify({"ok": True, "theme": theme})
         return _attach_theme_cookie(response, theme), 200
 
-    @app.route("/api/profile/theme", methods=["GET", "PUT"])
-    def api_profile_theme():
-        """BE: read / save the signed-in user's dark or light theme preference."""
-        email = _session_email()
-        if not email:
-            return jsonify({"error": "authentication required."}), 401
-
-        user, profile = _load_current_user_and_profile()
-        if user is None:
-            return jsonify({"error": "user not found."}), 404
-
-        if request.method == "GET":
-            theme = theme_from_profile(profile)
-            resp = make_response(jsonify({"theme": theme}), 200)
-            return _attach_theme_cookie(resp, theme)
-
-        payload = request.get_json(silent=True) or {}
-        _ensure_profiles_audit()
-        result = set_user_theme(profiles_coll, user.get("_id"), payload.get("theme"))
-        if not result["ok"]:
-            return jsonify({"error": result["error"]}), result["status"]
-        theme = result["theme"]
-        resp = make_response(jsonify({"ok": True, "theme": theme}), 200)
-        return _attach_theme_cookie(resp, theme)
-
     @app.route("/api/profile/photo", methods=["POST"])
     def api_profile_photo_upload():
         email = _session_email()

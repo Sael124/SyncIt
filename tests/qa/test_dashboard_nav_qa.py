@@ -91,6 +91,17 @@ class DashboardNavQaTests(unittest.TestCase):
         me = self.client.get("/api/session/me")
         self.assertEqual(me.status_code, 401)
 
+    def test_student_nav_uses_dedicated_routes_not_dashboard_hashes(self):
+        """BSPMT3-296: top nav links route to separate pages, not # fragments."""
+        self._seed_student()
+        page = self.client.get("/dashboard/student")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn('href="/learning-modules"', html)
+        self.assertIn('href="/available-courses"', html)
+        self.assertIn('href="/quiz-results"', html)
+        self.assertNotIn('href="/dashboard/student#', html)
+
     def test_student_learning_modules_page_has_nav_and_profile(self):
         self._seed_student()
         page = self.client.get("/learning-modules")
@@ -116,6 +127,7 @@ class DashboardNavQaTests(unittest.TestCase):
         self.assertIn('href="/available-courses"', html)
         self.assertIn('aria-current="page"', html)
         self.assertIn("Available courses", html)
+        self.assertIn('name="description"', html)
         self.assertIn("courses-search", html)
         self.assertIn("SYNCIT_COURSES_BOOTSTRAP", html)
         self.assertIn("/api/student/enrollments", html)

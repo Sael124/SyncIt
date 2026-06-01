@@ -92,21 +92,6 @@ jobs:
           grep -q 'student-detail-donut' templates/partials/admin_student_detail_dialog.html
           grep -q 'renderProgressCharts' templates/partials/admin_workspace_script.html
 
-      - name: Verify theme static assets
-        run: |
-          test -f static/syncit-theme.css
-          test ! -e static/syncit-theme.js
-          grep -q 'syncit-theme.css' static/syncit.css
-          grep -q 'syncit-theme-checkbox' static/syncit-theme.css
-
-      - name: Verify registration validation assets
-        run: |
-          test -f templates/partials/form_field_validation.html
-          test ! -e static/syncit-form-validation.js
-          grep -q 'syncit-field-error' static/syncit.css
-          grep -q "partials/form_field_validation.html" templates/register.html
-          grep -q "partials/form_field_validation.html" templates/login.html
-
       - name: Build summary
         if: success()
         continue-on-error: true

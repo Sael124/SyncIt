@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Browse enrolled courses, filter by progress, and continue learning on SyncIt."
+    />
     {% include 'partials/theme_head.html' %}
     <title>Learning modules — SyncIt</title>
     {% include 'partials/syncit_stylesheet.html' %}
@@ -20,7 +24,7 @@
       <div id="modules-main"{% if not modules_bootstrap %} hidden{% endif %}>
         {% set workspace_eyebrow = 'Learning workspace' %}
         {% set workspace_title = 'My learning' %}
-        {% set workspace_tagline = '' %}
+        {% set workspace_tagline = 'Browse courses, track progress, and continue where you left off.' %}
         {% include 'partials/workspace_header.html' %}
 
         <section class="syncit-workspace-panel syncit-student-section" aria-labelledby="modules-heading">
