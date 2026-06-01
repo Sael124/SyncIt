@@ -198,6 +198,7 @@ jobs:
 
       - name: Smoke check core routes
         run: |
+          smoke_body_grep() { curl -fsS "$1" | grep -q "$2"; }
           BASE="http://127.0.0.1:${PORT}"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/login")" = "200"
@@ -292,6 +293,7 @@ jobs:
           BASE="http://127.0.0.1:${PORT}"
           export BASE
           CJ="$(mktemp)"
+          LOGIN_JSON="$(mktemp)"
           EMAIL="smoke-progress@example.com"
           PASS="StrongPass123"
           curl -s -c "$CJ" -b "$CJ" -X POST "${BASE}/api/users" \
