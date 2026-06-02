@@ -1,0 +1,144 @@
+import os
+import unittest
+import uuid
+
+from pymongo.errors import PyMongoError
+
+import setup_sincit_db
+from app import create_app
+from app_core.db import MongoConnectionManager, USERS_COLLECTION, create_mongo_client
+
+
+class RbacApiIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.db_name = f"SincIt_api_integration_{uuid.uuid4().hex[:10]}"
+        cls.client = create_mongo_client(server_selection_timeout_ms=1500)
+        try:
+            cls.client.admin.command("ping")
+        except PyMongoError as exc:
+            cls.client.close()
+            raise unittest.SkipTest(f"MongoDB is not reachable for integration tests: {exc}")
+
+        cls.prev_db_name = os.environ.get("DATABASE_NAME")
+        os.environ["DATABASE_NAME"] = cls.db_name
+        setup_sincit_db.main()
+
+        cls.app = create_app(db_manager=MongoConnectionManager(db_name=cls.db_name))
+        cls.http = cls.app.test_client()
+        cls.db = cls.client[cls.db_name]
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.client.drop_database(cls.db_name)
+            cls.client.close()
+        finally:
+            if cls.prev_db_name is None:
+                os.environ.pop("DATABASE_NAME", None)
+            else:
+                os.environ["DATABASE_NAME"] = cls.prev_db_name
+
+    def _login_admin(self):
+        response = self.http.post(
+            "/api/session/login",
+            json={
+                "email": setup_sincit_db.DEFAULT_ADMIN_EMAIL,
+                "password": setup_sincit_db.DEFAULT_ADMIN_PASSWORD,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_registration_creates_student_account(self):
+        email = f"api-rbac-create-{uuid.uuid4().hex[:6]}@example.com"
+        response = self.http.post(
+            "/api/users",
+            json={"userName": "apirbaccreate", "email": email, "password": "StrongPass123"},
+        )
+        self.assertEqual(response.status_code, 201)
+
+        user = self.db[USERS_COLLECTION].find_one({"email": email})
+        self.assertIsNotNone(user)
+        self.assertEqual(user.get("role"), "student")
+
+    def test_admin_update_user_role_updates_account(self):
+        email = f"api-rbac-update-{uuid.uuid4().hex[:6]}@example.com"
+        created = self.http.post(
+            "/api/users",
+            json={"userName": "apirbacupdate", "email": email, "password": "StrongPass123"},
+        )
+        self.assertEqual(created.status_code, 201)
+        user = self.db[USERS_COLLECTION].find_one({"email": email})
+        self.assertIsNotNone(user)
+
+        self._login_admin()
+        updated = self.http.put(f"/api/users/{str(user['_id'])}", json={"role": "admin"})
+        self.assertEqual(updated.status_code, 200)
+
+        refreshed = self.db[USERS_COLLECTION].find_one({"_id": user["_id"]})
+        self.assertEqual(refreshed.get("role"), "admin")
+
+    def test_admin_delete_user_removes_account(self):
+        email = f"api-rbac-delete-{uuid.uuid4().hex[:6]}@example.com"
+        created = self.http.post(
+            "/api/users",
+            json={"userName": "apirbacdelete", "email": email, "password": "StrongPass123"},
+        )
+        self.assertEqual(created.status_code, 201)
+        user = self.db[USERS_COLLECTION].find_one({"email": email})
+        self.assertIsNotNone(user)
+
+        self._login_admin()
+        deleted = self.http.delete(f"/api/users/{str(user['_id'])}")
+        self.assertEqual(deleted.status_code, 200)
+
+        self.assertIsNone(self.db[USERS_COLLECTION].find_one({"_id": user["_id"]}))
+
+    def test_admin_post_rejects_duplicate_email_in_real_db_flow(self):
+        self._login_admin()
+        email = f"api-rbac-dup-{uuid.uuid4().hex[:6]}@example.com"
+        first = self.http.post(
+            "/api/admin/users",
+            json={
+                "email": email,
+                "name": "Dup One",
+                "role": "student",
+                "password": "StrongPass123",
+            },
+        )
+        self.assertEqual(first.status_code, 201)
+        second = self.http.post(
+            "/api/admin/users",
+            json={
+                "email": email,
+                "name": "Dup Two",
+                "role": "student",
+                "password": "StrongPass123",
+            },
+        )
+        self.assertEqual(second.status_code, 409)
+
+    def test_admin_update_rejects_invalid_role_in_real_db_flow(self):
+        email = f"api-rbac-badrole-{uuid.uuid4().hex[:6]}@example.com"
+        created = self.http.post(
+            "/api/users",
+            json={"userName": "apibadrole", "email": email, "password": "StrongPass123"},
+        )
+        self.assertEqual(created.status_code, 201)
+        user = self.db[USERS_COLLECTION].find_one({"email": email})
+        self.assertIsNotNone(user)
+
+        self._login_admin()
+        updated = self.http.put(f"/api/users/{str(user['_id'])}", json={"role": "teacher"})
+        self.assertEqual(updated.status_code, 400)
+
+    def test_admin_cannot_delete_own_account_in_real_db_flow(self):
+        self._login_admin()
+        admin_user = self.db[USERS_COLLECTION].find_one({"email": setup_sincit_db.DEFAULT_ADMIN_EMAIL})
+        self.assertIsNotNone(admin_user)
+        deleted = self.http.delete(f"/api/users/{str(admin_user['_id'])}")
+        self.assertEqual(deleted.status_code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

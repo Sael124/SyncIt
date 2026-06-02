@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Discover courses you can enroll in and track enrollment status on SyncIt."
+    />
+    {% include 'partials/theme_head.html' %}
+    <title>Available courses — SyncIt</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+    {% include 'partials/student_courses_bootstrap_script.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-student-shell syncit-student-shell--hub">
+      <p class="syncit-dash-loading" id="courses-loading" role="status"{% if courses_bootstrap %} hidden{% endif %}>Loading available courses…</p>
+      <div class="syncit-dash-error-box" id="courses-error" hidden>
+        <p class="syncit-admin-users-error" id="courses-error-msg" role="alert"></p>
+        <button type="button" class="syncit-admin-btn-secondary" id="courses-retry">Try again</button>
+      </div>
+
+      <div id="courses-main"{% if not courses_bootstrap %} hidden{% endif %}>
+        {% set workspace_eyebrow = 'Learning workspace' %}
+        {% set workspace_title = 'Available courses' %}
+        {% set workspace_tagline = 'Find new courses and manage your enrollment requests.' %}
+        {% include 'partials/workspace_header.html' %}
+
+        <section class="syncit-workspace-panel syncit-student-section" aria-labelledby="courses-heading">
+          <h2 class="syncit-student-section-title" id="courses-heading">Course catalog</h2>
+          <div class="syncit-module-toolbar" id="courses-toolbar">
+            <label class="syncit-module-search-wrap">
+              <span class="visually-hidden">Search courses</span>
+              <input
+                type="search"
+                class="syncit-module-search-input"
+                id="courses-search"
+                placeholder="Search by course name or topic…"
+                autocomplete="off"
+              />
+            </label>
+          </div>
+          <p class="syncit-admin-users-error" id="courses-global-error" role="alert" hidden></p>
+          <p class="syncit-student-history-empty" id="courses-empty" role="status" hidden>
+            No courses match your search. Try another name.
+          </p>
+          <div class="syncit-student-modules" id="courses-list"></div>
+        </section>
+      </div>
+    </div>
+
+
+    <script>
+      (function () {
+        var coursesUrl = {{ url_for("api_student_available_courses") | tojson }};
+        var enrollUrl = {{ url_for("api_student_enrollments") | tojson }};
+        var myLearningUrl = {{ url_for("student_learning_modules_page") | tojson }};
+        var adminDashUrl = {{ url_for("dashboard_admin") | tojson }};
+        var loginPageUrl = {{ url_for("login_page") | tojson }};
+
+        var elLoading = document.getElementById("courses-loading");
+        var elError = document.getElementById("courses-error");
+        var elErrorMsg = document.getElementById("courses-error-msg");
+        var elMain = document.getElementById("courses-main");
+        var elList = document.getElementById("courses-list");
+        var elEmpty = document.getElementById("courses-empty");
+        var elSearch = document.getElementById("courses-search");
+        var elGlobalErr = document.getElementById("courses-global-error");
+        var allCourses = [];
+        var searchQuery = "";
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (e) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function setGlobalError(msg) {
+          elGlobalErr.textContent = msg || "";
+          elGlobalErr.hidden = !msg;
+        }
+
+        function courseMatchesSearch(course) {
+          var q = (searchQuery || "").trim().toLowerCase();
+          if (!q) return true;
+          var title = (course.title || "").toLowerCase();
+          var desc = (course.description || "").toLowerCase();
+          var id = (course.id || "").toLowerCase();
+          return title.indexOf(q) !== -1 || desc.indexOf(q) !== -1 || id.indexOf(q) !== -1;
+        }
+
+        function filteredCourses() {
+          return (allCourses || []).filter(courseMatchesSearch);
+        }
+
+        function renderCourses(courses) {
+          elList.innerHTML = "";
+          if (!courses.length) {
+            elEmpty.hidden = false;
+            elList.hidden = true;
+            return;
+          }
+          elEmpty.hidden = true;
+          elList.hidden = false;
+          courses.forEach(function (course) {
+            var card = document.createElement("article");
+            card.className = "syncit-student-module-card syncit-course-card";
+            if ((course.status || "") === "soon") {
+              card.classList.add("syncit-student-module-card--soon");
+            }
+            var h = document.createElement("h3");
+            h.className = "syncit-student-module-title";
+            h.textContent = course.title || course.id || "";
+            var p = document.createElement("p");
+            p.className = "syncit-student-module-desc";
+            p.textContent = course.description || "";
+            card.appendChild(h);
+            card.appendChild(p);
+
+            var actions = document.createElement("div");
+            actions.className = "syncit-course-card-actions";
+
+            if (course.enrolled) {
+              var enrolledBadge = document.createElement("span");
+              enrolledBadge.className = "syncit-course-badge syncit-course-badge--enrolled";
+              enrolledBadge.textContent = "Enrolled";
+              actions.appendChild(enrolledBadge);
+              if (course.href) {
+                var openBtn = document.createElement("a");
+                openBtn.className = "syncit-admin-btn-secondary";
+                openBtn.href = course.href;
+                openBtn.textContent = "Open course";
+                actions.appendChild(openBtn);
+              }
+            } else if (course.requestStatus === "pending") {
+              var pendingBadge = document.createElement("span");
+              pendingBadge.className = "syncit-course-badge syncit-course-badge--pending";
+              pendingBadge.textContent = "Approval pending";
+              actions.appendChild(pendingBadge);
+            } else if (course.requestStatus === "rejected") {
+              var rejectedBadge = document.createElement("span");
+              rejectedBadge.className = "syncit-course-badge syncit-course-badge--rejected";
+              rejectedBadge.textContent = "Request declined";
+              actions.appendChild(rejectedBadge);
+            } else if ((course.status || "") === "soon") {
+              var soonBadge = document.createElement("span");
+              soonBadge.className = "syncit-course-badge syncit-course-badge--soon";
+              soonBadge.textContent = "Coming soon";
+              actions.appendChild(soonBadge);
+            } else if (course.canRequestEnroll) {
+              var requestBtn = document.createElement("button");
+              requestBtn.type = "button";
+              requestBtn.className = "syncit-register-submit syncit-admin-btn-inline syncit-course-enroll-btn";
+              requestBtn.textContent = "Request access";
+              requestBtn.addEventListener("click", function () {
+                requestCourseAccess(course, requestBtn);
+              });
+              actions.appendChild(requestBtn);
+            }
+
+            card.appendChild(actions);
+            elList.appendChild(card);
+          });
+        }
+
+        function applySearchAndRender() {
+          var visible = filteredCourses();
+          renderCourses(visible);
+        }
+
+        function requestCourseAccess(course, button) {
+          if (!course || !course.id || button.disabled) return;
+          setGlobalError("");
+          button.disabled = true;
+          button.textContent = "Sending request…";
+          fetch(enrollUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ moduleId: course.id }),
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                button.disabled = false;
+                button.textContent = "Request access";
+                setGlobalError((o.body && o.body.error) || "Could not request access to this course.");
+                return;
+              }
+              var body = o.body || {};
+              if (body.alreadyEnrolled || body.requestStatus === "approved") {
+                course.enrolled = true;
+                course.canRequestEnroll = false;
+                course.href = body.href || course.href || "";
+              } else {
+                course.requestStatus = "pending";
+                course.canRequestEnroll = false;
+              }
+              applySearchAndRender();
+              setGlobalError("");
+            })
+            .catch(function () {
+              button.disabled = false;
+              button.textContent = "Request access";
+              setGlobalError("Network error while requesting access.");
+            });
+        }
+
+        function applyCoursesData(body) {
+          allCourses = ((body || {}).courses) || [];
+          searchQuery = "";
+          if (elSearch) elSearch.value = "";
+          applySearchAndRender();
+          elMain.hidden = false;
+        }
+
+        function showError(msg) {
+          elLoading.hidden = true;
+          elErrorMsg.textContent = msg || "Could not load courses.";
+          elError.hidden = false;
+          elMain.hidden = true;
+        }
+
+        function loadCourses() {
+          elError.hidden = true;
+          setGlobalError("");
+          if (window.SYNCIT_COURSES_BOOTSTRAP) {
+            applyCoursesData(window.SYNCIT_COURSES_BOOTSTRAP);
+            elLoading.hidden = true;
+            return;
+          }
+          elLoading.hidden = false;
+          elMain.hidden = true;
+
+          fetch(coursesUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              elLoading.hidden = true;
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginPageUrl + "?reason=session");
+                  return;
+                }
+                if (o.status === 403) {
+                  window.location.assign(adminDashUrl);
+                  return;
+                }
+                showError((o.body && o.body.error) || "Could not load courses.");
+                return;
+              }
+              applyCoursesData(o.body || {});
+            })
+            .catch(function () {
+              elLoading.hidden = true;
+              showError("Network error while loading courses.");
+            });
+        }
+
+        if (elSearch && !elSearch.__bound) {
+          elSearch.__bound = true;
+          elSearch.addEventListener("input", function () {
+            searchQuery = elSearch.value || "";
+            applySearchAndRender();
+          });
+        }
+
+        document.getElementById("courses-retry").addEventListener("click", loadCourses);
+        loadCourses();
+      })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

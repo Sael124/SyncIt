@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>Log in — SyncIt</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui">
+    {% with fixed=true %}{% include 'partials/theme_toggle.html' %}{% endwith %}
+    <div class="syncit-register-wrap">
+      <header class="syncit-register-header" aria-label="SyncIt">
+        <p class="syncit-register-logo">SYNCIT</p>
+        <h1 class="syncit-register-title">Log in</h1>
+        <p class="syncit-register-lead">Sign in with your @gmail.com address and password.</p>
+        <p id="session-notice" class="syncit-register-hint" hidden></p>
+      </header>
+
+      <main class="syncit-card syncit-register-card">
+        <form class="syncit-login-form" novalidate>
+          <label class="syncit-register-label" for="login-email">
+            Gmail address
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              autocomplete="username"
+              inputmode="email"
+              required
+              aria-describedby="login-email-error"
+            />
+            <span class="syncit-field-error" id="login-email-error" role="alert" hidden></span>
+          </label>
+
+          <label class="syncit-register-label" for="login-password">
+            Password
+            <span class="syncit-password-field">
+              <input
+                id="login-password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required
+                aria-describedby="login-password-error"
+              />
+              <button
+                type="button"
+                class="syncit-password-toggle"
+                id="login-password-toggle"
+                aria-label="Show password"
+                aria-pressed="false"
+                aria-controls="login-password"
+              >
+                <svg class="syncit-eye-icon syncit-eye-icon--show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg class="syncit-eye-icon syncit-eye-icon--hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+              </button>
+            </span>
+            <span class="syncit-field-error" id="login-password-error" role="alert" hidden></span>
+          </label>
+
+          <label class="syncit-remember-me" for="login-remember-me">
+            <input id="login-remember-me" name="rememberMe" type="checkbox" />
+            <span>Keep me signed in</span>
+          </label>
+
+          <div class="syncit-login-links">
+            <a class="syncit-register-home" href="{{ url_for('forgot_password_page') }}">Forgot password?</a>
+          </div>
+
+          <button type="submit" class="syncit-register-submit">Sign in</button>
+          <div class="error" role="alert" aria-live="polite"></div>
+        </form>
+
+        <p class="syncit-register-footer">
+          <a class="syncit-register-home" href="{{ url_for('index') }}">Back to home</a>
+          <span class="syncit-welcome-sep"> · </span>
+          <a class="syncit-register-home" href="{{ url_for('join_page') }}">Register</a>
+        </p>
+      </main>
+    </div>
+
+    {% include 'partials/form_field_validation.html' %}
+    <script>
+      (function () {
+        var V = window.SyncItFormValidation;
+        var loginUrl = {{ url_for("session_login") | tojson }};
+        var loginStorageKey = "syncit_remember_login";
+        var sp = new URLSearchParams(window.location.search || "");
+        var notice = document.getElementById("session-notice");
+        var form = document.querySelector(".syncit-login-form");
+        var emailInput = document.getElementById("login-email");
+        var passwordInput = document.getElementById("login-password");
+        var rememberInput = document.getElementById("login-remember-me");
+        var emailError = document.getElementById("login-email-error");
+        var passwordError = document.getElementById("login-password-error");
+        var passwordToggle = document.getElementById("login-password-toggle");
+        var submitBtn = form.querySelector(".syncit-register-submit");
+        var errorBox = form.querySelector(".error");
+
+        function readSavedLogin() {
+          try {
+            var raw = localStorage.getItem(loginStorageKey);
+            if (!raw) return {};
+            var parsed = JSON.parse(raw);
+            return parsed && typeof parsed === "object" ? parsed : {};
+          } catch (err) {
+            return {};
+          }
+        }
+
+        function writeSavedLogin(email, rememberMe) {
+          try {
+            if (!rememberMe) {
+              localStorage.removeItem(loginStorageKey);
+              return;
+            }
+            localStorage.setItem(
+              loginStorageKey,
+              JSON.stringify({
+                email: String(email || "").trim(),
+                rememberMe: true,
+                lastLoginAt: new Date().toISOString(),
+              })
+            );
+          } catch (err) {}
+        }
+
+        if (notice) {
+          if (sp.get("registered") === "1") {
+            notice.textContent = "Account created successfully. Sign in with your Gmail and password.";
+            notice.hidden = false;
+          } else if (sp.get("reason") === "session") {
+            notice.textContent = "Your session expired or you were signed out. Please sign in again.";
+            notice.hidden = false;
+          } else if (sp.get("reset") === "1") {
+            notice.textContent = "Password reset complete. Sign in with your new password.";
+            notice.hidden = false;
+          }
+        }
+
+        var savedLogin = readSavedLogin();
+        emailInput.value = (sp.get("email") || String(savedLogin.email || "").trim()).trim();
+        rememberInput.checked = !!savedLogin.rememberMe;
+
+        V.bindField(emailInput, emailError, V.validateGmail, V.validateGmailLive);
+        V.bindField(passwordInput, passwordError, function (value) {
+          return value ? null : V.MSG.passwordRequired;
+        });
+
+        if (passwordToggle) {
+          passwordToggle.addEventListener("click", function () {
+            var show = passwordInput.type === "password";
+            passwordInput.type = show ? "text" : "password";
+            passwordToggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+            passwordToggle.setAttribute("aria-pressed", show ? "true" : "false");
+          });
+        }
+
+        function showError(message) {
+          errorBox.textContent = message || "";
+          errorBox.classList.toggle("visible", !!message);
+        }
+
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          showError("");
+          var emailErr = V.validateGmail(emailInput.value);
+          var passwordErr = passwordInput.value ? null : V.MSG.passwordRequired;
+          V.setFieldError(emailInput, emailError, emailErr);
+          V.setFieldError(passwordInput, passwordError, passwordErr);
+          if (emailErr || passwordErr) {
+            showError(emailErr || passwordErr);
+            return;
+          }
+
+          var rememberMe = !!rememberInput.checked;
+          submitBtn.disabled = true;
+          fetch(loginUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({
+              email: emailInput.value.trim(),
+              password: passwordInput.value,
+              rememberMe: rememberMe,
+            }),
+          })
+            .then(function (res) {
+              return res.text().then(function (text) {
+                var body = {};
+                if (text) {
+                  try {
+                    body = JSON.parse(text);
+                  } catch (err) {
+                    body = {};
+                  }
+                }
+                return { ok: res.ok, body: body };
+              });
+            })
+            .then(function (result) {
+              if (!result.ok) {
+                showError((result.body && result.body.error) || "Sign-in failed.");
+                return;
+              }
+              writeSavedLogin(emailInput.value, rememberMe);
+              if (result.body && result.body.theme && window.SyncItTheme) {
+                window.SyncItTheme.applyTheme(result.body.theme, { skipServer: true });
+              }
+              window.location.assign((result.body && result.body.redirect) || {{ url_for("dashboard_student") | tojson }});
+            })
+            .catch(function () {
+              showError("Could not reach the server. Is python3 main.py running?");
+            })
+            .finally(function () {
+              submitBtn.disabled = false;
+            });
+        });
+      })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

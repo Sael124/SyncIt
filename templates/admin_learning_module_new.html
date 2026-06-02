@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>Add new course — SyncIt Admin</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-admin-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-admin-shell syncit-admin-shell--hub">
+      {% set workspace_eyebrow = 'Admin workspace' %}
+      {% set workspace_back_href = url_for('dashboard_admin') %}
+      {% set workspace_back_label = 'Back to admin dashboard' %}
+      {% set workspace_title = 'Add new course' %}
+      {% set workspace_title_class = 'syncit-admin-h1' %}
+      {% set workspace_tagline = '' %}
+      {% set workspace_tagline_class = 'syncit-admin-tagline' %}
+      {% include 'partials/workspace_header.html' %}
+
+      <section class="syncit-workspace-panel syncit-admin-users" aria-labelledby="admin-module-new-heading">
+        <h2 class="syncit-admin-users-title" id="admin-module-new-heading">Course details</h2>
+        <form class="syncit-admin-dialog-inner" id="admin-module-new-form" novalidate>
+          <label class="syncit-admin-field">
+            <span class="syncit-admin-field-label">Course ID</span>
+            <input id="new-module-id" type="text" required placeholder="e.g. cloud-security-basics" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" />
+            <span class="syncit-admin-field-hint">Lowercase letters, numbers, and hyphens only.</span>
+          </label>
+          <label class="syncit-admin-field">
+            <span class="syncit-admin-field-label">Title</span>
+            <input id="new-module-title" type="text" required />
+          </label>
+          <label class="syncit-admin-field">
+            <span class="syncit-admin-field-label">Description</span>
+            <textarea id="new-module-description" rows="3" required></textarea>
+          </label>
+          <label class="syncit-admin-field">
+            <span class="syncit-admin-field-label">Status</span>
+            <select id="new-module-status" required>
+              <option value="draft" selected>Draft</option>
+              <option value="active">Active</option>
+              <option value="soon">Coming soon</option>
+              <option value="archived">Archived</option>
+            </select>
+            <span class="syncit-admin-field-hint">Set to Active to list the course in Available courses. Students can enroll in active courses.</span>
+          </label>
+          <div class="syncit-admin-module-sections-head">
+            <h2 class="syncit-admin-student-detail-heading">Sections</h2>
+            <button type="button" class="syncit-admin-btn-secondary" id="new-module-add-section">Add section</button>
+          </div>
+          <div id="new-module-sections" class="syncit-admin-module-sections"></div>
+          <p class="syncit-admin-field-error" id="admin-module-new-error" role="alert" hidden></p>
+          <p class="syncit-admin-success" id="admin-module-new-success" role="status" hidden>Course created.</p>
+          <div class="syncit-admin-dialog-actions">
+            <a class="syncit-admin-btn-secondary" href="{{ url_for('dashboard_admin') }}">Cancel</a>
+            <button type="submit" class="syncit-register-submit syncit-admin-btn-inline" id="admin-module-new-save">Create course</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <script>
+      (function () {
+        var modulesCreateUrl = {{ url_for("api_admin_modules") | tojson }};
+        var editUrlTemplate = {{ url_for("admin_learning_module_edit_page", module_id="__MODULE_ID__") | tojson }};
+        var modulesListUrl = {{ url_for("admin_learning_modules_page") | tojson }};
+        var loginUrl = {{ url_for("login_page") | tojson }};
+        var studentDashUrl = {{ url_for("dashboard_student") | tojson }};
+
+        var createForm = document.getElementById("admin-module-new-form");
+        var createErr = document.getElementById("admin-module-new-error");
+        var createSuccess = document.getElementById("admin-module-new-success");
+        var sectionsRoot = document.getElementById("new-module-sections");
+        var statusEl = document.getElementById("new-module-status");
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (e) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function setError(msg) {
+          createErr.textContent = msg || "";
+          createErr.hidden = !msg;
+        }
+
+        function sectionRowTemplate(section, index) {
+          var wrap = document.createElement("div");
+          wrap.className = "syncit-admin-module-section-row";
+          wrap.dataset.index = String(index);
+          wrap.innerHTML =
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Section ID</span>' +
+            '<input type="text" class="edit-section-id" required /></label>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Title</span>' +
+            '<input type="text" class="edit-section-title" required /></label>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Content</span>' +
+            '<textarea class="edit-section-content" rows="4" required></textarea></label>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Order</span>' +
+            '<input type="number" class="edit-section-order" min="0" step="1" required /></label>' +
+            '<button type="button" class="syncit-admin-btn-danger syncit-admin-btn-table edit-section-remove">Remove</button>';
+          wrap.querySelector(".edit-section-id").value = section.id || section.sectionId || "";
+          wrap.querySelector(".edit-section-title").value = section.title || "";
+          wrap.querySelector(".edit-section-content").value = section.content || "";
+          wrap.querySelector(".edit-section-order").value =
+            section.order != null ? String(section.order) : String(index);
+          wrap.querySelector(".edit-section-remove").addEventListener("click", function () {
+            wrap.remove();
+          });
+          return wrap;
+        }
+
+        function collectSectionsFromForm() {
+          var rows = sectionsRoot.querySelectorAll(".syncit-admin-module-section-row");
+          var sections = [];
+          rows.forEach(function (row, idx) {
+            sections.push({
+              sectionId: (row.querySelector(".edit-section-id").value || "").trim(),
+              title: (row.querySelector(".edit-section-title").value || "").trim(),
+              content: (row.querySelector(".edit-section-content").value || "").trim(),
+              order: parseInt(row.querySelector(".edit-section-order").value, 10) || idx,
+            });
+          });
+          return sections;
+        }
+
+        document.getElementById("new-module-add-section").addEventListener("click", function () {
+          var idx = sectionsRoot.querySelectorAll(".syncit-admin-module-section-row").length;
+          sectionsRoot.appendChild(sectionRowTemplate({ id: "", title: "", content: "", order: idx }, idx));
+        });
+
+        sectionsRoot.appendChild(
+          sectionRowTemplate(
+            {
+              id: "intro",
+              title: "Introduction",
+              content: "Add your first lesson content here.",
+              order: 0,
+            },
+            0,
+          ),
+        );
+
+        createForm.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          setError("");
+          createSuccess.hidden = true;
+          var moduleId = (document.getElementById("new-module-id").value || "").trim().toLowerCase();
+          if (!moduleId) {
+            setError("Course ID is required.");
+            return;
+          }
+          var sections = collectSectionsFromForm();
+          if (!sections.length) {
+            setError("At least one section is required.");
+            return;
+          }
+          var status = (statusEl.value || "draft").toLowerCase();
+          var payload = {
+            moduleId: moduleId,
+            title: document.getElementById("new-module-title").value.trim(),
+            description: document.getElementById("new-module-description").value.trim(),
+            status: status,
+            sections: sections,
+          };
+          fetch(modulesCreateUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                if (o.status === 403) {
+                  window.location.assign(studentDashUrl);
+                  return;
+                }
+                setError((o.body && o.body.error) || "Could not create course.");
+                return;
+              }
+              createSuccess.hidden = false;
+              var createdId = (o.body && o.body.id) || moduleId;
+              window.setTimeout(function () {
+                window.location.assign(
+                  editUrlTemplate.replace("__MODULE_ID__", encodeURIComponent(createdId)),
+                );
+              }, 600);
+            })
+            .catch(function () {
+              setError("Network error while creating course.");
+            });
+        });
+      })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

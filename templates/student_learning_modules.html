@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Browse enrolled courses, filter by progress, and continue learning on SyncIt."
+    />
+    {% include 'partials/theme_head.html' %}
+    <title>Learning modules — SyncIt</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+    {% include 'partials/student_modules_bootstrap_script.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-student-shell syncit-student-shell--hub">
+      <p class="syncit-dash-loading" id="modules-loading" role="status"{% if modules_bootstrap %} hidden{% endif %}>Loading learning modules…</p>
+      <div class="syncit-dash-error-box" id="modules-error" hidden>
+        <p class="syncit-admin-users-error" id="modules-error-msg" role="alert"></p>
+        <button type="button" class="syncit-admin-btn-secondary" id="modules-retry">Try again</button>
+      </div>
+
+      <div id="modules-main"{% if not modules_bootstrap %} hidden{% endif %}>
+        {% set workspace_eyebrow = 'Learning workspace' %}
+        {% set workspace_title = 'My learning' %}
+        {% set workspace_tagline = 'Browse courses, track progress, and continue where you left off.' %}
+        {% include 'partials/workspace_header.html' %}
+
+        <section class="syncit-workspace-panel syncit-student-section" aria-labelledby="modules-heading">
+          <h2 class="syncit-student-section-title" id="modules-heading">All modules</h2>
+          <div class="syncit-module-toolbar" id="dash-module-toolbar" hidden>
+            <label class="syncit-module-search-wrap">
+              <span class="visually-hidden">Search modules</span>
+              <input
+                type="search"
+                class="syncit-module-search-input"
+                id="dash-module-search"
+                placeholder="Search courses, modules, or topics…"
+                autocomplete="off"
+              />
+            </label>
+            <div class="syncit-module-filters" id="dash-module-filters" role="tablist" aria-label="Filter modules">
+              <button type="button" class="syncit-module-filter-btn is-active" data-filter="all" role="tab" aria-selected="true">
+                All Courses
+              </button>
+              <button type="button" class="syncit-module-filter-btn" data-filter="in_progress" role="tab" aria-selected="false">
+                In Progress
+              </button>
+              <button type="button" class="syncit-module-filter-btn" data-filter="completed" role="tab" aria-selected="false">
+                Completed
+              </button>
+              <button type="button" class="syncit-module-filter-btn" data-filter="recommended" role="tab" aria-selected="false">
+                Recommended
+              </button>
+            </div>
+          </div>
+          <p class="syncit-student-history-empty" id="dash-modules-empty" role="status" hidden>
+            No enrolled courses yet.
+            <a class="syncit-student-section-link" href="{{ url_for('student_available_courses_page') }}">Browse available courses</a>
+          </p>
+          <div class="syncit-student-modules" id="dash-modules"></div>
+        </section>
+      </div>
+    </div>
+
+
+    <script>
+      (function () {
+        var modulesUrl = {{ url_for("api_student_modules") | tojson }};
+        var adminDashUrl = {{ url_for("dashboard_admin") | tojson }};
+        var loginPageUrl = {{ url_for("login_page") | tojson }};
+
+        var elLoading = document.getElementById("modules-loading");
+        var elError = document.getElementById("modules-error");
+        var elErrorMsg = document.getElementById("modules-error-msg");
+        var elMain = document.getElementById("modules-main");
+        var allModules = [];
+        var activeModuleFilter = "all";
+        var moduleSearchQuery = "";
+        var elModuleToolbar = document.getElementById("dash-module-toolbar");
+        var elModuleSearch = document.getElementById("dash-module-search");
+        var elModuleFilters = document.getElementById("dash-module-filters");
+        var elModulesEmpty = document.getElementById("dash-modules-empty");
+        var elModulesRoot = document.getElementById("dash-modules");
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (e) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function moduleMatchesFilter(m) {
+          var st = (m.progressStatus || "").toLowerCase();
+          if (activeModuleFilter === "all") return true;
+          if (activeModuleFilter === "in_progress") return st === "in_progress";
+          if (activeModuleFilter === "completed") return st === "completed";
+          if (activeModuleFilter === "recommended") return st === "not_started";
+          return true;
+        }
+
+        function moduleMatchesSearch(m) {
+          var q = (moduleSearchQuery || "").trim().toLowerCase();
+          if (!q) return true;
+          var title = (m.title || "").toLowerCase();
+          var desc = (m.description || "").toLowerCase();
+          var id = (m.id || "").toLowerCase();
+          return title.indexOf(q) !== -1 || desc.indexOf(q) !== -1 || id.indexOf(q) !== -1;
+        }
+
+        function filteredModulesList() {
+          return (allModules || []).filter(function (m) {
+            return moduleMatchesFilter(m) && moduleMatchesSearch(m);
+          });
+        }
+
+        function applyModuleFiltersAndRender() {
+          var visible = filteredModulesList();
+          renderModules(visible);
+          if (elModulesEmpty) {
+            elModulesEmpty.hidden = visible.length > 0;
+            if (!visible.length && allModules.length) {
+              elModulesEmpty.textContent =
+                "No modules match this filter. Try another filter or clear your search.";
+            } else if (!visible.length) {
+              elModulesEmpty.innerHTML =
+                'No enrolled courses yet. <a class="syncit-student-section-link" href="{{ url_for("student_available_courses_page") }}">Browse available courses</a>';
+            }
+          }
+          if (elModulesRoot) elModulesRoot.hidden = visible.length === 0;
+        }
+
+        function setActiveModuleFilter(next) {
+          activeModuleFilter = next || "all";
+          if (!elModuleFilters) return;
+          var buttons = elModuleFilters.querySelectorAll(".syncit-module-filter-btn");
+          buttons.forEach(function (btn) {
+            var on = (btn.getAttribute("data-filter") || "") === activeModuleFilter;
+            btn.classList.toggle("is-active", on);
+            btn.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          applyModuleFiltersAndRender();
+        }
+
+        function initModuleToolbar() {
+          if (!elModuleToolbar) return;
+          elModuleToolbar.hidden = false;
+          if (elModuleSearch && !elModuleSearch.__bound) {
+            elModuleSearch.__bound = true;
+            elModuleSearch.addEventListener("input", function () {
+              moduleSearchQuery = elModuleSearch.value || "";
+              applyModuleFiltersAndRender();
+            });
+          }
+          if (elModuleFilters && !elModuleFilters.__bound) {
+            elModuleFilters.__bound = true;
+            elModuleFilters.addEventListener("click", function (ev) {
+              var btn = ev.target.closest(".syncit-module-filter-btn");
+              if (!btn) return;
+              setActiveModuleFilter(btn.getAttribute("data-filter") || "all");
+            });
+          }
+        }
+
+        function renderModules(mods) {
+          var root = elModulesRoot;
+          if (!root) return;
+          root.innerHTML = "";
+          (mods || []).forEach(function (m) {
+            var card = document.createElement("article");
+            card.className = "syncit-student-module-card";
+            if ((m.status || "") === "soon") {
+              card.classList.add("syncit-student-module-card--soon");
+            }
+            var h = document.createElement("h3");
+            h.className = "syncit-student-module-title";
+            h.textContent = m.title || "";
+            var p = document.createElement("p");
+            p.className = "syncit-student-module-desc";
+            p.textContent = m.description || "";
+            var meta = document.createElement("p");
+            meta.className = "syncit-student-module-meta";
+            if ((m.status || "") === "soon") {
+              meta.textContent = "Coming soon";
+            } else {
+              meta.textContent = "Open module";
+            }
+            if ((m.status || "") === "soon") {
+              card.appendChild(h);
+              card.appendChild(p);
+              card.appendChild(meta);
+            } else {
+              var a = document.createElement("a");
+              a.className = "syncit-student-module-link";
+              a.href = m.href || "#";
+              a.appendChild(h);
+              a.appendChild(p);
+              var pct =
+                m.completionPercent != null
+                  ? Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0))
+                  : 0;
+              var done =
+                m.sectionsCompletedCount != null
+                  ? parseInt(m.sectionsCompletedCount, 10) || 0
+                  : 0;
+              var tot = m.sectionCount != null ? parseInt(m.sectionCount, 10) || 0 : 0;
+              var progWrap = document.createElement("div");
+              progWrap.className = "syncit-student-module-progress";
+              var progLabel = document.createElement("p");
+              progLabel.className = "syncit-student-module-progress-label";
+              var quiz = m.quizScorePercent;
+              var quizPart =
+                typeof quiz === "number" && !isNaN(quiz) ? " · Last quiz: " + String(quiz) + "%" : "";
+              progLabel.textContent =
+                "Sections: " + String(done) + (tot ? " / " + String(tot) : "") + quizPart;
+              var track = document.createElement("div");
+              track.className = "syncit-student-progress-track syncit-student-module-progress-track";
+              track.setAttribute("role", "progressbar");
+              track.setAttribute("aria-valuemin", "0");
+              track.setAttribute("aria-valuemax", "100");
+              track.setAttribute("aria-valuenow", String(pct));
+              track.setAttribute("aria-label", "Module completion " + String(pct) + " percent");
+              var fill = document.createElement("div");
+              fill.className = "syncit-student-progress-fill";
+              fill.style.width = pct + "%";
+              track.appendChild(fill);
+              progWrap.appendChild(progLabel);
+              progWrap.appendChild(track);
+              a.appendChild(progWrap);
+              a.appendChild(meta);
+              card.appendChild(a);
+            }
+            root.appendChild(card);
+          });
+        }
+
+        function applyModulesData(body) {
+          allModules = ((body || {}).learningModules) || [];
+          activeModuleFilter = "all";
+          moduleSearchQuery = "";
+          if (elModuleSearch) elModuleSearch.value = "";
+          initModuleToolbar();
+          setActiveModuleFilter("all");
+          elMain.hidden = false;
+        }
+
+        function showError(msg) {
+          elLoading.hidden = true;
+          elErrorMsg.textContent = msg || "Could not load modules.";
+          elError.hidden = false;
+          elMain.hidden = true;
+        }
+
+        function loadModules() {
+          elError.hidden = true;
+          if (window.SYNCIT_MODULES_BOOTSTRAP) {
+            applyModulesData(window.SYNCIT_MODULES_BOOTSTRAP);
+            elLoading.hidden = true;
+            return;
+          }
+          elLoading.hidden = false;
+          elMain.hidden = true;
+
+          fetch(modulesUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              elLoading.hidden = true;
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginPageUrl + "?reason=session");
+                  return;
+                }
+                if (o.status === 403) {
+                  window.location.assign(adminDashUrl);
+                  return;
+                }
+                showError((o.body && o.body.error) || "Could not load modules.");
+                return;
+              }
+              applyModulesData(o.body || {});
+            })
+            .catch(function () {
+              elLoading.hidden = true;
+              showError("Network error while loading modules.");
+            });
+        }
+
+        document.getElementById("modules-retry").addEventListener("click", loadModules);
+        loadModules();
+      })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

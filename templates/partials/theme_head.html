@@ -1,0 +1,15 @@
+<link rel="stylesheet" href="{{ url_for('static', filename='syncit-theme.css') }}?v=6" />
+<script>
+  (function () {
+    var key = "syncit_theme";
+    var valid = { dark: true, light: true };
+    var theme = "dark";
+    try {
+      var match = document.cookie.match(new RegExp("(?:^|; )" + key + "=([^;]*)"));
+      var cookieTheme = match ? decodeURIComponent(match[1]) : "";
+      var storedTheme = localStorage.getItem(key);
+      theme = valid[cookieTheme] ? cookieTheme : valid[storedTheme] ? storedTheme : "dark";
+    } catch (err) {}
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>

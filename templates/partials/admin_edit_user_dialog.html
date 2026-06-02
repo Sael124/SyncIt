@@ -1,0 +1,48 @@
+<dialog class="syncit-student-profile-dialog" id="admin-edit-user-dialog">
+  <form method="dialog" class="syncit-profile-card syncit-admin-edit-user-card" id="admin-edit-user-form">
+    <header class="syncit-profile-head">
+      <h2>Edit user</h2>
+      <button type="button" class="syncit-dialog-close" id="admin-edit-user-close" aria-label="Close edit user dialog">
+        ×
+      </button>
+    </header>
+    <input type="hidden" id="admin-edit-user-id" />
+
+    <div class="syncit-admin-edit-user-grid">
+      <label class="syncit-admin-field">
+        <span class="syncit-admin-field-label">Email</span>
+        <input class="syncit-admin-edit-user-input" id="admin-edit-user-email" type="email" autocomplete="off" />
+      </label>
+
+      <label class="syncit-admin-field">
+        <span class="syncit-admin-field-label">Username</span>
+        <input class="syncit-admin-edit-user-input" id="admin-edit-user-name" type="text" autocomplete="off" />
+      </label>
+
+      <label class="syncit-admin-field">
+        <span class="syncit-admin-field-label">Role</span>
+        <select class="syncit-admin-edit-user-input" id="admin-edit-user-role">
+          <option value="student">Student</option>
+          <option value="admin">Admin</option>
+        </select>
+      </label>
+
+      <label class="syncit-admin-field syncit-admin-edit-user-field--full">
+        <span class="syncit-admin-field-label">New password</span>
+        <input
+          class="syncit-admin-edit-user-input"
+          id="admin-edit-user-password"
+          type="password"
+          autocomplete="new-password"
+          placeholder="Leave blank to keep current password"
+        />
+      </label>
+    </div>
+
+    <p class="syncit-admin-field-error" id="admin-edit-user-error" role="alert" hidden></p>
+
+    <div class="syncit-profile-actions syncit-admin-edit-user-actions">
+      <button type="submit" class="syncit-register-submit" id="admin-edit-user-save">Save changes</button>
+    </div>
+  </form>
+</dialog>

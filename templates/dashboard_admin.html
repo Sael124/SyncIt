@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>Admin dashboard — SyncIt</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+    {% include 'partials/dash_bootstrap_script.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui syncit-admin-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-admin-shell syncit-admin-shell--hub">
+      <p class="syncit-dash-loading" id="dash-api-loading" role="status"{% if dash_bootstrap %} hidden{% endif %}>Loading dashboard…</p>
+      <div class="syncit-dash-error-box" id="dash-api-error" hidden>
+        <p class="syncit-admin-users-error" id="dash-api-error-msg" role="alert"></p>
+        <button type="button" class="syncit-admin-btn-secondary" id="dash-api-retry">Try again</button>
+      </div>
+
+      <div id="admin-dash-loaded"{% if not dash_bootstrap %} hidden{% endif %}>
+        {% set workspace_eyebrow = 'Admin workspace' %}
+        {% set workspace_title = 'Admin dashboard' %}
+        {% set workspace_title_class = 'syncit-admin-h1' %}
+        {% set workspace_tagline = '' %}
+        {% set workspace_identity = (dash_bootstrap.displayName if dash_bootstrap else '') %}
+        {% set workspace_identity_id = 'dash-name' %}
+        {% set workspace_role = 'Admin' %}
+        {% include 'partials/workspace_header.html' %}
+
+        <section class="syncit-admin-hub" aria-labelledby="admin-hub-heading">
+          <div class="syncit-admin-hub-head">
+            <h2 class="syncit-admin-hub-title" id="admin-hub-heading">Quick actions</h2>
+          </div>
+          <div class="syncit-admin-hub-grid">
+            <a class="syncit-admin-hub-card syncit-admin-hub-card--create" href="{{ url_for('admin_learning_module_new_page') }}">
+              <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </span>
+              <span class="syncit-admin-hub-card-body">
+                <span class="syncit-admin-hub-card-label">Start here</span>
+                <span class="syncit-admin-hub-card-title">Add new course</span>
+                <span class="syncit-admin-hub-card-desc">Create a course, add lesson sections, and publish it for students.</span>
+              </span>
+              <span class="syncit-admin-hub-card-cta">Create course</span>
+            </a>
+
+            <a class="syncit-admin-hub-card syncit-admin-hub-card--modules" href="{{ url_for('admin_learning_modules_page') }}">
+              <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
+                  <path d="M4 5.5v16" />
+                  <path d="M8 7h8" />
+                  <path d="M8 11h8" />
+                </svg>
+              </span>
+              <span class="syncit-admin-hub-card-body">
+                <span class="syncit-admin-hub-card-title">Learning modules</span>
+                <span class="syncit-admin-hub-card-desc">Browse, edit, and organize every course module in one place.</span>
+              </span>
+              <span class="syncit-admin-hub-card-cta">Open modules</span>
+            </a>
+
+            <a class="syncit-admin-hub-card syncit-admin-hub-card--analytics" href="{{ url_for('admin_student_analytics_page') }}">
+              <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 19V5" />
+                  <path d="M4 19h16" />
+                  <path d="M8 16v-5" />
+                  <path d="M12 16V8" />
+                  <path d="M16 16v-3" />
+                </svg>
+              </span>
+              <span class="syncit-admin-hub-card-body">
+                <span class="syncit-admin-hub-card-title">Student analytics</span>
+                <span class="syncit-admin-hub-card-desc">Track learner progress, completion rates, and quiz performance.</span>
+              </span>
+              <span class="syncit-admin-hub-card-cta">View analytics</span>
+            </a>
+
+            <a class="syncit-admin-hub-card syncit-admin-hub-card--users" href="{{ url_for('admin_users_page') }}">
+              <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 20v-1.5a4 4 0 0 0-3-3.87" />
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+              </span>
+              <span class="syncit-admin-hub-card-body">
+                <span class="syncit-admin-hub-card-title">Registered Users</span>
+                <span class="syncit-admin-hub-card-desc">Add accounts, update roles, and manage registered users.</span>
+              </span>
+              <span class="syncit-admin-hub-card-cta">Manage users</span>
+            </a>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var dashboardUrl = {{ url_for("api_dashboard") | tojson }};
+        var studentDashUrl = {{ url_for("dashboard_student") | tojson }};
+        var loginUrl = {{ url_for("login_page") | tojson }};
+        var loadingEl = document.getElementById("dash-api-loading");
+        var errorEl = document.getElementById("dash-api-error");
+        var errorMsgEl = document.getElementById("dash-api-error-msg");
+        var mainEl = document.getElementById("admin-dash-loaded");
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (err) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function normalizeRole(role) {
+          var normalized = String(role || "").trim().toLowerCase();
+          if (normalized === "lecturer") normalized = "admin";
+          if (normalized === "user") normalized = "student";
+          return normalized;
+        }
+
+        function applyDashboard(body) {
+          var nameEl = document.getElementById("dash-name");
+          if (nameEl) nameEl.textContent = body.displayName || "Admin";
+          mainEl.hidden = false;
+        }
+
+        function showError(message) {
+          loadingEl.hidden = true;
+          errorEl.hidden = false;
+          mainEl.hidden = true;
+          errorMsgEl.textContent = message || "Could not load dashboard.";
+        }
+
+        function loadDashboard() {
+          errorEl.hidden = true;
+          if (window.SYNCIT_DASH_BOOTSTRAP) {
+            applyDashboard(window.SYNCIT_DASH_BOOTSTRAP);
+            loadingEl.hidden = true;
+            return;
+          }
+          loadingEl.hidden = false;
+          fetch(dashboardUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (result) {
+              loadingEl.hidden = true;
+              if (!result.ok) {
+                if (result.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                showError((result.body && result.body.error) || "Could not load dashboard.");
+                return;
+              }
+              if (normalizeRole((result.body || {}).role) !== "admin") {
+                window.location.assign(studentDashUrl);
+                return;
+              }
+              applyDashboard(result.body || {});
+            })
+            .catch(function () {
+              showError("Network error while loading dashboard.");
+            });
+        }
+
+        document.getElementById("dash-api-retry").addEventListener("click", loadDashboard);
+        loadDashboard();
+      })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

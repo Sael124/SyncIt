@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>Quiz result — SyncIt</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <main class="syncit-student-shell syncit-student-shell--hub syncit-quiz-result-detail">
+      {% set workspace_eyebrow = 'Learning workspace' %}
+      {% set workspace_title = 'Quiz result' %}
+      {% set workspace_title_id = 'qr-page-title' %}
+      {% set workspace_back_href = quiz_results_list_url %}
+      {% set workspace_back_label = 'All results' %}
+      {% include 'partials/workspace_header.html' %}
+      <p class="syncit-student-tagline syncit-workspace-subline" id="qr-module-line" hidden></p>
+
+      <section class="syncit-workspace-panel syncit-quiz-result-body-wrap">
+        <p class="syncit-dash-loading" id="qr-loading" role="status">Loading result…</p>
+        <div class="syncit-dash-error-box" id="qr-error" hidden>
+          <p class="syncit-admin-users-error" id="qr-error-msg" role="alert"></p>
+          <a class="syncit-register-submit syncit-admin-btn-inline" id="qr-back" href="{{ quiz_results_list_url }}">Back to list</a>
+        </div>
+
+        <div id="qr-content" class="syncit-quiz-result-body" hidden>
+          <p class="syncit-quiz-result-when" id="qr-when" hidden></p>
+
+          <div class="syncit-module-quiz-score" id="qr-score" aria-live="polite">
+            <p class="syncit-module-quiz-score-label">Your score</p>
+            <p class="syncit-module-quiz-score-value" id="qr-pct">—</p>
+            <p class="syncit-module-quiz-score-sub" id="qr-counts"></p>
+          </div>
+
+          <p class="syncit-module-quiz-summary" id="qr-summary"></p>
+
+          <h2 class="syncit-student-section-title" id="qr-attempts-heading">Review</h2>
+          <ul class="syncit-module-quiz-result-list" id="qr-attempts"></ul>
+
+          <p class="syncit-quiz-result-nav">
+            <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" id="qr-to-module" href="#" hidden>Back to module</a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <script>
+      (function () {
+        var detailUrl = {{ detail_api_url | tojson }};
+        var questionsTpl = {{ questions_url_template | tojson }};
+        var learnTpl = {{ learn_url_template | tojson }};
+        var moduleTitles = {{ module_titles | tojson }};
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (e) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function formatWhen(iso) {
+          if (!iso) return "";
+          try {
+            var d = new Date(iso);
+            if (isNaN(d.getTime())) return "";
+            return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+          } catch (e) {
+            return "";
+          }
+        }
+
+        function moduleTitle(mid) {
+          return (moduleTitles && moduleTitles[mid]) || mid || "Module";
+        }
+
+        function optionLabel(q, optId) {
+          if (!q || !optId) return optId || "—";
+          var opts = q.options || [];
+          for (var i = 0; i < opts.length; i++) {
+            if (String(opts[i].id) === String(optId)) return opts[i].label || optId;
+          }
+          return optId;
+        }
+
+        function load() {
+          document.getElementById("qr-loading").hidden = false;
+          document.getElementById("qr-error").hidden = true;
+          document.getElementById("qr-content").hidden = true;
+
+          fetch(detailUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              document.getElementById("qr-loading").hidden = true;
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign({{ url_for("login_page") | tojson }} + "?reason=session");
+                  return;
+                }
+                if (o.status === 403) {
+                  window.location.assign({{ url_for("dashboard_admin") | tojson }});
+                  return;
+                }
+                document.getElementById("qr-error").hidden = false;
+                document.getElementById("qr-error-msg").textContent =
+                  (o.body && o.body.error) || "Could not load this result.";
+                return;
+              }
+              var summary = (o.body && o.body.summary) || {};
+              var attempts = (o.body && o.body.attempts) || [];
+              var mid = summary.moduleId || "";
+              document.getElementById("qr-page-title").textContent = moduleTitle(mid);
+              var line = document.getElementById("qr-module-line");
+              line.textContent = "Module quiz · " + (mid || "—");
+              line.hidden = false;
+
+              var whenEl = document.getElementById("qr-when");
+              var whenStr = formatWhen(summary.submittedAt);
+              if (whenStr) {
+                whenEl.textContent = "Submitted " + whenStr;
+                whenEl.hidden = false;
+              }
+
+              var pct = summary.scorePercent != null ? Number(summary.scorePercent) : 0;
+              document.getElementById("qr-pct").textContent = String(pct) + "%";
+              var graded = summary.graded != null ? summary.graded : 0;
+              var correct = summary.correct != null ? summary.correct : 0;
+              var totalMod = summary.totalInModule != null ? summary.totalInModule : graded;
+              document.getElementById("qr-counts").textContent =
+                correct + " of " + graded + " answered correctly" +
+                (totalMod > graded ? " · " + totalMod + " questions in this module" : "");
+              document.getElementById("qr-summary").textContent =
+                "You got " + correct + " out of " + graded + " graded correct." +
+                (totalMod > graded ? " This module has " + totalMod + " questions in total." : "");
+
+              var learnLink = document.getElementById("qr-to-module");
+              if (mid) {
+                learnLink.href = learnTpl.replace("__MODULE_ID__", mid);
+                learnLink.hidden = false;
+              }
+
+              var questionsUrl = questionsTpl.replace("__MODULE_ID__", mid);
+              fetch(questionsUrl, { credentials: "same-origin" })
+                .then(parseJsonResponse)
+                .then(function (qq) {
+                  var qmap = {};
+                  if (qq.ok && qq.body && qq.body.questions) {
+                    qq.body.questions.forEach(function (q) {
+                      if (q && q.id) qmap[q.id] = q;
+                    });
+                  }
+                  var ul = document.getElementById("qr-attempts");
+                  ul.innerHTML = "";
+                  attempts.forEach(function (att) {
+                    var q = qmap[att.questionId];
+                    var li = document.createElement("li");
+                    li.className =
+                      "syncit-module-quiz-result " +
+                      (att.correct ? "syncit-module-quiz-result--ok" : "syncit-module-quiz-result--no");
+                    var title = document.createElement("p");
+                    title.className = "syncit-module-quiz-result-title";
+                    title.textContent = att.correct ? "Correct" : "Incorrect";
+                    var prompt = document.createElement("p");
+                    prompt.className = "syncit-quiz-result-prompt";
+                    prompt.textContent = (q && q.prompt) || "Question";
+                    var ans = document.createElement("p");
+                    ans.className = "syncit-module-quiz-result-feedback";
+                    ans.textContent = "Your answer: " + optionLabel(q, att.selectedOptionId);
+                    li.appendChild(title);
+                    li.appendChild(prompt);
+                    li.appendChild(ans);
+                    ul.appendChild(li);
+                  });
+                })
+                .catch(function () {
+                  var ul = document.getElementById("qr-attempts");
+                  ul.innerHTML = "";
+                  attempts.forEach(function (att) {
+                    var li = document.createElement("li");
+                    li.className =
+                      "syncit-module-quiz-result " +
+                      (att.correct ? "syncit-module-quiz-result--ok" : "syncit-module-quiz-result--no");
+                    var title = document.createElement("p");
+                    title.className = "syncit-module-quiz-result-title";
+                    title.textContent = att.correct ? "Correct" : "Incorrect";
+                    var fb = document.createElement("p");
+                    fb.className = "syncit-module-quiz-result-feedback";
+                    fb.textContent = "Your answer: " + (att.selectedOptionId || "—");
+                    li.appendChild(title);
+                    li.appendChild(fb);
+                    ul.appendChild(li);
+                  });
+                })
+                .finally(function () {
+                  document.getElementById("qr-content").hidden = false;
+                });
+            })
+            .catch(function () {
+              document.getElementById("qr-loading").hidden = true;
+              document.getElementById("qr-error").hidden = false;
+              document.getElementById("qr-error-msg").textContent = "Network error while loading result.";
+            });
+        }
+
+        load();
+      })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

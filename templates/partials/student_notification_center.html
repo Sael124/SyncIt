@@ -1,0 +1,35 @@
+<div class="syncit-notification-center" id="syncit-notification-center">
+  <button
+    type="button"
+    class="syncit-notification-bell"
+    id="syncit-notification-bell"
+    aria-label="Open notifications"
+    aria-expanded="false"
+    aria-controls="syncit-notification-panel"
+  >
+    <svg class="syncit-notification-bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </svg>
+    <span class="syncit-notification-badge" id="syncit-notification-badge" hidden>0</span>
+  </button>
+
+  <div class="syncit-notification-panel" id="syncit-notification-panel" aria-hidden="true">
+    <div class="syncit-notification-panel-head">
+      <div>
+        <h2 class="syncit-notification-panel-title" id="syncit-notification-panel-title">Notifications</h2>
+        <p class="syncit-notification-panel-lead" id="syncit-notification-panel-lead"></p>
+      </div>
+      <button type="button" class="syncit-notification-panel-close" id="syncit-notification-panel-close" aria-label="Close notifications">
+        ×
+      </button>
+    </div>
+    <div class="syncit-notification-panel-body" id="syncit-notification-panel-body">
+      <p class="syncit-notification-empty" id="syncit-notification-empty" hidden>No notifications yet.</p>
+      <ul class="syncit-student-notifications syncit-notification-panel-list" id="syncit-notification-list"></ul>
+    </div>
+    <div class="syncit-notification-panel-foot">
+      <a class="syncit-student-section-link" href="{{ url_for('student_available_courses_page') }}">Browse available courses</a>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>My dashboard — SyncIt</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+    {% include 'partials/dash_bootstrap_script.html' %}
+    {% include 'partials/student_home_bootstrap_script.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-student-shell syncit-student-shell--hub">
+      <p class="syncit-dash-loading" id="dash-loading" role="status"{% if student_home_bootstrap %} hidden{% endif %}>Loading your dashboard…</p>
+      <div class="syncit-dash-error-box" id="dash-error" hidden>
+        <p class="syncit-admin-users-error" id="dash-error-msg" role="alert"></p>
+        <button type="button" class="syncit-admin-btn-secondary" id="dash-retry">Try again</button>
+      </div>
+
+      <div id="dash-main"{% if not student_home_bootstrap %} hidden{% endif %}>
+        {% set workspace_eyebrow = 'Learning workspace' %}
+        {% set workspace_title = 'My dashboard' %}
+        {% set workspace_tagline = '' %}
+        {% set workspace_identity = (student_home_bootstrap.displayName if student_home_bootstrap else '') %}
+        {% set workspace_identity_id = 'dash-display-name' %}
+        {% set workspace_role = 'Student' %}
+        {% include 'partials/workspace_header.html' %}
+
+        <section class="syncit-admin-hub" aria-labelledby="student-hub-heading">
+          <div class="syncit-admin-hub-head">
+            <h2 class="syncit-admin-hub-title" id="student-hub-heading">Quick actions</h2>
+          </div>
+          <div class="syncit-student-hub-layout">
+            <a class="syncit-admin-hub-card syncit-admin-hub-card--create syncit-student-hub-card--resume" id="dash-resume-hub-card" href="#" hidden>
+              <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M5 3 19 12 5 21 5 3" />
+                </svg>
+              </span>
+              <span class="syncit-admin-hub-card-body">
+                <span class="syncit-admin-hub-card-label">Pick up where you left off</span>
+                <span class="syncit-admin-hub-card-title">Resume learning</span>
+                <span class="syncit-admin-hub-card-desc" id="dash-resume-hub-desc"></span>
+              </span>
+              <span class="syncit-admin-hub-card-cta">Continue lesson</span>
+            </a>
+
+            <div class="syncit-admin-hub-grid syncit-student-hub-grid">
+              <a class="syncit-admin-hub-card syncit-student-hub-card--learning" href="{{ url_for('student_learning_modules_page') }}">
+                <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
+                    <path d="M4 5.5v16" />
+                    <path d="M8 7h8" />
+                    <path d="M8 11h8" />
+                  </svg>
+                </span>
+                <span class="syncit-admin-hub-card-body">
+                  <span class="syncit-admin-hub-card-title">My Learning</span>
+                  <span class="syncit-admin-hub-card-desc">Open enrolled courses and continue your lessons.</span>
+                </span>
+                <span class="syncit-admin-hub-card-cta">Open modules</span>
+              </a>
+
+              <a class="syncit-admin-hub-card syncit-student-hub-card--courses" href="{{ url_for('student_available_courses_page') }}">
+                <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="6.5" />
+                    <path d="M16 16l4.5 4.5" />
+                  </svg>
+                </span>
+                <span class="syncit-admin-hub-card-body">
+                  <span class="syncit-admin-hub-card-title">Available courses</span>
+                  <span class="syncit-admin-hub-card-desc">Browse the catalog and request access to new courses.</span>
+                </span>
+                <span class="syncit-admin-hub-card-cta">Browse courses</span>
+              </a>
+
+              <a class="syncit-admin-hub-card syncit-student-hub-card--quizzes" href="{{ url_for('student_quiz_results_list_page') }}">
+                <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 19V5" />
+                    <path d="M4 19h16" />
+                    <path d="M8 16v-5" />
+                    <path d="M12 16V8" />
+                    <path d="M16 16v-3" />
+                  </svg>
+                </span>
+                <span class="syncit-admin-hub-card-body">
+                  <span class="syncit-admin-hub-card-title">Quiz results</span>
+                  <span class="syncit-admin-hub-card-desc">Review scores and answers from module quizzes.</span>
+                </span>
+                <span class="syncit-admin-hub-card-cta">View results</span>
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <section class="syncit-student-progress-panel" aria-labelledby="progress-heading">
+          <div class="syncit-student-progress-panel-head">
+            <h2 class="syncit-student-section-title syncit-student-progress-title" id="progress-heading">
+              <span class="syncit-student-progress-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 19V5" />
+                  <path d="M4 19h16" />
+                  <path d="M8 16v-4" />
+                  <path d="M12 16V8" />
+                  <path d="M16 16v-7" />
+                </svg>
+              </span>
+              <span>Your progress</span>
+            </h2>
+            <p class="syncit-student-progress-label"><span id="dash-progress-pct">0</span>% overall complete</p>
+          </div>
+          <div class="syncit-student-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="dash-progress-bar-wrap">
+            <div class="syncit-student-progress-fill" id="dash-progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="syncit-student-stats syncit-student-stats--panel" id="dash-stats"></div>
+        </section>
+
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var homeUrl = {{ url_for("api_student_home") | tojson }};
+        var adminDashUrl = {{ url_for("dashboard_admin") | tojson }};
+        var loginPageUrl = {{ url_for("login_page") | tojson }};
+        var elLoading = document.getElementById("dash-loading");
+        var elError = document.getElementById("dash-error");
+        var elErrorMsg = document.getElementById("dash-error-msg");
+        var elMain = document.getElementById("dash-main");
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (err) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function renderResume(resume) {
+          var card = document.getElementById("dash-resume-hub-card");
+          var desc = document.getElementById("dash-resume-hub-desc");
+          if (!card || !desc) return;
+          if (!resume || !resume.available || !resume.resumeHref) {
+            card.hidden = true;
+            return;
+          }
+          desc.textContent =
+            (resume.moduleTitle || "Course") + " — " + (resume.sectionTitle || "Continue your last section");
+          card.href = resume.resumeHref;
+          card.hidden = false;
+        }
+
+        function renderStats(stats) {
+          var items = [
+            { label: "Lessons completed", value: (stats || {}).lessonsCompleted || 0, icon: "check" },
+            { label: "Modules started", value: (stats || {}).modulesStarted || 0, icon: "book" },
+            { label: "Hours (total)", value: (stats || {}).hoursTotal || 0, icon: "clock" },
+            { label: "Day streak", value: (stats || {}).streakDays || 0, icon: "flame" }
+          ];
+          var root = document.getElementById("dash-stats");
+          root.innerHTML = "";
+          items.forEach(function (item) {
+            var card = document.createElement("div");
+            card.className = "syncit-student-stat-card";
+            var icon = document.createElement("span");
+            icon.className = "syncit-student-stat-icon";
+            icon.setAttribute("aria-hidden", "true");
+            icon.innerHTML = {
+              check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg>',
+              book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"></path><path d="M4 5.5v16"></path><path d="M8 7h8"></path></svg>',
+              clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+              flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c4 0 7-2.7 7-6.7 0-2.6-1.5-4.8-3.2-6.5-.8 2.1-2.3 3.2-3.8 3.6.8-2.9-.4-5.3-2.7-7.4C8.8 8.5 5 10.8 5 15.3 5 19.3 8 22 12 22z"></path></svg>'
+            }[item.icon] || "";
+            card.appendChild(icon);
+            var v = document.createElement("p");
+            v.className = "syncit-student-stat-value";
+            v.textContent = String(item.value);
+            var lbl = document.createElement("p");
+            lbl.className = "syncit-student-stat-label";
+            lbl.textContent = item.label;
+            card.appendChild(v);
+            card.appendChild(lbl);
+            root.appendChild(card);
+          });
+        }
+
+        function moduleMatchesFilter(m) {
+          var st = (m.progressStatus || "").toLowerCase();
+          if (activeModuleFilter === "all") {
+            return true;
+          }
+          if (activeModuleFilter === "in_progress") {
+            return st === "in_progress";
+          }
+          if (activeModuleFilter === "completed") {
+            return st === "completed";
+          }
+          if (activeModuleFilter === "recommended") {
+            return st === "not_started";
+          }
+          return true;
+        }
+
+        function moduleMatchesSearch(m) {
+          var q = (moduleSearchQuery || "").trim().toLowerCase();
+          if (!q) {
+            return true;
+          }
+          var title = (m.title || "").toLowerCase();
+          var desc = (m.description || "").toLowerCase();
+          var id = (m.id || "").toLowerCase();
+          return title.indexOf(q) !== -1 || desc.indexOf(q) !== -1 || id.indexOf(q) !== -1;
+        }
+
+        function filteredModulesList() {
+          return (allModules || []).filter(function (m) {
+            return moduleMatchesFilter(m) && moduleMatchesSearch(m);
+          });
+        }
+
+        function applyModuleFiltersAndRender() {
+          var visible = filteredModulesList();
+          renderModules(visible);
+          if (elModulesEmpty) {
+            elModulesEmpty.hidden = visible.length > 0;
+          }
+          if (elModulesRoot) {
+            elModulesRoot.hidden = visible.length === 0;
+          }
+        }
+
+        function setActiveModuleFilter(next) {
+          activeModuleFilter = next || "all";
+          if (!elModuleFilters) {
+            return;
+          }
+          var buttons = elModuleFilters.querySelectorAll(".syncit-module-filter-btn");
+          buttons.forEach(function (btn) {
+            var on = (btn.getAttribute("data-filter") || "") === activeModuleFilter;
+            btn.classList.toggle("is-active", on);
+            btn.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          applyModuleFiltersAndRender();
+        }
+
+        function initModuleToolbar() {
+          if (!elModuleToolbar) {
+            return;
+          }
+          elModuleToolbar.hidden = false;
+          if (elModuleSearch && !elModuleSearch.__bound) {
+            elModuleSearch.__bound = true;
+            elModuleSearch.addEventListener("input", function () {
+              moduleSearchQuery = elModuleSearch.value || "";
+              applyModuleFiltersAndRender();
+            });
+          }
+          if (elModuleFilters && !elModuleFilters.__bound) {
+            elModuleFilters.__bound = true;
+            elModuleFilters.addEventListener("click", function (ev) {
+              var btn = ev.target.closest(".syncit-module-filter-btn");
+              if (!btn) {
+                return;
+              }
+              setActiveModuleFilter(btn.getAttribute("data-filter") || "all");
+            });
+          }
+        }
+
+        function renderModules(mods) {
+          var root = elModulesRoot || document.getElementById("dash-modules");
+          root.innerHTML = "";
+          (mods || []).forEach(function (m) {
+            var card = document.createElement("article");
+            card.className = "syncit-student-module-card";
+            if ((m.status || "") === "soon") {
+              card.classList.add("syncit-student-module-card--soon");
+            }
+            var h = document.createElement("h3");
+            h.className = "syncit-student-module-title";
+            h.textContent = m.title || "";
+            var p = document.createElement("p");
+            p.className = "syncit-student-module-desc";
+            p.textContent = m.description || "";
+            var meta = document.createElement("p");
+            meta.className = "syncit-student-module-meta";
+            if ((m.status || "") === "soon") {
+              meta.textContent = "Coming soon";
+            } else {
+              meta.textContent = "Open module";
+            }
+            if ((m.status || "") === "soon") {
+              card.appendChild(h);
+              card.appendChild(p);
+              card.appendChild(meta);
+            } else {
+              var a = document.createElement("a");
+              a.className = "syncit-student-module-link";
+              a.href = m.href || "#";
+              a.appendChild(h);
+              a.appendChild(p);
+              var pct =
+                m.completionPercent != null
+                  ? Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0))
+                  : 0;
+              var seen = m.sectionsSeenCount != null ? parseInt(m.sectionsSeenCount, 10) || 0 : 0;
+              var tot = m.sectionCount != null ? parseInt(m.sectionCount, 10) || 0 : 0;
+              var progWrap = document.createElement("div");
+              progWrap.className = "syncit-student-module-progress";
+              var progLabel = document.createElement("p");
+              progLabel.className = "syncit-student-module-progress-label";
+              var quiz = m.quizScorePercent;
+              var quizPart =
+                typeof quiz === "number" && !isNaN(quiz) ? " · Last quiz: " + String(quiz) + "%" : "";
+              progLabel.textContent =
+                "Sections: " + String(seen) + (tot ? " / " + String(tot) : "") + quizPart;
+              var track = document.createElement("div");
+              track.className =
+                "syncit-student-progress-track syncit-student-module-progress-track";
+              track.setAttribute("role", "progressbar");
+              track.setAttribute("aria-valuemin", "0");
+              track.setAttribute("aria-valuemax", "100");
+              track.setAttribute("aria-valuenow", String(pct));
+              track.setAttribute("aria-label", "Module completion " + String(pct) + " percent");
+              var fill = document.createElement("div");
+              fill.className = "syncit-student-progress-fill";
+              fill.style.width = pct + "%";
+              track.appendChild(fill);
+              progWrap.appendChild(progLabel);
+              progWrap.appendChild(track);
+              a.appendChild(progWrap);
+              a.appendChild(meta);
+              card.appendChild(a);
+            }
+            root.appendChild(card);
+          });
+        }
+
+        function applyHomeData(body) {
+          var identity = document.getElementById("dash-display-name");
+          if (identity) identity.textContent = body.displayName || "Student";
+          renderStats(body.stats || {});
+          renderResume(body.resume || {});
+          var pct = Math.max(0, Math.min(100, parseInt(body.progressPercent, 10) || 0));
+          document.getElementById("dash-progress-pct").textContent = String(pct);
+          document.getElementById("dash-progress-fill").style.width = pct + "%";
+          document.getElementById("dash-progress-bar-wrap").setAttribute("aria-valuenow", String(pct));
+          if (window.SyncItNotificationCenter && window.SyncItNotificationCenter.refresh) {
+            window.SyncItNotificationCenter.refresh({
+              notifications: body.notifications || [],
+              unreadCount: body.unreadNotifications || 0
+            });
+          }
+          elMain.hidden = false;
+        }
+
+        function showError(message) {
+          elLoading.hidden = true;
+          elMain.hidden = true;
+          elError.hidden = false;
+          elErrorMsg.textContent = message || "Could not load dashboard.";
+        }
+
+        function loadHome() {
+          elError.hidden = true;
+          if (window.SYNCIT_STUDENT_HOME_BOOTSTRAP) {
+            applyHomeData(window.SYNCIT_STUDENT_HOME_BOOTSTRAP);
+            elLoading.hidden = true;
+            return;
+          }
+          elLoading.hidden = false;
+          fetch(homeUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (result) {
+              elLoading.hidden = true;
+              if (!result.ok) {
+                if (result.status === 401) {
+                  window.location.assign(loginPageUrl + "?reason=session");
+                  return;
+                }
+                if (result.status === 403) {
+                  window.location.assign(adminDashUrl);
+                  return;
+                }
+                showError((result.body && result.body.error) || "Could not load dashboard.");
+                return;
+              }
+              applyHomeData(result.body || {});
+            })
+            .catch(function () {
+              showError("Network error while loading dashboard.");
+            });
+        }
+
+        document.getElementById("dash-retry").addEventListener("click", loadHome);
+        loadHome();
+      })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

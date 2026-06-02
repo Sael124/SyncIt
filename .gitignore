@@ -1,3 +1,15 @@
 __pycache__/
 *.pyc
 .env
+.venv/
+
+# macOS / editor noise
+.DS_Store
+
+# Coverage output (local)
+.coverage
+.coverage.*
+htmlcov/
+
+# Local profile photo uploads (dev); do not commit user binaries.
+static/uploads/
