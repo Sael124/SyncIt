@@ -76,7 +76,8 @@ jobs:
         run: |
           grep -q 'syncit-depth-ui' static/syncit.css
           grep -q -e '--syncit-shadow-elevated' static/syncit.css
-          grep -q 'syncit-depth-ui' templates/login.html
+          grep -q 'syncit-auth-animated-bg' templates/login.html
+          grep -q 'syncit-auth-animated-bg' templates/register.html
           grep -q 'syncit-depth-ui' templates/dashboard_student.html
           grep -q 'syncit-depth-ui' templates/dashboard_admin.html
           grep -q 'syncit-depth-ui' templates/module_learning.html
