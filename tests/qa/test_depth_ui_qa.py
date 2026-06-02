@@ -71,7 +71,8 @@ class DepthUiQaTests(unittest.TestCase):
     def test_login_page_uses_depth_shell(self):
         page = self.client.get("/login")
         self.assertEqual(page.status_code, 200)
-        self.assertIn(b"syncit-depth-ui", page.data)
+        self.assertIn(b"syncit-auth-animated-bg", page.data)
+        self.assertIn(b"syncit-auth-brand", page.data)
         self.assertIn(b"syncit-card", page.data)
 
     def test_student_dashboard_uses_depth_shell(self):

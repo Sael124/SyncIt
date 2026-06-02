@@ -48,6 +48,7 @@ from app_core.learning.questions_service import (
     list_questions_for_module,
     list_quiz_results_for_user,
 )
+from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.learning.modules_service import (
     create_module_content,
     delete_module_content,
@@ -820,9 +821,66 @@ def create_app(
             return jsonify({"error": "staff users do not use learner content APIs."}), 403
         return None
 
+    def _list_catalog_modules_for_home() -> list[dict[str, Any]]:
+        """Published catalog entries for the public home ticker (no login required)."""
+        rows: list[dict[str, Any]] = []
+        nonlocal learning_modules_coll
+        try:
+            if learning_modules_coll is None:
+                learning_modules_coll = manager.get_learning_modules_collection()
+            rows = list_published_modules(learning_modules_coll)
+        except ConnectionError:
+            rows = []
+        if rows:
+            return rows
+        return [
+            {
+                "id": doc.get("moduleId", ""),
+                "title": doc.get("title", ""),
+                "description": doc.get("description", ""),
+                "status": doc.get("status", "active"),
+            }
+            for doc in BUILTIN_LEARNING_MODULES
+            if (doc.get("status") or "").lower() in {"active", "soon"}
+        ]
+
+    def _build_home_landing_context() -> dict[str, Any]:
+        ticker_items: list[dict[str, str]] = []
+        active_count = 0
+        for module in _list_catalog_modules_for_home():
+            title = str(module.get("title") or "").strip()
+            if not title:
+                continue
+            status = (module.get("status") or "").lower()
+            if status == "soon":
+                ticker_items.append({"kind": "soon", "text": f"Coming soon: {title}"})
+            else:
+                active_count += 1
+                ticker_items.append({"kind": "live", "text": f"Now available: {title}"})
+        if not ticker_items:
+            ticker_items = [
+                {
+                    "kind": "live",
+                    "text": "Start learning Git, CI/CD, and deployment workflows on SyncIt",
+                }
+            ]
+        dashboard_href: str | None = None
+        if _session_email():
+            dashboard_href = (
+                url_for("dashboard_admin")
+                if _current_role() in PRIVILEGED_ROLES
+                else url_for("dashboard_student")
+            )
+        return {
+            "home_ticker_items": ticker_items,
+            "home_ticker_items_loop": ticker_items + ticker_items,
+            "home_active_module_count": active_count,
+            "home_dashboard_href": dashboard_href,
+        }
+
     @app.route("/", methods=["GET"])
     def index():
-        return _html_no_cache("home.html")
+        return _html_no_cache("home.html", **_build_home_landing_context())
 
     def _register_form():
         return _html_no_cache("register.html")
@@ -2073,7 +2131,9 @@ def create_app(
             return jsonify({"error": "user not found."}), 404
         if request.method == "GET":
             theme = theme_from_profile(profile) if profile else normalize_theme(session.get("theme"))
-            return jsonify({"theme": theme or DEFAULT_THEME}), 200
+            theme = theme or DEFAULT_THEME
+            response = jsonify({"theme": theme})
+            return _attach_theme_cookie(response, theme), 200
         payload = request.get_json(silent=True) or {}
         theme = normalize_theme(payload.get("theme"))
         if not theme:

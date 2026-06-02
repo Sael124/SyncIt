@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {% include 'partials/theme_head.html' %}
     <title>Register — SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
+    {% include 'partials/syncit_stylesheet.html' %}
   </head>
-  <body class="syncit syncit-depth-ui">
+  <body class="syncit syncit-auth-screen syncit-auth-animated-bg">
     {% with fixed=true %}{% include 'partials/theme_toggle.html' %}{% endwith %}
-    <div class="syncit-register-wrap">
+    <div class="syncit-register-wrap syncit-auth-wrap">
       <header class="syncit-register-header" aria-label="SyncIt">
-        <p class="syncit-register-logo">SYNCIT</p>
-        <h1 class="syncit-register-title">Register</h1>
+        <h1 class="syncit-auth-brand">SyncIt</h1>
+        <h2 class="syncit-register-title">Register</h2>
         <p class="syncit-register-lead">
           Create an account with your Gmail address, username, and password.
         </p>
