@@ -227,7 +227,7 @@ class ThemeLoadCorrectModeQaTests(unittest.TestCase):
         page = self.client.get("/login")
         self.assertEqual(page.status_code, 200)
         body = page.data
-        self.assertIn(b"syncit-theme-checkbox", body)
+        self.assertIn(b"syncit-theme-button", body)
         self.assertIn(b"syncit.css", body)
         self.assertIn(b"syncit_theme", body)
         self.assertIn(b"cookie.match", body)
@@ -240,13 +240,13 @@ class ThemeLoadCorrectModeQaTests(unittest.TestCase):
         )
         page = self.client.get("/dashboard/student")
         self.assertEqual(page.status_code, 200)
-        self.assertIn(b"syncit-theme-checkbox", page.data)
+        self.assertIn(b"syncit-theme-button", page.data)
         self.assertIn(b"syncit.css", page.data)
 
     def test_theme_stylesheet_and_inline_persistence(self):
         css = self.client.get("/static/syncit-theme.css")
         self.assertEqual(css.status_code, 200)
-        self.assertIn(b"syncit-theme-toggle-label", css.data)
+        self.assertIn(b"syncit-theme-button", css.data)
 
         page = self.client.get("/login")
         self.assertIn(b"/api/profile/theme", page.data)

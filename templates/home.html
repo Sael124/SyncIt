@@ -3,24 +3,162 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="SyncIt — learn Git, CI/CD, automated tests, and deployment the way real teams ship software."
+    />
     {% include 'partials/theme_head.html' %}
-    <title>SyncIt</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='syncit.css') }}?v=32" />
+    <title>SyncIt — Learn how teams ship software</title>
+    {% include 'partials/syncit_stylesheet.html' %}
   </head>
-  <body class="syncit">
+  <body class="syncit syncit-depth-ui syncit-home-body">
     {% with fixed=true %}{% include 'partials/theme_toggle.html' %}{% endwith %}
-    <div class="syncit-register-wrap">
-      <header class="syncit-register-header" aria-label="SyncIt">
-        <p class="syncit-register-logo">SYNCIT</p>
-        <h1 class="syncit-register-title">Home</h1>
-      </header>
-      <main class="syncit-card syncit-register-card syncit-home-card">
-        <div class="syncit-home-actions">
-          <a class="syncit-home-cta" href="{{ url_for('login_page') }}">Log in</a>
-          <a class="syncit-home-cta syncit-home-cta-secondary" href="{{ url_for('join_page') }}">Register</a>
+
+    <div class="syncit-home-page">
+      <div class="syncit-register-wrap syncit-home-wrap">
+        <header class="syncit-home-hero" aria-label="SyncIt">
+          <h1 class="syncit-home-brand">SyncIt</h1>
+          <p class="syncit-home-tagline">
+            From your first commit to production — practice Git, automated tests, CI pipelines, and
+            cloud deployment in one focused workspace.
+          </p>
+
+          <ul class="syncit-home-pills" aria-label="Topics covered">
+            <li class="syncit-home-pill">
+              <span class="syncit-home-pill-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <circle cx="6" cy="6" r="2.25" />
+                  <circle cx="6" cy="18" r="2.25" />
+                  <circle cx="18" cy="12" r="2.25" />
+                  <path d="M8 6.5h5a4 4 0 0 1 4 4v1.5M8 17.5h8" />
+                </svg>
+              </span>
+              <span>Git</span>
+            </li>
+            <li class="syncit-home-pill">
+              <span class="syncit-home-pill-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+                  <path d="M8 8l2.5 2.5M13.5 13.5 16 16M16 8l-2.5 2.5M10.5 13.5 8 16" />
+                  <circle cx="12" cy="12" r="3.25" />
+                </svg>
+              </span>
+              <span>CI / CD</span>
+            </li>
+            <li class="syncit-home-pill">
+              <span class="syncit-home-pill-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M9 11l2.5 2.5L20 5" />
+                  <path d="M4 7v12a2 2 0 0 0 2 2h10" />
+                </svg>
+              </span>
+              <span>Tests</span>
+            </li>
+            <li class="syncit-home-pill">
+              <span class="syncit-home-pill-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M4 16V8a2 2 0 0 1 2-2h2l2-2h4l2 2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+                  <path d="M9 14h6M12 11v6" />
+                </svg>
+              </span>
+              <span>Deploy</span>
+            </li>
+          </ul>
+
+          <ul class="syncit-home-features">
+            <li class="syncit-home-feature">
+              <span class="syncit-home-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
+                  <path d="M4 5.5v16" />
+                </svg>
+              </span>
+              <strong>Guided modules</strong>
+              <span>Step through lessons built for student and industry workflows.</span>
+            </li>
+            <li class="syncit-home-feature">
+              <span class="syncit-home-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M4 19V5" />
+                  <path d="M4 19h16" />
+                  <path d="M8 16V9" />
+                  <path d="M12 16V7" />
+                  <path d="M16 16v-4" />
+                </svg>
+              </span>
+              <strong>Track progress</strong>
+              <span>See completion, streaks, and where to resume instantly.</span>
+            </li>
+            <li class="syncit-home-feature">
+              <span class="syncit-home-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M9 11h6M9 15h4" />
+                  <path d="M6 4h12v16H6z" />
+                  <path d="M9 2v4M15 2v4" />
+                </svg>
+              </span>
+              <strong>Quiz results</strong>
+              <span>Review scores and feedback after every module quiz.</span>
+            </li>
+          </ul>
+        </header>
+
+        <main class="syncit-card syncit-register-card syncit-home-card syncit-home-cta-card">
+          {% if home_dashboard_href %}
+          <p class="syncit-home-welcome-back">
+            You are signed in —
+            <a class="syncit-home-welcome-link" href="{{ home_dashboard_href }}">Continue to your dashboard</a>
+          </p>
+          {% endif %}
+          <p class="syncit-home-copy">
+            {% if home_active_module_count %}
+            <span class="syncit-home-stat">{{ home_active_module_count }}</span>
+            learning {{ "module" if home_active_module_count == 1 else "modules" }} ready to explore.
+            {% else %}
+            Structured courses for Git, pipelines, and cloud delivery.
+            {% endif %}
+          </p>
+          <div class="syncit-home-actions">
+            <a class="syncit-home-cta" href="{{ url_for('login_page') }}">Log in</a>
+            <a class="syncit-home-cta syncit-home-cta-secondary" href="{{ url_for('join_page') }}">Register</a>
+          </div>
+        </main>
+      </div>
+
+      <aside class="syncit-home-ticker" aria-label="Catalog updates" role="region">
+        <div class="syncit-home-ticker-label">
+          <span class="syncit-home-ticker-dot" aria-hidden="true"></span>
+          Live catalog
         </div>
-      </main>
+        <div class="syncit-home-ticker-viewport">
+          <div class="syncit-home-ticker-track" id="home-ticker-track">
+            {% for item in home_ticker_items_loop %}
+            <span class="syncit-home-ticker-item syncit-home-ticker-item--{{ item.kind }}">{{ item.text }}</span>
+            {% endfor %}
+          </div>
+        </div>
+      </aside>
     </div>
+
+    <script>
+      (function () {
+        var track = document.getElementById("home-ticker-track");
+        if (!track || track.dataset.bound === "1") {
+          return;
+        }
+        track.dataset.bound = "1";
+        var reduced =
+          window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduced) {
+          track.style.animation = "none";
+          return;
+        }
+        var half = track.scrollWidth / 2;
+        if (half > 0) {
+          track.style.setProperty("--syncit-ticker-distance", half + "px");
+        }
+      })();
+    </script>
     {% include 'partials/theme_foot.html' %}
   </body>
 </html>
