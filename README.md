@@ -305,6 +305,49 @@ Fix failing jobs before merging; download the artifact from the Actions run if n
 
 ---
 
+## Continuous deployment (Azure)
+
+Workflow: [`.github/workflows/cd.yml`](.github/workflows/cd.yml)
+
+| Trigger | When CD runs |
+|---------|----------------|
+| **After CI on `main`** | Automatic — only if the [CI](.github/workflows/ci.yml) workflow completed successfully on `main` (typical path: merge `develop` → `main`). |
+| **`workflow_dispatch`** | Manual emergency deploy from the Actions tab (must select the **`main`** branch). |
+
+**GitHub Secrets (Settings → Secrets and variables → Actions):**
+
+| Secret | Required | Purpose |
+|--------|----------|---------|
+| `AZURE_WEBAPP_PUBLISH_PROFILE` | Yes | App Service publish profile (same as today — never commit to the repo). |
+| `AZURE_WEBAPP_URL` | No | Full site URL for post-deploy health check (e.g. `https://syncit.azurewebsites.net`). Defaults to `https://syncit.azurewebsites.net` if omitted. |
+
+After deploy, CD calls **`GET /api/health/db`** and marks **Deploy Success** only when HTTP **200** and `"mongodb": "reachable"`.
+
+Pushes to **`develop`** run CI only — they do **not** trigger CD.
+
+### Emergency manual deploy
+
+If automatic CD failed or you must redeploy without a new merge:
+
+1. Open **GitHub → Actions → CD - Deploy to Azure**.
+2. Click **Run workflow**, choose branch **`main`**, then **Run workflow**.
+3. Wait for the run to finish; confirm **Deploy Success** in the health-check step.
+4. Verify in the browser: `https://<your-app>.azurewebsites.net/api/health/db`
+
+Alternative (local, requires Azure CLI login and publish profile XML):
+
+```bash
+# Install once: pip install azure-cli
+az webapp deployment source config-zip \
+  --resource-group <your-resource-group> \
+  --name syncit \
+  --src syncit-deploy.zip
+```
+
+Create `syncit-deploy.zip` from the repo root (same files as CI package: `app.py`, `app_core/`, `templates/`, `static/`, `requirements.txt`, `wsgi.py`, etc.).
+
+---
+
 ## Sprint reports
 
 - [Sprint 1 summary](docs/SPRINT_1_SUMMARY.md)
