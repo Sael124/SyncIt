@@ -1,32 +1,128 @@
 name: CD - Deploy to Azure
 
+# Automatic deploy: only after CI succeeds on main (merge develop → main).
+# Manual emergency deploy: Actions → "CD - Deploy to Azure" → Run workflow (main branch).
 on:
-  push:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
     branches:
-      - develop
+      - main
   workflow_dispatch:
+
+run-name: "CD · ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}"
+
+concurrency:
+  group: cd-azure-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  AZURE_APP_NAME: syncit
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    name: Deploy to Azure App Service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main'
+      )
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install dependencies
+      - name: Block deploy when CI failed
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success'
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          echo "::error::CI workflow concluded with '${{ github.event.workflow_run.conclusion }}'. Deployment aborted."
+          exit 1
+
+      - name: Verify deploy branch (manual)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "::error::Manual deploy must be run from the main branch (selected: ${{ github.ref_name }})."
+            echo "Switch the branch dropdown to main in the Run workflow dialog, or merge develop into main first."
+            exit 1
+          fi
+
+      - name: Verify Azure publish profile secret
+        run: |
+          if [ -z "${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}" ]; then
+            echo "::error::Missing GitHub secret AZURE_WEBAPP_PUBLISH_PROFILE."
+            echo "Add the App Service publish profile under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 1
 
       - name: Deploy to Azure App Service
+        id: azure_deploy
         uses: azure/webapps-deploy@v3
         with:
-          app-name: syncit
+          app-name: ${{ env.AZURE_APP_NAME }}
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
           package: .
+
+      - name: Post-deploy health check (/api/health/db)
+        id: health_check
+        env:
+          AZURE_WEBAPP_URL: ${{ secrets.AZURE_WEBAPP_URL }}
+        run: |
+          set -euo pipefail
+          BASE="${AZURE_WEBAPP_URL:-https://${AZURE_APP_NAME}.azurewebsites.net}"
+          BASE="${BASE%/}"
+          HEALTH_URL="${BASE}/api/health/db"
+          echo "Waiting for Azure App Service to respond at ${HEALTH_URL}"
+
+          for attempt in $(seq 1 10); do
+            http_code="$(curl -sS -o /tmp/syncit-health.json -w '%{http_code}' "${HEALTH_URL}" || echo "000")"
+            if [ "${http_code}" = "200" ]; then
+              if ! python -c "import json; d=json.load(open('/tmp/syncit-health.json',encoding='utf-8')); assert d.get('mongodb')=='reachable', d; print('MongoDB reachable:', d.get('database'), d.get('collectionCount'))"; then
+                echo "::error::Health check returned HTTP 200 but MongoDB is not reachable."
+                exit 1
+              fi
+              echo "### Deploy Success" >> "$GITHUB_STEP_SUMMARY"
+              echo "" >> "$GITHUB_STEP_SUMMARY"
+              echo "Azure App Service **${{ env.AZURE_APP_NAME }}** is healthy at \`${HEALTH_URL}\`." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt ${attempt}: HTTP ${http_code} — retrying in 20s..."
+            sleep 20
+          done
+
+          echo "::error::Post-deploy health check failed after multiple attempts."
+          echo "URL: ${HEALTH_URL}"
+          if [ -f /tmp/syncit-health.json ]; then
+            echo "Last response body:"
+            cat /tmp/syncit-health.json || true
+          fi
+          echo "Check Azure App Service logs, MONGO_URI / DATABASE_NAME application settings, and that the app finished starting."
+          exit 1
+
+      - name: Report deployment failure
+        if: failure()
+        run: |
+          echo "::error::CD deployment did not complete successfully."
+          echo "Review the steps above (Azure deploy, publish profile, health check)."
+          if [ "${{ steps.azure_deploy.outcome }}" = "failure" ]; then
+            echo "Azure deploy step failed — verify AZURE_WEBAPP_PUBLISH_PROFILE and App Service name (${{ env.AZURE_APP_NAME }})."
+          fi
+          if [ "${{ steps.health_check.outcome }}" = "failure" ]; then
+            echo "Health check failed — the app may be running but MongoDB is unreachable or the site is still warming up."
+          fi

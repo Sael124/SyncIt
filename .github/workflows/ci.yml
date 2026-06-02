@@ -1,12 +1,12 @@
 name: CI
 
-# Runs on every code push (all branches), on pull requests, and when started manually
-# from the repository "Actions" tab (workflow_dispatch).
+# Runs on push to develop/main and when started manually from the Actions tab (workflow_dispatch).
 on:
   push:
     branches:
-      - "develop"
- 
+      - develop
+      - main
+
   workflow_dispatch:
 
 run-name: "CI · ${{ github.ref_name }}"
