@@ -125,6 +125,9 @@
         }
 
         function validateClientSide() {
+          var email = (emailInput.value || "").trim();
+          var password = passwordInput.value || "";
+          var userName = (userNameInput.value || "").trim().toLowerCase();
           var emailErr = V.validateEmail(emailInput.value);
           var passwordErr = V.validatePassword(passwordInput.value);
           V.setFieldError(emailInput, emailError, emailErr);
