@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 from flask import (
     Flask,
+    Response,
     current_app,
     g,
     jsonify,
@@ -17,6 +18,7 @@ from flask import (
     render_template,
     request,
     session,
+    stream_with_context,
     url_for,
 )
 from werkzeug.utils import secure_filename
@@ -66,6 +68,12 @@ from app_core.learning.history_service import (
     log_quiz_submitted,
     log_section_viewed,
 )
+from app_core.learning.ai_chat_service import get_chat_response
+from app_core.learning.cicd_simulation_service import (
+    get_simulation_summary,
+    run_pipeline_simulation,
+)
+from app_core.learning.analytics_hours import attach_hours_to_progress
 from app_core.learning.progress_service import (
     PROGRESS_STATUS_NOT_STARTED,
     PROGRESS_STATUS_SOON,
@@ -520,6 +528,25 @@ def create_app(
             if history_result.get("ok"):
                 history_rows = (history_result.get("data") or {}).get("history") or []
 
+        quiz_rows: list = []
+        _try_resolve_learning_quiz_results_collection()
+        if learning_results_coll is not None and email:
+            quiz_result = list_quiz_results_for_user(
+                learning_results_coll,
+                user_email=email,
+                limit=200,
+            )
+            if quiz_result.get("ok"):
+                quiz_rows = (quiz_result.get("data") or {}).get("results") or []
+
+        if user_doc and user_doc.get("_id"):
+            attach_hours_to_progress(
+                progress_snapshot,
+                quiz_rows,
+                history_collection=learning_history_coll,
+                user_id=user_doc["_id"],
+            )
+
         return {
             "welcomeText": welcome_text,
             "displayName": display_name,
@@ -533,7 +560,7 @@ def create_app(
             "stats": {
                 "lessonsCompleted": progress_snapshot.get("lessonsCompleted") or 0,
                 "modulesStarted": progress_snapshot.get("modulesStarted") or 0,
-                "hoursTotal": 0,
+                "hoursTotal": progress_snapshot.get("hoursTotal") or 0,
                 "streakDays": 0,
             },
             "progressPercent": progress_snapshot.get("overallProgressPercent") or 0,
@@ -1368,6 +1395,61 @@ def create_app(
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
         return jsonify(result["data"]), result["status"]
+
+    @app.route("/cicd-simulation", methods=["GET"])
+    def cicd_simulation_page():
+        """Render the CI/CD pipeline simulation page for enrolled students."""
+        if not _session_email():
+            return _redirect_to_login()
+        role = _current_role()
+        if role in PRIVILEGED_ROLES:
+            return redirect(url_for("dashboard_admin"))
+        return _html_no_cache("cicd_simulation.html")
+
+    @app.route("/api/student/cicd-simulation/run", methods=["GET"])
+    def api_cicd_simulation_run():
+        """SSE endpoint — stream a simulated CI/CD pipeline run."""
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        fail_stage = (request.args.get("fail") or "").strip() or None
+        speed_raw = request.args.get("speed", "1")
+        try:
+            speed = float(speed_raw)
+        except (TypeError, ValueError):
+            speed = 1.0
+
+        return Response(
+            stream_with_context(run_pipeline_simulation(fail_stage=fail_stage, speed=speed)),
+            mimetype="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+                "Connection": "keep-alive",
+            },
+        )
+
+    @app.route("/api/student/cicd-simulation/summary", methods=["GET"])
+    def api_cicd_simulation_summary():
+        """Return pipeline stage metadata (no execution)."""
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        return jsonify(get_simulation_summary())
+
+    @app.route("/api/student/ai-chat", methods=["POST"])
+    def api_student_ai_chat():
+        """Return an AI assistant response to the student's message."""
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        message = (payload.get("message") or "").strip()
+        if not message:
+            return jsonify({"error": "message is required."}), 400
+        history = payload.get("history") or []
+        result = get_chat_response(message, history=history)
+        return jsonify(result)
 
     @app.route("/api/admin/modules", methods=["GET", "POST"])
     def api_admin_modules():
@@ -2294,6 +2376,7 @@ def create_app(
             return err
         if learning_progress_coll is None:
             return jsonify({"error": "progress tracking unavailable."}), 503
+        _try_resolve_learning_history_collection()
         _ensure_profiles_audit()
         limit_raw = request.args.get("limit")
         limit_val = 50
@@ -2310,6 +2393,7 @@ def create_app(
                 modules_collection=learning_modules_coll,
                 quiz_results_collection=learning_results_coll,
                 profiles_collection=profiles_coll,
+                history_collection=learning_history_coll,
                 quiz_limit=limit_val,
             )
         except Exception as exc:

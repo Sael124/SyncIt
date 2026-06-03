@@ -12,6 +12,7 @@ from app_core.learning.admin_analytics_service import (
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.user_service import hash_password
 from tests.fake_collection import (
+    FakeLearningHistoryCollection,
     FakeLearningModulesCollection,
     FakeLearningProgressCollection,
     FakeLearningQuestionAttemptsCollection,
@@ -81,6 +82,32 @@ class AdminAnalyticsServiceTests(unittest.TestCase):
         self.assertEqual(data["progress"]["modulesStarted"], 1)
         self.assertEqual(len(data["quizResults"]), 1)
         self.assertEqual(data["quizResults"][0]["scorePercent"], 67)
+        self.assertIn("hoursTotal", data["progress"])
+        self.assertGreater(data["progress"]["hoursTotal"], 0)
+        self.assertEqual(data["stats"]["hoursTotal"], data["progress"]["hoursTotal"])
+
+    def test_get_student_analytics_includes_hours_by_module(self):
+        self.progress.docs.append(
+            {
+                "userId": self.student_id,
+                "moduleId": "devops-intro",
+                "sectionIdsCompleted": ["devops-overview"],
+                "sectionIdsSeen": ["devops-overview", "devops-pipeline"],
+                "lastSectionId": "devops-pipeline",
+                "updatedAt": datetime.now(timezone.utc),
+            }
+        )
+        result = get_student_analytics_for_admin(
+            self.users,
+            user_id=str(self.student_id),
+            progress_collection=self.progress,
+            modules_collection=self.modules,
+            quiz_results_collection=self.quiz_results,
+            history_collection=FakeLearningHistoryCollection(),
+        )
+        self.assertTrue(result["ok"])
+        hours_rows = result["data"]["progress"].get("hoursByModule") or []
+        self.assertTrue(any(r.get("moduleId") == "devops-intro" for r in hours_rows))
 
     def test_get_student_analytics_rejects_staff_account(self):
         admin = self.users.find_one({"email": "svcadm@example.com"})

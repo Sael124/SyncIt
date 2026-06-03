@@ -7,10 +7,11 @@
     <title>Register — SyncIt</title>
     {% include 'partials/syncit_stylesheet.html' %}
   </head>
-  <body class="syncit syncit-auth-screen syncit-auth-animated-bg">
+  <body class="syncit syncit-depth-ui syncit-auth-screen syncit-auth-animated-bg">
     {% with fixed=true %}{% include 'partials/theme_toggle.html' %}{% endwith %}
-    <div class="syncit-register-wrap syncit-auth-wrap">
-      <header class="syncit-register-header" aria-label="SyncIt">
+    <div class="syncit-auth-page">
+      <div class="syncit-register-wrap syncit-auth-wrap">
+        <header class="syncit-register-header syncit-auth-hero" aria-label="SyncIt">
         <h1 class="syncit-auth-brand">SyncIt</h1>
         <h2 class="syncit-register-title">Register</h2>
         <p class="syncit-register-lead">
@@ -18,7 +19,7 @@
         </p>
       </header>
 
-      <main class="syncit-card syncit-register-card">
+      <main class="syncit-card syncit-register-card syncit-auth-card">
         <form class="syncit-register-form" novalidate>
           <label class="syncit-register-label" for="register-email">
             Gmail address
@@ -85,6 +86,7 @@
           <a class="syncit-register-home" href="{{ url_for('login_page') }}">Log in</a>
         </p>
       </main>
+    </div>
     </div>
     {% include 'partials/form_field_validation.html' %}
     <script>
