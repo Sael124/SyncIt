@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 from bson import ObjectId
 from bson.errors import InvalidId
 
+from app_core.learning.analytics_hours import attach_hours_to_progress
 from app_core.learning.progress_service import build_student_learning_progress_payload
 from app_core.learning.questions_service import get_quiz_result_detail, list_quiz_results_for_user
 from app_core.user_service import get_user, role_is_learner, role_is_staff
@@ -18,6 +19,7 @@ def get_student_analytics_for_admin(
     modules_collection: Any,
     quiz_results_collection: Any,
     profiles_collection: Any = None,
+    history_collection: Any = None,
     quiz_limit: int = 50,
 ) -> Dict[str, Any]:
     """Return profile + progress + quiz summaries for a learner (admin/lecturer only)."""
@@ -68,6 +70,38 @@ def get_student_analytics_for_admin(
     if not quiz_result["ok"]:
         return quiz_result
 
+    quiz_rows = (quiz_result.get("data") or {}).get("results") or []
+    attach_hours_to_progress(
+        progress_payload,
+        quiz_rows,
+        history_collection=history_collection,
+        user_id=oid,
+    )
+
+    stats = {
+        "lessonsCompleted": int(progress_payload.get("lessonsCompleted") or 0),
+        "modulesStarted": int(progress_payload.get("modulesStarted") or 0),
+        "overallProgressPercent": int(progress_payload.get("overallProgressPercent") or 0),
+        "hoursTotal": float(progress_payload.get("hoursTotal") or 0),
+        "quizzesSubmitted": len(quiz_rows),
+    }
+
+    activity: list = []
+    if history_collection is not None:
+        try:
+            from app_core.learning.history_service import list_learning_history
+
+            hist_result = list_learning_history(
+                history_collection,
+                user_id=oid,
+                user_email=email,
+                limit=quiz_limit,
+            )
+            if hist_result.get("ok"):
+                activity = (hist_result.get("data") or {}).get("history") or []
+        except Exception:
+            activity = []
+
     return {
         "ok": True,
         "status": 200,
@@ -80,7 +114,9 @@ def get_student_analytics_for_admin(
                 "photoUrl": photo_url,
             },
             "progress": progress_payload,
-            "quizResults": (quiz_result.get("data") or {}).get("results") or [],
+            "quizResults": quiz_rows,
+            "stats": stats,
+            "activity": activity,
         },
     }
 

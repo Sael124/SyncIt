@@ -12,7 +12,7 @@
     {% include 'partials/syncit_stylesheet.html' %}
     {% include 'partials/student_courses_bootstrap_script.html' %}
   </head>
-  <body class="syncit syncit-depth-ui syncit-student-body {{ syncit_nav_body_class }}">
+  <body class="syncit syncit-depth-ui syncit-student-body syncit-student-courses-page {{ syncit_nav_body_class }}">
     {% include 'partials/app_nav.html' %}
     <div class="syncit-student-shell syncit-student-shell--hub">
       <p class="syncit-dash-loading" id="courses-loading" role="status"{% if courses_bootstrap %} hidden{% endif %}>Loading available courses…</p>
@@ -27,9 +27,22 @@
         {% set workspace_tagline = 'Find new courses and manage your enrollment requests.' %}
         {% include 'partials/workspace_header.html' %}
 
-        <section class="syncit-workspace-panel syncit-student-section" aria-labelledby="courses-heading">
-          <h2 class="syncit-student-section-title" id="courses-heading">Course catalog</h2>
-          <div class="syncit-module-toolbar" id="courses-toolbar">
+        <section class="syncit-workspace-panel syncit-mod-panel syncit-mod-panel--list syncit-student-section" aria-labelledby="courses-heading">
+          <header class="syncit-mod-panel-head syncit-mod-panel-head--row">
+            <div class="syncit-mod-panel-head-main">
+              <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="11" cy="11" r="6.5" />
+                  <path d="M16 16l4.5 4.5" />
+                </svg>
+              </span>
+              <div>
+                <h2 class="syncit-mod-panel-title" id="courses-heading">Course catalog</h2>
+                <p class="syncit-mod-panel-sub">Browse courses and request access</p>
+              </div>
+            </div>
+          </header>
+          <div class="syncit-module-toolbar syncit-mod-catalog-search" id="courses-toolbar">
             <label class="syncit-module-search-wrap">
               <span class="visually-hidden">Search courses</span>
               <input
@@ -41,11 +54,11 @@
               />
             </label>
           </div>
-          <p class="syncit-admin-users-error" id="courses-global-error" role="alert" hidden></p>
-          <p class="syncit-student-history-empty" id="courses-empty" role="status" hidden>
+          <p class="syncit-mod-global-error" id="courses-global-error" role="alert" hidden></p>
+          <p class="syncit-mod-empty" id="courses-empty" role="status" hidden>
             No courses match your search. Try another name.
           </p>
-          <div class="syncit-student-modules" id="courses-list"></div>
+          <div class="syncit-mod-modules-grid" id="courses-list"></div>
         </section>
       </div>
     </div>
@@ -102,6 +115,35 @@
           return (allCourses || []).filter(courseMatchesSearch);
         }
 
+        var moduleAccentColors = [
+          { main: "#7c3aed", light: "#c084fc" },
+          { main: "#6366f1", light: "#a5b4fc" },
+          { main: "#ec4899", light: "#f9a8d4" },
+          { main: "#14b8a6", light: "#5eead4" },
+          { main: "#f59e0b", light: "#fcd34d" },
+          { main: "#3b82f6", light: "#93c5fd" },
+        ];
+
+        function moduleColors(index) {
+          return moduleAccentColors[index % moduleAccentColors.length];
+        }
+
+        function courseBadge(course) {
+          if (course.enrolled) {
+            return { label: "Enrolled", statusClass: "active" };
+          }
+          if (course.requestStatus === "pending") {
+            return { label: "Pending", statusClass: "pending" };
+          }
+          if (course.requestStatus === "rejected") {
+            return { label: "Declined", statusClass: "declined" };
+          }
+          if ((course.status || "") === "soon") {
+            return { label: "Coming soon", statusClass: "soon" };
+          }
+          return { label: "Available", statusClass: "available" };
+        }
+
         function renderCourses(courses) {
           elList.innerHTML = "";
           if (!courses.length) {
@@ -111,63 +153,75 @@
           }
           elEmpty.hidden = true;
           elList.hidden = false;
-          courses.forEach(function (course) {
+          courses.forEach(function (course, index) {
+            var colors = moduleColors(index);
+            var badge = courseBadge(course);
+            var pubStatus = (course.status || "active").toLowerCase();
             var card = document.createElement("article");
-            card.className = "syncit-student-module-card syncit-course-card";
-            if ((course.status || "") === "soon") {
-              card.classList.add("syncit-student-module-card--soon");
-            }
+            card.className = "syncit-mod-module-card syncit-mod-module-card--" + pubStatus;
+            card.style.setProperty("--mod-accent", colors.main);
+            card.style.setProperty("--mod-accent-light", colors.light);
+
+            var top = document.createElement("div");
+            top.className = "syncit-mod-module-card-top";
+            var icon = document.createElement("span");
+            icon.className = "syncit-mod-module-icon";
+            icon.setAttribute("aria-hidden", "true");
+            icon.textContent = ((course.title || course.id || "?").trim().charAt(0) || "?").toUpperCase();
+            var status = document.createElement("span");
+            status.className = "syncit-mod-status syncit-mod-status--" + badge.statusClass;
+            status.textContent = badge.label;
+            top.appendChild(icon);
+            top.appendChild(status);
+
             var h = document.createElement("h3");
-            h.className = "syncit-student-module-title";
+            h.className = "syncit-mod-module-title";
             h.textContent = course.title || course.id || "";
             var p = document.createElement("p");
-            p.className = "syncit-student-module-desc";
+            p.className = "syncit-mod-module-desc";
             p.textContent = course.description || "";
+
+            var meta = document.createElement("p");
+            meta.className = "syncit-mod-module-meta";
+            meta.textContent = "ID " + (course.id || "—");
+
+            card.appendChild(top);
             card.appendChild(h);
             card.appendChild(p);
+            card.appendChild(meta);
 
             var actions = document.createElement("div");
-            actions.className = "syncit-course-card-actions";
+            actions.className = "syncit-mod-module-actions";
 
-            if (course.enrolled) {
-              var enrolledBadge = document.createElement("span");
-              enrolledBadge.className = "syncit-course-badge syncit-course-badge--enrolled";
-              enrolledBadge.textContent = "Enrolled";
-              actions.appendChild(enrolledBadge);
-              if (course.href) {
-                var openBtn = document.createElement("a");
-                openBtn.className = "syncit-admin-btn-secondary";
-                openBtn.href = course.href;
-                openBtn.textContent = "Open course";
-                actions.appendChild(openBtn);
-              }
-            } else if (course.requestStatus === "pending") {
-              var pendingBadge = document.createElement("span");
-              pendingBadge.className = "syncit-course-badge syncit-course-badge--pending";
-              pendingBadge.textContent = "Approval pending";
-              actions.appendChild(pendingBadge);
-            } else if (course.requestStatus === "rejected") {
-              var rejectedBadge = document.createElement("span");
-              rejectedBadge.className = "syncit-course-badge syncit-course-badge--rejected";
-              rejectedBadge.textContent = "Request declined";
-              actions.appendChild(rejectedBadge);
-            } else if ((course.status || "") === "soon") {
-              var soonBadge = document.createElement("span");
-              soonBadge.className = "syncit-course-badge syncit-course-badge--soon";
-              soonBadge.textContent = "Coming soon";
-              actions.appendChild(soonBadge);
+            if (course.enrolled && course.href) {
+              var openBtn = document.createElement("a");
+              openBtn.className = "syncit-mod-btn-primary";
+              openBtn.href = course.href;
+              openBtn.textContent = "Open course";
+              actions.appendChild(openBtn);
             } else if (course.canRequestEnroll) {
               var requestBtn = document.createElement("button");
               requestBtn.type = "button";
-              requestBtn.className = "syncit-register-submit syncit-admin-btn-inline syncit-course-enroll-btn";
+              requestBtn.className = "syncit-mod-btn-primary syncit-course-enroll-btn";
               requestBtn.textContent = "Request access";
               requestBtn.addEventListener("click", function () {
                 requestCourseAccess(course, requestBtn);
               });
               actions.appendChild(requestBtn);
+            } else if (pubStatus !== "soon") {
+              var hint = document.createElement("span");
+              hint.className = "syncit-mod-course-hint";
+              if (course.requestStatus === "pending") {
+                hint.textContent = "Waiting for admin approval";
+              } else if (course.requestStatus === "rejected") {
+                hint.textContent = "Contact your lecturer to re-enroll";
+              }
+              actions.appendChild(hint);
             }
 
-            card.appendChild(actions);
+            if (actions.childNodes.length) {
+              card.appendChild(actions);
+            }
             elList.appendChild(card);
           });
         }

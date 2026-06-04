@@ -7,30 +7,72 @@
     <title>Users — SyncIt Admin</title>
     {% include 'partials/syncit_stylesheet.html' %}
   </head>
-  <body class="syncit syncit-admin-body {{ syncit_nav_body_class }}">
+  <body class="syncit syncit-depth-ui syncit-admin-body syncit-users-page {{ syncit_nav_body_class }}">
     {% include 'partials/app_nav.html' %}
-    <div class="syncit-admin-shell syncit-admin-shell--hub">
-      <p class="syncit-dash-loading" id="admin-page-loading" role="status">Loading users…</p>
+    <div class="syncit-admin-shell syncit-admin-shell--hub syncit-admin-shell--users">
+      <p class="syncit-dash-loading syncit-page-loading" id="admin-page-loading" role="status">Loading users…</p>
       <div class="syncit-dash-error-box" id="admin-page-error" hidden>
         <p class="syncit-admin-users-error" id="admin-page-error-msg" role="alert"></p>
-        <button type="button" class="syncit-admin-btn-secondary" id="admin-page-retry">Try again</button>
+        <button type="button" class="syncit-bc-btn-primary" id="admin-page-retry">Try again</button>
       </div>
 
-      <div id="admin-page-main" hidden>
-        {% set workspace_eyebrow = 'Admin workspace' %}
-        {% set workspace_title = 'Users' %}
-        {% set workspace_title_class = 'syncit-admin-h1' %}
-        {% set workspace_tagline = '' %}
-        {% set workspace_tagline_class = 'syncit-admin-tagline' %}
-        {% include 'partials/workspace_header.html' %}
-
-        <div class="syncit-workspace-panel syncit-admin-work-block" id="admin-page-work">
-          <p class="syncit-admin-users-error" id="admin-global-error" role="alert" hidden></p>
-
-          <section class="syncit-admin-add-panel" id="add-user" aria-labelledby="admin-add-heading">
-            <div class="syncit-admin-add-panel-head">
-              <h2 class="syncit-admin-add-title" id="admin-add-heading">Add user</h2>
+      <div id="admin-page-main" class="syncit-users-main" hidden>
+        {% include 'partials/page_identity_utilities_bar.html' %}
+        <section class="syncit-bc-hero syncit-users-hero">
+          <div class="syncit-bc-hero-glow" aria-hidden="true"></div>
+          <div class="syncit-bc-hero-inner">
+            <div class="syncit-bc-hero-copy">
+              <p class="syncit-bc-hero-eyebrow">Admin workspace</p>
+              <h1 class="syncit-bc-hero-title">
+                Manage <span class="syncit-bc-gradient-text">Registered users</span>
+              </h1>
+              <p class="syncit-bc-hero-lead">
+                Add accounts, update roles, and review every learner and lecturer in one place.
+              </p>
+              <div class="syncit-bc-pills" id="admin-users-stats" hidden>
+                <span class="syncit-bc-pill"><strong id="admin-users-stat-total">0</strong> Total</span>
+                <span class="syncit-bc-pill"><strong id="admin-users-stat-admins">0</strong> Admins</span>
+                <span class="syncit-bc-pill"><strong id="admin-users-stat-students">0</strong> Students</span>
+              </div>
             </div>
+            <div class="syncit-bc-hero-visual" aria-hidden="true">
+              <svg class="syncit-bc-hero-svg" viewBox="0 0 320 280" fill="none">
+                <defs>
+                  <linearGradient id="users-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#7c3aed" />
+                    <stop offset="50%" stop-color="#a855f7" />
+                    <stop offset="100%" stop-color="#ec4899" />
+                  </linearGradient>
+                </defs>
+                <circle cx="112" cy="108" r="36" stroke="url(#users-grad)" stroke-width="3" fill="rgba(12,10,22,0.55)" />
+                <circle cx="112" cy="96" r="14" fill="url(#users-grad)" opacity="0.85" />
+                <path d="M72 168c0-18 18-28 40-28s40 10 40 28" stroke="url(#users-grad)" stroke-width="3" fill="none" />
+                <circle cx="208" cy="118" r="28" stroke="url(#users-grad)" stroke-width="2.5" fill="rgba(12,10,22,0.45)" opacity="0.9" />
+                <circle cx="208" cy="110" r="10" fill="url(#users-grad)" opacity="0.75" />
+                <path d="M176 176c0-12 14-20 32-20s32 8 32 20" stroke="url(#users-grad)" stroke-width="2.5" fill="none" opacity="0.85" />
+                <rect x="88" y="208" width="144" height="40" rx="10" fill="url(#users-grad)" opacity="0.2" />
+                <path d="M112 228h96" stroke="url(#users-grad)" stroke-width="2" stroke-linecap="round" opacity="0.5" />
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <div class="syncit-workspace-panel syncit-mod-panel syncit-users-work" id="admin-page-work">
+          <p class="syncit-admin-users-error syncit-mod-global-error" id="admin-global-error" role="alert" hidden></p>
+
+          <section class="syncit-admin-add-panel syncit-users-add-panel" id="add-user" aria-labelledby="admin-add-heading">
+            <header class="syncit-mod-panel-head">
+              <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </span>
+              <div>
+                <h2 class="syncit-mod-panel-title" id="admin-add-heading">Add user</h2>
+                <p class="syncit-mod-panel-sub">Create a new student or admin account</p>
+              </div>
+            </header>
             <form class="syncit-admin-add-form" id="admin-add-form" novalidate>
               <div class="syncit-admin-add-grid">
                 <label class="syncit-admin-add-field">
@@ -55,7 +97,7 @@
               </div>
               <p class="syncit-admin-field-error" id="admin-add-error" role="alert" hidden></p>
               <div class="syncit-admin-add-actions">
-                <button type="submit" class="syncit-register-submit syncit-admin-add-submit">Create user</button>
+                <button type="submit" class="syncit-bc-btn-primary syncit-admin-add-submit">Create user</button>
               </div>
             </form>
           </section>

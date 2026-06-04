@@ -7,17 +7,18 @@
     <title>Log in — SyncIt</title>
     {% include 'partials/syncit_stylesheet.html' %}
   </head>
-  <body class="syncit syncit-auth-screen syncit-auth-animated-bg">
+  <body class="syncit syncit-depth-ui syncit-auth-screen syncit-auth-animated-bg">
     {% with fixed=true %}{% include 'partials/theme_toggle.html' %}{% endwith %}
-    <div class="syncit-register-wrap syncit-auth-wrap">
-      <header class="syncit-register-header" aria-label="SyncIt">
-        <h1 class="syncit-auth-brand">SyncIt</h1>
-        <h2 class="syncit-register-title">Log in</h2>
-        <p class="syncit-register-lead">Sign in with your @gmail.com address and password.</p>
-        <p id="session-notice" class="syncit-register-hint" hidden></p>
-      </header>
+    <div class="syncit-auth-page">
+      <div class="syncit-register-wrap syncit-auth-wrap">
+        <header class="syncit-register-header syncit-auth-hero" aria-label="SyncIt">
+          <h1 class="syncit-auth-brand">SyncIt</h1>
+          <h2 class="syncit-register-title">Log in</h2>
+          <p class="syncit-register-lead">Sign in with your @gmail.com address and password.</p>
+          <p id="session-notice" class="syncit-auth-notice" hidden role="status"></p>
+        </header>
 
-      <main class="syncit-card syncit-register-card">
+        <main class="syncit-card syncit-register-card syncit-auth-card">
         <form class="syncit-login-form" novalidate>
           <label class="syncit-register-label" for="login-email">
             Gmail address
@@ -86,6 +87,7 @@
           <a class="syncit-register-home" href="{{ url_for('join_page') }}">Register</a>
         </p>
       </main>
+    </div>
     </div>
 
     {% include 'partials/form_field_validation.html' %}

@@ -93,6 +93,19 @@
                 </span>
                 <span class="syncit-admin-hub-card-cta">View results</span>
               </a>
+
+              <a class="syncit-admin-hub-card syncit-student-hub-card--simulation" href="{{ url_for('cicd_simulation_page') }}">
+                <span class="syncit-admin-hub-card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M5 3 19 12 5 21z" />
+                  </svg>
+                </span>
+                <span class="syncit-admin-hub-card-body">
+                  <span class="syncit-admin-hub-card-title">CI/CD Simulation</span>
+                  <span class="syncit-admin-hub-card-desc">Run a pipeline simulation and learn how CI/CD stages work.</span>
+                </span>
+                <span class="syncit-admin-hub-card-cta">Run simulation</span>
+              </a>
             </div>
           </div>
         </section>
@@ -160,11 +173,20 @@
           card.hidden = false;
         }
 
+        function formatHours(hours) {
+          var n = Number(hours);
+          if (!isFinite(n) || n <= 0) {
+            return "0 h";
+          }
+          var rounded = Math.round(n * 10) / 10;
+          return String(rounded).replace(/\.0$/, "") + " h";
+        }
+
         function renderStats(stats) {
           var items = [
             { label: "Lessons completed", value: (stats || {}).lessonsCompleted || 0, icon: "check" },
             { label: "Modules started", value: (stats || {}).modulesStarted || 0, icon: "book" },
-            { label: "Hours (total)", value: (stats || {}).hoursTotal || 0, icon: "clock" },
+            { label: "Hours (total)", value: formatHours((stats || {}).hoursTotal), icon: "clock" },
             { label: "Day streak", value: (stats || {}).streakDays || 0, icon: "flame" }
           ];
           var root = document.getElementById("dash-stats");
@@ -181,15 +203,18 @@
               clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
               flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c4 0 7-2.7 7-6.7 0-2.6-1.5-4.8-3.2-6.5-.8 2.1-2.3 3.2-3.8 3.6.8-2.9-.4-5.3-2.7-7.4C8.8 8.5 5 10.8 5 15.3 5 19.3 8 22 12 22z"></path></svg>'
             }[item.icon] || "";
-            card.appendChild(icon);
+            var body = document.createElement("div");
+            body.className = "syncit-student-stat-body";
             var v = document.createElement("p");
             v.className = "syncit-student-stat-value";
             v.textContent = String(item.value);
             var lbl = document.createElement("p");
             lbl.className = "syncit-student-stat-label";
             lbl.textContent = item.label;
-            card.appendChild(v);
-            card.appendChild(lbl);
+            body.appendChild(v);
+            body.appendChild(lbl);
+            card.appendChild(icon);
+            card.appendChild(body);
             root.appendChild(card);
           });
         }

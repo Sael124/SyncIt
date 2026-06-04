@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>CI/CD Pipeline Simulation — SyncIt</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui syncit-student-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <main class="syncit-student-shell syncit-student-shell--hub">
+      <section class="syncit-student-section">
+        {% set workspace_eyebrow = 'CI/CD Pipeline Lab' %}
+        {% set workspace_title = 'Pipeline Simulation' %}
+        {% set workspace_tagline = 'Trigger a simulated CI/CD pipeline and watch each stage run in real time.' %}
+        {% set workspace_back_href = url_for('student_learning_modules_page') %}
+        {% set workspace_back_label = 'Back to modules' %}
+        {% include 'partials/workspace_header.html' %}
+      </section>
+
+      <section class="syncit-workspace-panel syncit-student-section" aria-label="Simulation controls">
+        <div class="syncit-sim-controls">
+          <div class="syncit-sim-control-group">
+            <label class="syncit-sim-label" for="sim-speed">Speed</label>
+            <select id="sim-speed" class="syncit-sim-select">
+              <option value="0.4">Fast (0.4×)</option>
+              <option value="0.7" selected>Normal (0.7×)</option>
+              <option value="1.0">Slow (1×)</option>
+            </select>
+          </div>
+          <div class="syncit-sim-control-group">
+            <label class="syncit-sim-label" for="sim-fail">Inject failure at</label>
+            <select id="sim-fail" class="syncit-sim-select">
+              <option value="">None — all stages pass</option>
+            </select>
+          </div>
+          <button type="button" class="syncit-register-submit syncit-admin-btn-inline syncit-sim-run-btn" id="sim-run-btn">
+            <svg class="syncit-sim-run-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg>
+            Run Pipeline
+          </button>
+        </div>
+      </section>
+
+      <section class="syncit-workspace-panel syncit-student-section syncit-sim-pipeline-section" aria-label="Pipeline stages">
+        <div class="syncit-sim-pipeline" id="sim-pipeline"></div>
+      </section>
+
+      <section class="syncit-workspace-panel syncit-student-section syncit-sim-log-section" aria-label="Pipeline logs">
+        <h2 class="syncit-student-section-title">Live logs</h2>
+        <pre class="syncit-sim-log" id="sim-log" aria-live="polite"></pre>
+      </section>
+
+      <section class="syncit-workspace-panel syncit-student-section syncit-sim-summary-section" id="sim-summary-section" hidden>
+        <h2 class="syncit-student-section-title">Pipeline Summary</h2>
+        <div class="syncit-sim-summary" id="sim-summary"></div>
+      </section>
+
+      <section class="syncit-workspace-panel syncit-student-section syncit-sim-feedback-section" id="sim-feedback-section" hidden>
+        <h2 class="syncit-student-section-title">What happened & how to investigate</h2>
+        <div class="syncit-sim-feedback" id="sim-feedback"></div>
+      </section>
+
+      <p style="margin-top: 1.2rem;">
+        <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ url_for('dashboard_student') }}">
+          Back to dashboard
+        </a>
+      </p>
+    </main>
+
+    <script>
+    (function () {
+      var runBtn = document.getElementById("sim-run-btn");
+      var speedSel = document.getElementById("sim-speed");
+      var failSel = document.getElementById("sim-fail");
+      var pipelineEl = document.getElementById("sim-pipeline");
+      var logEl = document.getElementById("sim-log");
+      var summarySection = document.getElementById("sim-summary-section");
+      var summaryEl = document.getElementById("sim-summary");
+      var feedbackSection = document.getElementById("sim-feedback-section");
+      var feedbackEl = document.getElementById("sim-feedback");
+      var evtSource = null;
+      var running = false;
+
+      var STATUS_ICONS = {
+        pending: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>',
+        running: '<svg class="syncit-sim-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 0 1 9 9"/></svg>',
+        passed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>',
+        failed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6"/><path d="m15 9-6 6"/></svg>'
+      };
+
+      function loadSummary() {
+        fetch("/api/student/cicd-simulation/summary", { credentials: "same-origin" })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            (data.stages || []).forEach(function (s) {
+              var opt = document.createElement("option");
+              opt.value = s.id;
+              opt.textContent = s.name;
+              failSel.appendChild(opt);
+            });
+          })
+          .catch(function () {});
+      }
+
+      function resetUI(stages) {
+        pipelineEl.innerHTML = "";
+        logEl.textContent = "";
+        summarySection.hidden = true;
+        summaryEl.innerHTML = "";
+        feedbackSection.hidden = true;
+        feedbackEl.innerHTML = "";
+
+        stages.forEach(function (s, idx) {
+          var card = document.createElement("div");
+          card.className = "syncit-sim-stage syncit-sim-stage--pending";
+          card.id = "sim-stage-" + s.id;
+          card.setAttribute("data-stage-id", s.id);
+
+          var header = document.createElement("div");
+          header.className = "syncit-sim-stage-header";
+
+          var icon = document.createElement("span");
+          icon.className = "syncit-sim-stage-icon";
+          icon.innerHTML = STATUS_ICONS.pending;
+
+          var num = document.createElement("span");
+          num.className = "syncit-sim-stage-num";
+          num.textContent = String(idx + 1);
+
+          var nameEl = document.createElement("span");
+          nameEl.className = "syncit-sim-stage-name";
+          nameEl.textContent = s.name;
+
+          var badge = document.createElement("span");
+          badge.className = "syncit-sim-stage-badge";
+          badge.textContent = "Pending";
+
+          header.appendChild(icon);
+          header.appendChild(num);
+          header.appendChild(nameEl);
+          header.appendChild(badge);
+          card.appendChild(header);
+
+          var desc = document.createElement("p");
+          desc.className = "syncit-sim-stage-desc";
+          desc.textContent = s.description;
+          card.appendChild(desc);
+
+          if (idx < stages.length - 1) {
+            var connector = document.createElement("div");
+            connector.className = "syncit-sim-connector";
+            pipelineEl.appendChild(card);
+            pipelineEl.appendChild(connector);
+          } else {
+            pipelineEl.appendChild(card);
+          }
+        });
+      }
+
+      function setStageStatus(stageId, status) {
+        var card = document.getElementById("sim-stage-" + stageId);
+        if (!card) return;
+        card.className = "syncit-sim-stage syncit-sim-stage--" + status;
+        var icon = card.querySelector(".syncit-sim-stage-icon");
+        if (icon) icon.innerHTML = STATUS_ICONS[status] || STATUS_ICONS.pending;
+        var badge = card.querySelector(".syncit-sim-stage-badge");
+        if (badge) {
+          badge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+        }
+      }
+
+      function appendLog(text) {
+        logEl.textContent += text + "\n";
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      function showSummary(data) {
+        summarySection.hidden = false;
+        var passed = data.result === "passed";
+        summaryEl.innerHTML = "";
+
+        var banner = document.createElement("div");
+        banner.className = "syncit-sim-summary-banner " + (passed ? "syncit-sim-summary-banner--pass" : "syncit-sim-summary-banner--fail");
+
+        var iconSpan = document.createElement("span");
+        iconSpan.className = "syncit-sim-summary-icon";
+        iconSpan.innerHTML = passed ? STATUS_ICONS.passed : STATUS_ICONS.failed;
+        banner.appendChild(iconSpan);
+
+        var text = document.createElement("span");
+        text.textContent = data.summary || (passed ? "Pipeline passed." : "Pipeline failed.");
+        banner.appendChild(text);
+
+        summaryEl.appendChild(banner);
+
+        var stats = document.createElement("p");
+        stats.className = "syncit-sim-summary-stats";
+        stats.textContent = "Stages passed: " + data.stagesPassed + " / " + data.totalStages;
+        summaryEl.appendChild(stats);
+
+        summarySection.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      function showFeedback(fb, passed) {
+        if (!fb || !fb.whatHappened) {
+          feedbackSection.hidden = true;
+          return;
+        }
+        feedbackSection.hidden = false;
+        feedbackEl.innerHTML = "";
+
+        var what = document.createElement("div");
+        what.className = "syncit-sim-fb-block";
+        var whatTitle = document.createElement("h3");
+        whatTitle.className = "syncit-sim-fb-heading";
+        whatTitle.textContent = passed ? "What happened" : "What went wrong";
+        var whatBody = document.createElement("p");
+        whatBody.className = "syncit-sim-fb-text";
+        whatBody.textContent = fb.whatHappened;
+        what.appendChild(whatTitle);
+        what.appendChild(whatBody);
+        feedbackEl.appendChild(what);
+
+        if (fb.whyItMatters) {
+          var why = document.createElement("div");
+          why.className = "syncit-sim-fb-block";
+          var whyTitle = document.createElement("h3");
+          whyTitle.className = "syncit-sim-fb-heading";
+          whyTitle.textContent = "Why it matters";
+          var whyBody = document.createElement("p");
+          whyBody.className = "syncit-sim-fb-text";
+          whyBody.textContent = fb.whyItMatters;
+          why.appendChild(whyTitle);
+          why.appendChild(whyBody);
+          feedbackEl.appendChild(why);
+        }
+
+        if (fb.hints && fb.hints.length) {
+          var hintsBlock = document.createElement("div");
+          hintsBlock.className = "syncit-sim-fb-block";
+          var hintsTitle = document.createElement("h3");
+          hintsTitle.className = "syncit-sim-fb-heading";
+          hintsTitle.innerHTML = passed
+            ? '<svg class="syncit-sim-fb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg> Next steps'
+            : '<svg class="syncit-sim-fb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><circle cx="12" cy="16" r=".5" fill="currentColor"/></svg> Hints to investigate';
+          hintsBlock.appendChild(hintsTitle);
+          var ul = document.createElement("ul");
+          ul.className = "syncit-sim-fb-hints";
+          fb.hints.forEach(function (h) {
+            var li = document.createElement("li");
+            li.textContent = h;
+            ul.appendChild(li);
+          });
+          hintsBlock.appendChild(ul);
+          feedbackEl.appendChild(hintsBlock);
+        }
+
+        setTimeout(function () {
+          feedbackSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 400);
+      }
+
+      function startSimulation() {
+        if (running) return;
+        running = true;
+        runBtn.disabled = true;
+        runBtn.textContent = "Running…";
+
+        var speed = speedSel.value || "0.7";
+        var fail = failSel.value || "";
+        var url = "/api/student/cicd-simulation/run?speed=" + encodeURIComponent(speed);
+        if (fail) url += "&fail=" + encodeURIComponent(fail);
+
+        evtSource = new EventSource(url);
+
+        evtSource.addEventListener("pipeline", function (e) {
+          var d;
+          try { d = JSON.parse(e.data); } catch (_) { return; }
+
+          if (d.type === "pipeline_start") {
+            resetUI(d.stages || []);
+            appendLog("Pipeline started — " + d.totalStages + " stages");
+            appendLog("─".repeat(48));
+          } else if (d.type === "stage_start") {
+            setStageStatus(d.stageId, "running");
+            appendLog("\n▸ " + d.name);
+          } else if (d.type === "stage_log") {
+            appendLog("  " + d.log);
+          } else if (d.type === "stage_end") {
+            setStageStatus(d.stageId, d.status);
+            appendLog("  → " + d.status.toUpperCase());
+          } else if (d.type === "pipeline_end") {
+            appendLog("\n" + "─".repeat(48));
+            appendLog(d.summary);
+            showSummary(d);
+            showFeedback(d.feedback || {}, d.result === "passed");
+            finish();
+          }
+        });
+
+        evtSource.onerror = function () {
+          finish();
+        };
+      }
+
+      function finish() {
+        if (evtSource) {
+          evtSource.close();
+          evtSource = null;
+        }
+        running = false;
+        runBtn.disabled = false;
+        runBtn.innerHTML = '<svg class="syncit-sim-run-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg> Run Pipeline';
+      }
+
+      runBtn.addEventListener("click", startSimulation);
+      loadSummary();
+    })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

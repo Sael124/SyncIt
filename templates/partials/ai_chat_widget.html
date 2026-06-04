@@ -1,0 +1,153 @@
+<div class="syncit-chat-widget" id="syncit-chat-widget">
+  <button type="button" class="syncit-chat-fab" id="syncit-chat-fab" aria-label="Open AI assistant">
+    <svg class="syncit-chat-fab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+    <svg class="syncit-chat-fab-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+    </svg>
+  </button>
+
+  <div class="syncit-chat-panel" id="syncit-chat-panel">
+    <div class="syncit-chat-header">
+      <div class="syncit-chat-header-info">
+        <span class="syncit-chat-avatar" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2a7 7 0 0 1 7 7v1a7 7 0 0 1-14 0V9a7 7 0 0 1 7-7z" />
+            <path d="M5 12v1a7 7 0 0 0 14 0v-1" />
+            <line x1="8" y1="9" x2="8" y2="9.01" />
+            <line x1="16" y1="9" x2="16" y2="9.01" />
+            <path d="M9 14c.6.9 1.6 1.5 3 1.5s2.4-.6 3-1.5" />
+          </svg>
+        </span>
+        <span>
+          <strong class="syncit-chat-title">SyncIt AI</strong>
+          <span class="syncit-chat-subtitle">DevOps Learning Assistant</span>
+        </span>
+      </div>
+      <button type="button" class="syncit-chat-close" id="syncit-chat-close" aria-label="Close chat">&times;</button>
+    </div>
+
+    <div class="syncit-chat-messages" id="syncit-chat-messages">
+      <div class="syncit-chat-msg syncit-chat-msg--bot">
+        <p>Hi! I'm the SyncIt AI assistant. Ask me anything about DevOps, CI/CD, Git, testing, or how to use the platform.</p>
+      </div>
+    </div>
+
+    <form class="syncit-chat-input-form" id="syncit-chat-form">
+      <input
+        type="text"
+        class="syncit-chat-input"
+        id="syncit-chat-input"
+        placeholder="Ask about CI/CD, Git, testing..."
+        autocomplete="off"
+        required
+      />
+      <button type="submit" class="syncit-chat-send" id="syncit-chat-send" aria-label="Send message">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z" />
+        </svg>
+      </button>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  var widget = document.getElementById("syncit-chat-widget");
+  var fab = document.getElementById("syncit-chat-fab");
+  var panel = document.getElementById("syncit-chat-panel");
+  var closeBtn = document.getElementById("syncit-chat-close");
+  var form = document.getElementById("syncit-chat-form");
+  var input = document.getElementById("syncit-chat-input");
+  var messages = document.getElementById("syncit-chat-messages");
+  var isOpen = false;
+  var sending = false;
+  var chatUrl = "/api/student/ai-chat";
+
+  function openChat() {
+    isOpen = true;
+    panel.classList.add("is-visible");
+    widget.classList.add("is-open");
+    input.focus();
+  }
+
+  function closeChat() {
+    isOpen = false;
+    panel.classList.remove("is-visible");
+    widget.classList.remove("is-open");
+  }
+
+  fab.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (isOpen) { closeChat(); } else { openChat(); }
+  });
+  closeBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeChat();
+  });
+
+  function appendMessage(text, role) {
+    var div = document.createElement("div");
+    div.className = "syncit-chat-msg syncit-chat-msg--" + role;
+    div.innerHTML = formatMessage(text);
+    messages.appendChild(div);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function formatMessage(text) {
+    var escaped = text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    escaped = escaped.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    escaped = escaped.replace(/`([^`]+)`/g, "<code>$1</code>");
+    escaped = escaped.replace(/```([\s\S]*?)```/g, "<pre><code>$1</code></pre>");
+    escaped = escaped.replace(/\n/g, "<br>");
+    return escaped;
+  }
+
+  function showTyping() {
+    var div = document.createElement("div");
+    div.className = "syncit-chat-msg syncit-chat-msg--bot syncit-chat-typing";
+    div.id = "chat-typing";
+    div.innerHTML = '<span class="syncit-chat-dot"></span><span class="syncit-chat-dot"></span><span class="syncit-chat-dot"></span>';
+    messages.appendChild(div);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function removeTyping() {
+    var el = document.getElementById("chat-typing");
+    if (el) el.remove();
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = (input.value || "").trim();
+    if (!text || sending) return;
+    sending = true;
+    input.value = "";
+    appendMessage(text, "user");
+    showTyping();
+
+    fetch(chatUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text }),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        removeTyping();
+        appendMessage(data.reply || "Sorry, something went wrong.", "bot");
+        sending = false;
+      })
+      .catch(function () {
+        removeTyping();
+        appendMessage("Network error. Please try again.", "bot");
+        sending = false;
+      });
+  });
+})();
+</script>

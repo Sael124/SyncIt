@@ -1,0 +1,22 @@
+{% if syncit_nav %}
+<div class="syncit-page-identity-bar">
+  <div class="syncit-workspace-header-aside">
+    {% if workspace_identity is defined and workspace_identity %}
+    <p class="syncit-admin-hub-identity">
+      <span{% if workspace_identity_id is defined and workspace_identity_id %} id="{{ workspace_identity_id }}"{% endif %}>{{ workspace_identity }}</span>
+      {% if workspace_role is defined and workspace_role %}
+      <span class="syncit-admin-identity-sep">·</span>
+      <span class="syncit-admin-hub-role">{{ workspace_role }}</span>
+      {% endif %}
+    </p>
+    {% else %}
+    <p class="syncit-admin-hub-identity">
+      <span>{{ session.get('userName') or session.get('email', '').split('@')[0] or 'User' }}</span>
+      <span class="syncit-admin-identity-sep">·</span>
+      <span class="syncit-admin-hub-role">{{ 'Admin' if syncit_nav.role == 'admin' else 'Student' }}</span>
+    </p>
+    {% endif %}
+    {% include 'partials/page_header_utilities.html' %}
+  </div>
+</div>
+{% endif %}

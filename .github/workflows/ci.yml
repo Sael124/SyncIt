@@ -81,6 +81,34 @@ jobs:
           grep -q 'syncit-depth-ui' templates/dashboard_student.html
           grep -q 'syncit-depth-ui' templates/dashboard_admin.html
           grep -q 'syncit-depth-ui' templates/module_learning.html
+          grep -q 'syncit-depth-ui' templates/student_available_courses.html
+          grep -q 'syncit-depth-ui' templates/student_learning_modules.html
+          grep -q 'syncit-app-nav--sidebar' templates/partials/app_nav.html
+          grep -q 'page_header_utilities.html' templates/partials/workspace_header.html
+          grep -q 'syncit-mod-modules-grid' templates/student_available_courses.html
+          grep -q 'syncit-mod-modules-grid' templates/student_learning_modules.html
+          grep -Fq '?v=62' templates/partials/syncit_stylesheet.html
+          grep -Fq "filename='syncit.css'" templates/partials/syncit_stylesheet.html
+          test -f templates/partials/page_header_utilities.html
+
+      - name: Verify analytics hours wiring
+        run: |
+          test -f app_core/learning/analytics_hours.py
+          test -f tests/unit/test_analytics_hours.py
+          grep -q 'attach_hours_to_progress' app.py
+          grep -q 'attach_hours_to_progress' app_core/learning/admin_analytics_service.py
+
+      - name: Verify AI chat and CI/CD simulation assets
+        run: |
+          test -f app_core/learning/ai_chat_service.py
+          test -f templates/partials/ai_chat_widget.html
+          test -f tests/qa/test_ai_chat_qa.py
+          test -f app_core/learning/cicd_simulation_service.py
+          test -f templates/cicd_simulation.html
+          test -f tests/qa/test_cicd_simulation_qa.py
+          grep -q 'api/student/ai-chat' app.py
+          grep -q 'cicd-simulation' app.py
+          grep -q 'syncit-chat-widget' static/syncit.css
 
       - name: Verify registration validation assets
         run: |
@@ -188,6 +216,13 @@ jobs:
 
       - name: QA — learning history accuracy and completeness (in-memory)
         run: python -m unittest tests.qa.test_learning_history_qa -v -b
+
+      - name: QA — sidebar nav, depth UI, AI chat, CI/CD simulation (in-memory)
+        run: |
+          python -m unittest tests.qa.test_dashboard_nav_qa -v -b
+          python -m unittest tests.qa.test_depth_ui_qa -v -b
+          python -m unittest tests.qa.test_ai_chat_qa -v -b
+          python -m unittest tests.qa.test_cicd_simulation_qa -v -b
 
       - name: Start server in background
         run: |
@@ -312,6 +347,11 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/quiz-results")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/admin/students/507f1f77bcf86cd799439011/analytics")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/admin/students/507f1f77bcf86cd799439011/quiz-results/507f1f77bcf86cd799439012")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/cicd-simulation")" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/cicd-simulation/summary")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/cicd-simulation/run")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/ai-chat" \
+            -H "Content-Type: application/json" -d '{"message":"hello"}')" = "401"
 
       - name: Smoke check learner progress and lesson APIs (Mongo-backed)
         run: |
@@ -533,6 +573,7 @@ jobs:
           curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/users" -o "$ADMIN_USERS"
           curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/student-analytics" -o "$ADMIN_ANALYTICS"
           grep -qF 'syncit-app-nav' "$ADMIN_DASH"
+          grep -q 'syncit-app-nav--sidebar' "$ADMIN_DASH"
           grep -q 'href="/admin/users"' "$ADMIN_DASH"
           grep -q 'href="/admin/student-analytics"' "$ADMIN_DASH"
           grep -q 'admin-add-form' "$ADMIN_USERS"
@@ -544,6 +585,12 @@ jobs:
           grep -q 'renderProgressCharts' "$ADMIN_ANALYTICS"
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/learning-modules")" = "200"
           grep -qF 'admin-enrollment-requests' <<< "$(curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/learning-modules")"
+          STU_COURSES="$(mktemp)"
+          curl -fsS -c "$LEARNER_CJ" -b "$LEARNER_CJ" "${BASE}/available-courses" -o "$STU_COURSES"
+          grep -q 'syncit-mod-modules-grid' "$STU_COURSES"
+          grep -q 'courses-search' "$STU_COURSES"
+          grep -q 'syncit-page-header-utilities' "$STU_COURSES"
+          rm -f "$STU_COURSES"
           rm -f "$ADMIN_DASH" "$ADMIN_USERS" "$ADMIN_ANALYTICS" "$ADMIN_CJ" "$LEARNER_CJ"
 
       - name: Show server log on failure
@@ -565,7 +612,7 @@ jobs:
           {
             echo "### Smoke run"
             echo ""
-            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, **learning-history QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **stacked lesson page** (\`lesson-practice-block\` + \`lesson-quiz-block\`, per-section quiz API), **resume deep-link** (\`step=quiz\` after in-progress section), **admin student analytics** smoke, practice + \`practice-check\` API, unauthenticated 401s, HTML redirects, and core route checks passed on port **${PORT}**."
+            echo "DB bootstrap (with \`REFRESH_LEARNING_QUESTIONS=1\`), **Mongo entity/relationship QA**, **recent-modules QA**, **learning-history QA**, **sidebar nav / depth UI / AI chat / CI/CD simulation QA**, server startup, MongoDB health, learner progress smoke (visit vs \`sectionCompleted\`, home + dashboard stats), **stacked lesson page** (\`lesson-practice-block\` + \`lesson-quiz-block\`, per-section quiz API), **resume deep-link** (\`step=quiz\` after in-progress section), **admin student analytics** smoke, **available courses catalog** smoke, practice + \`practice-check\` API, unauthenticated 401s (incl. **AI chat**), HTML redirects, and core route checks passed on port **${PORT}**."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -669,7 +716,7 @@ jobs:
           {
             echo "### Unit tests"
             echo ""
-            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\` incl. resume \`lessonStep\`, \`test_learning_questions\`, quiz score QA) and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Mongo-backed entity QA + stacked lesson page + resume \`step=quiz\` + admin analytics run in **smoke**."
+            echo "Python **3.12** — passed; \`test_*_integration.py\` suites run in **integration**. Includes in-memory QA (\`test_entity_integrity_qa\`, \`test_recent_modules_qa\`, \`test_dynamic_modules_qa\`, \`test_student_progress_qa\`, \`test_learning_progress\` incl. resume \`lessonStep\`, \`test_learning_questions\`, quiz score QA, \`test_analytics_hours\`) and **admin student analytics** (\`test_admin_analytics_service\`, \`test_admin_student_analytics\`). Mongo-backed entity QA + stacked lesson page + resume \`step=quiz\` + admin analytics + **nav / AI chat / CI/CD QA** run in **smoke**."
             echo "Coverage gate passed for \`app_core/db.py\`, \`app_core/learning/modules_service.py\`, \`app_core/learning/progress_service.py\`, \`app_core/learning/admin_analytics_service.py\`, \`main.py\`, and \`wsgi.py\` (>= 75%)."
             echo ""
             echo "Commit: \`${{ github.sha }}\`"
