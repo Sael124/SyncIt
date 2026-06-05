@@ -83,7 +83,7 @@ jobs:
           grep -q 'syncit-depth-ui' templates/module_lesson.html
           grep -q 'syncit-depth-ui' templates/module_practice.html
           grep -q 'syncit-depth-ui' templates/module_quiz.html
-          grep -q 'module_phase_bar.html' templates/module_lesson.html
+          grep -q 'module_phase_bar.html' templates/partials/module_learning_header.html
           grep -q 'Finish lesson' templates/module_lesson.html
           grep -q 'syncit-lesson-page-card' templates/module_lesson.html
           grep -q 'syncit-depth-ui' templates/student_available_courses.html
