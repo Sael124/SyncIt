@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>Settings — SyncIt</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui syncit-student-body syncit-settings-page {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-student-shell syncit-student-shell--hub">
+      {% set workspace_eyebrow = 'Account' %}
+      {% set workspace_title = 'Settings' %}
+      {% set workspace_tagline = 'Manage your profile and sign-in details.' %}
+      {% set workspace_identity = (profile_bootstrap.displayName if profile_bootstrap else '') %}
+      {% set workspace_identity_id = 'student-settings-header-name' %}
+      {% set workspace_role = 'Student' %}
+      {% include 'partials/workspace_header.html' %}
+
+      <section class="syncit-workspace-panel syncit-mod-panel syncit-settings-panel" aria-labelledby="student-settings-title">
+        <div class="syncit-mod-panel-head">
+          <div>
+            <h2 class="syncit-mod-panel-title" id="student-settings-title">Account settings</h2>
+            <p class="syncit-settings-panel-lead">Tap a button to update that detail. Only one section opens at a time.</p>
+          </div>
+        </div>
+
+        <p class="syncit-profile-message syncit-settings-message" id="student-profile-message" hidden></p>
+
+        <div class="syncit-settings-profile-banner">
+          <div class="syncit-settings-profile-photo">
+            <img
+              id="student-profile-photo-preview"
+              class="syncit-profile-photo"
+              src="{{ (profile_bootstrap.profile.photoUrl if profile_bootstrap and profile_bootstrap.profile else '') or '' }}"
+              alt="Profile photo"
+            />
+          </div>
+          <div class="syncit-settings-profile-meta">
+            <p class="syncit-settings-profile-name" id="student-profile-display-name-value">
+              {{ profile_bootstrap.displayName if profile_bootstrap else 'Student' }}
+            </p>
+            <p class="syncit-settings-profile-email" id="student-profile-email-value">
+              {{ profile_bootstrap.email if profile_bootstrap else '' }}
+            </p>
+            <p class="syncit-settings-profile-role">
+              {{ profile_bootstrap.role|capitalize if profile_bootstrap and profile_bootstrap.role else 'Student' }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="syncit-profile-edit-btn syncit-settings-banner-btn"
+            data-settings-toggle="student-settings-photo-editor"
+            data-settings-label-open="Change photo"
+            aria-expanded="false"
+          >
+            Change photo
+          </button>
+        </div>
+
+        <div class="syncit-settings-item-body syncit-settings-item-body--banner" id="student-settings-photo-editor" hidden>
+          <div class="syncit-profile-field syncit-profile-field--upload">
+            <div class="syncit-profile-input-head">
+              <label class="syncit-profile-input-label" for="student-profile-photo-file">Upload a photo</label>
+              <span class="syncit-profile-input-chip">JPG, PNG, GIF, WEBP</span>
+            </div>
+            <div class="syncit-profile-upload-row">
+              <label class="syncit-profile-upload-field" for="student-profile-photo-file">
+                <input
+                  class="syncit-profile-file-input"
+                  id="student-profile-photo-file"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.gif,.webp"
+                />
+              </label>
+              <button type="button" class="syncit-admin-btn-secondary syncit-profile-upload-btn" id="student-profile-photo-upload">
+                Upload photo
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <input id="student-profile-email" type="hidden" value="{{ profile_bootstrap.email if profile_bootstrap else '' }}" />
+        <input
+          id="student-profile-role"
+          type="hidden"
+          value="{{ profile_bootstrap.role|capitalize if profile_bootstrap and profile_bootstrap.role else 'Student' }}"
+        />
+
+        <ul class="syncit-settings-list">
+          <li class="syncit-settings-item">
+            <div class="syncit-settings-item-row">
+              <div class="syncit-settings-item-copy">
+                <span class="syncit-settings-item-label">Display name</span>
+                <span class="syncit-settings-item-value" id="student-settings-name-preview">
+                  {{ profile_bootstrap.displayName if profile_bootstrap else 'Student' }}
+                </span>
+              </div>
+              <button
+                type="button"
+                class="syncit-profile-edit-btn"
+                data-settings-toggle="student-settings-name-editor"
+                data-settings-label-open="Change name"
+                aria-expanded="false"
+              >
+                Change name
+              </button>
+            </div>
+            <div class="syncit-settings-item-body" id="student-settings-name-editor" hidden>
+              <form class="syncit-profile-form" id="student-profile-name-form">
+                <div class="syncit-profile-field">
+                  <label class="syncit-profile-input-label" for="student-profile-display-name">Display name</label>
+                  <input
+                    class="syncit-profile-text-input"
+                    id="student-profile-display-name"
+                    name="displayName"
+                    type="text"
+                    maxlength="200"
+                    value="{{ profile_bootstrap.displayName if profile_bootstrap else '' }}"
+                    autocomplete="name"
+                    placeholder="How your name should appear"
+                  />
+                </div>
+                <div class="syncit-profile-actions">
+                  <button type="submit" class="syncit-register-submit" id="student-profile-name-save">Save name</button>
+                </div>
+              </form>
+            </div>
+          </li>
+
+          <li class="syncit-settings-item">
+            <div class="syncit-settings-item-row">
+              <div class="syncit-settings-item-copy">
+                <span class="syncit-settings-item-label">Password</span>
+                <span class="syncit-settings-item-value">Last changed — use button to update</span>
+              </div>
+              <button
+                type="button"
+                class="syncit-profile-edit-btn"
+                data-settings-toggle="student-settings-password-editor"
+                data-settings-label-open="Change password"
+                aria-expanded="false"
+              >
+                Change password
+              </button>
+            </div>
+            <div class="syncit-settings-item-body" id="student-settings-password-editor" hidden>
+              <form class="syncit-profile-form" id="student-settings-password-form">
+                <p class="syncit-profile-message" id="student-settings-password-message" hidden></p>
+                <div class="syncit-profile-fields-stack">
+                  <div class="syncit-profile-field">
+                    <label class="syncit-profile-input-label" for="student-settings-current-password">Current password</label>
+                    <input
+                      class="syncit-profile-text-input"
+                      id="student-settings-current-password"
+                      name="currentPassword"
+                      type="password"
+                      autocomplete="current-password"
+                    />
+                  </div>
+                  <div class="syncit-profile-field">
+                    <label class="syncit-profile-input-label" for="student-settings-new-password">New password</label>
+                    <input
+                      class="syncit-profile-text-input"
+                      id="student-settings-new-password"
+                      name="newPassword"
+                      type="password"
+                      autocomplete="new-password"
+                      minlength="8"
+                    />
+                  </div>
+                  <div class="syncit-profile-field">
+                    <label class="syncit-profile-input-label" for="student-settings-confirm-password">Confirm new password</label>
+                    <input
+                      class="syncit-profile-text-input"
+                      id="student-settings-confirm-password"
+                      name="confirmPassword"
+                      type="password"
+                      autocomplete="new-password"
+                      minlength="8"
+                    />
+                  </div>
+                </div>
+                <p class="syncit-settings-editor-hint">Use at least 8 characters.</p>
+                <div class="syncit-profile-actions">
+                  <button type="submit" class="syncit-register-submit" id="student-settings-password-save">Update password</button>
+                </div>
+                <p class="syncit-settings-forgot-hint">
+                  Forgot your password?
+                  <a class="syncit-student-section-link" href="{{ url_for('forgot_password_page') }}">Reset via email</a>
+                </p>
+              </form>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <script>
+      (function () {
+        var profileUrl = {{ url_for("api_profile") | tojson }};
+        var passwordUrl = {{ url_for("api_profile_password") | tojson }};
+        var uploadUrl = {{ url_for("api_profile_photo_upload") | tojson }};
+        var loginPageUrl = {{ url_for("login_page") | tojson }};
+        var msg = document.getElementById("student-profile-message");
+        var nameInput = document.getElementById("student-profile-display-name");
+        var emailInput = document.getElementById("student-profile-email");
+        var nameValue = document.getElementById("student-profile-display-name-value");
+        var namePreview = document.getElementById("student-settings-name-preview");
+        var emailValue = document.getElementById("student-profile-email-value");
+        var photoFileInput = document.getElementById("student-profile-photo-file");
+        var photoPreview = document.getElementById("student-profile-photo-preview");
+        var headerName = document.getElementById("student-settings-header-name");
+        var nameForm = document.getElementById("student-profile-name-form");
+        var nameSaveBtn = document.getElementById("student-profile-name-save");
+        var uploadBtn = document.getElementById("student-profile-photo-upload");
+        var passwordForm = document.getElementById("student-settings-password-form");
+        var passwordMsg = document.getElementById("student-settings-password-message");
+        var currentPasswordInput = document.getElementById("student-settings-current-password");
+        var newPasswordInput = document.getElementById("student-settings-new-password");
+        var confirmPasswordInput = document.getElementById("student-settings-confirm-password");
+        var passwordSaveBtn = document.getElementById("student-settings-password-save");
+        var toggleButtons = document.querySelectorAll("[data-settings-toggle]");
+        var uploadedPhotoUrl =
+          {{ (profile_bootstrap.profile.photoUrl if profile_bootstrap and profile_bootstrap.profile and profile_bootstrap.profile.photoUrl else '') | tojson }};
+
+        var placeholderPhoto =
+          "data:image/svg+xml;utf8," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" rx="72" fill="#1f2937"/><circle cx="72" cy="54" r="26" fill="#9ca3af"/><rect x="31" y="92" width="82" height="30" rx="15" fill="#9ca3af"/></svg>'
+          );
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            try {
+              body = text ? JSON.parse(text) : {};
+            } catch (err) {
+              body = {};
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function setPreview(url) {
+          var safe = String(url || "").trim();
+          photoPreview.src = safe || placeholderPhoto;
+        }
+
+        function setMessage(el, text, kind) {
+          if (!el) return;
+          el.hidden = !text;
+          el.textContent = text || "";
+          el.classList.remove("is-error", "is-success");
+          if (text && kind) {
+            el.classList.add(kind === "error" ? "is-error" : "is-success");
+          }
+        }
+
+        function closeEditor(targetId) {
+          var target = document.getElementById(targetId);
+          if (!target) return;
+          target.hidden = true;
+          toggleButtons.forEach(function (btn) {
+            if (btn.getAttribute("data-settings-toggle") === targetId) {
+              btn.setAttribute("aria-expanded", "false");
+              btn.textContent = btn.getAttribute("data-settings-label-open") || "Edit";
+            }
+          });
+        }
+
+        function closeAllEditors(exceptId) {
+          toggleButtons.forEach(function (btn) {
+            var targetId = btn.getAttribute("data-settings-toggle");
+            if (!targetId || targetId === exceptId) return;
+            closeEditor(targetId);
+          });
+        }
+
+        toggleButtons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var targetId = btn.getAttribute("data-settings-toggle");
+            var target = targetId ? document.getElementById(targetId) : null;
+            if (!target) return;
+            var willOpen = target.hidden;
+            if (willOpen) closeAllEditors(targetId);
+            target.hidden = !willOpen;
+            btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+            btn.textContent = willOpen ? "Close" : btn.getAttribute("data-settings-label-open") || "Edit";
+            if (willOpen) {
+              var focusInput = target.querySelector("input:not([type='hidden'])");
+              if (focusInput) focusInput.focus();
+            }
+          });
+        });
+
+        function applyProfile(data) {
+          var body = data || {};
+          var displayName = (body.displayName || body.userName || "").trim();
+          if (nameInput) nameInput.value = displayName;
+          if (emailInput) emailInput.value = (body.email || "").trim();
+          uploadedPhotoUrl = body.photoUrl || "";
+          if (headerName) headerName.textContent = displayName || "Student";
+          if (nameValue) nameValue.textContent = displayName || "Student";
+          if (namePreview) namePreview.textContent = displayName || "Student";
+          if (emailValue) emailValue.textContent = (body.email || "").trim();
+          setPreview(body.photoUrl || "");
+        }
+
+        function loadProfile() {
+          fetch(profileUrl, { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.assign(loginPageUrl + "?reason=session");
+                return;
+              }
+              if (!result.ok) {
+                setMessage(msg, (result.body && result.body.error) || "Could not load your profile.", "error");
+                return;
+              }
+              applyProfile(result.body || {});
+            })
+            .catch(function () {
+              setMessage(msg, "Network error while loading your profile.", "error");
+            });
+        }
+
+        if (nameForm) {
+          nameForm.addEventListener("submit", function (ev) {
+            ev.preventDefault();
+            setMessage(msg, "", "");
+            if (nameSaveBtn) nameSaveBtn.disabled = true;
+            fetch(profileUrl, {
+              method: "PUT",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                displayName: (nameInput && nameInput.value) || "",
+                photoUrl: uploadedPhotoUrl || "",
+              }),
+            })
+              .then(parseJsonResponse)
+              .then(function (result) {
+                if (!result.ok) {
+                  setMessage(msg, (result.body && result.body.error) || "Could not save your name.", "error");
+                  return;
+                }
+                applyProfile(result.body || {});
+                setMessage(msg, "Display name updated.", "success");
+                closeEditor("student-settings-name-editor");
+              })
+              .catch(function () {
+                setMessage(msg, "Network error while saving.", "error");
+              })
+              .finally(function () {
+                if (nameSaveBtn) nameSaveBtn.disabled = false;
+              });
+          });
+        }
+
+        if (uploadBtn) {
+          uploadBtn.addEventListener("click", function () {
+            var file = photoFileInput && photoFileInput.files && photoFileInput.files[0];
+            if (!file) {
+              setMessage(msg, "Choose a photo before uploading.", "error");
+              return;
+            }
+            setMessage(msg, "", "");
+            uploadBtn.disabled = true;
+            var fd = new FormData();
+            fd.append("photo", file);
+            fetch(uploadUrl, { method: "POST", credentials: "same-origin", body: fd })
+              .then(parseJsonResponse)
+              .then(function (result) {
+                if (!result.ok) {
+                  setMessage(msg, (result.body && result.body.error) || "Could not upload your photo.", "error");
+                  return;
+                }
+                uploadedPhotoUrl = (result.body || {}).photoUrl || "";
+                setPreview(uploadedPhotoUrl);
+                setMessage(msg, "Profile photo updated.", "success");
+                closeEditor("student-settings-photo-editor");
+              })
+              .catch(function () {
+                setMessage(msg, "Network error while uploading.", "error");
+              })
+              .finally(function () {
+                uploadBtn.disabled = false;
+              });
+          });
+        }
+
+        if (passwordForm) {
+          passwordForm.addEventListener("submit", function (ev) {
+            ev.preventDefault();
+            setMessage(passwordMsg, "", "");
+            var current = (currentPasswordInput && currentPasswordInput.value) || "";
+            var next = (newPasswordInput && newPasswordInput.value) || "";
+            var confirm = (confirmPasswordInput && confirmPasswordInput.value) || "";
+            if (!current) {
+              setMessage(passwordMsg, "Enter your current password.", "error");
+              return;
+            }
+            if (next.length < 8) {
+              setMessage(passwordMsg, "New password must be at least 8 characters.", "error");
+              return;
+            }
+            if (next !== confirm) {
+              setMessage(passwordMsg, "New password and confirmation do not match.", "error");
+              return;
+            }
+            if (passwordSaveBtn) passwordSaveBtn.disabled = true;
+            fetch(passwordUrl, {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ currentPassword: current, newPassword: next }),
+            })
+              .then(parseJsonResponse)
+              .then(function (result) {
+                if (result.status === 401) {
+                  setMessage(passwordMsg, (result.body && result.body.error) || "Current password is incorrect.", "error");
+                  return;
+                }
+                if (!result.ok) {
+                  setMessage(passwordMsg, (result.body && result.body.error) || "Could not update password.", "error");
+                  return;
+                }
+                passwordForm.reset();
+                setMessage(passwordMsg, "Password updated successfully.", "success");
+                closeEditor("student-settings-password-editor");
+              })
+              .catch(function () {
+                setMessage(passwordMsg, "Network error while updating your password.", "error");
+              })
+              .finally(function () {
+                if (passwordSaveBtn) passwordSaveBtn.disabled = false;
+              });
+          });
+        }
+
+        setPreview(uploadedPhotoUrl || "");
+        loadProfile();
+      })();
+    </script>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

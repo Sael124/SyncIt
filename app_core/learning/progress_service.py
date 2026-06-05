@@ -128,9 +128,11 @@ def build_student_learning_progress_payload(
         quiz_pct: Optional[int] = None
         last_active: Optional[str] = None
         if isinstance(doc, dict):
-            completed_ids = list(doc.get("sectionIdsCompleted") or [])
+            all_sids = _section_ids_for_module(pm or {})
+            lessons_set, _, quiz_set = _progress_sets(doc)
             seen = len(doc.get("sectionIdsSeen") or [])
-            completed_count = len(completed_ids)
+            completed_count = len([s for s in all_sids if s in quiz_set])
+            lessons_count = len([s for s in all_sids if s in lessons_set])
             if total_sec > 0:
                 pct = min(100, int(100 * completed_count / total_sec))
             else:
@@ -142,7 +144,9 @@ def build_student_learning_progress_payload(
                 quiz_pct = max(0, min(100, q))
             last_active = _dt_iso_z(doc.get("updatedAt"))
             modules_started += 1
-        lessons_done += completed_count
+        else:
+            lessons_count = 0
+        lessons_done += lessons_count
         sum_pct += pct
         by_module.append(
             {
@@ -299,11 +303,253 @@ def mark_student_section_completed(
     return {"ok": True, "status": 200}
 
 
+def _section_ids_for_module(module: Dict[str, Any]) -> List[str]:
+    ids: List[str] = []
+    for s in module.get("sections") or []:
+        sid = str(s.get("sectionId") or s.get("id") or "").strip()
+        if sid:
+            ids.append(sid)
+    return ids
+
+
+def _progress_sets(progress_doc: Optional[Dict[str, Any]]) -> tuple[set[str], set[str], set[str]]:
+    """Lessons read, practice passed, quiz passed (legacy quiz rows imply earlier phases)."""
+    doc = progress_doc if isinstance(progress_doc, dict) else {}
+    lessons = set(str(x).strip() for x in (doc.get("sectionIdsLessonsCompleted") or []) if str(x).strip())
+    practice = set(str(x).strip() for x in (doc.get("sectionIdsPracticeCompleted") or []) if str(x).strip())
+    quiz_done = set(str(x).strip() for x in (doc.get("sectionIdsCompleted") or []) if str(x).strip())
+    lessons |= quiz_done
+    practice |= quiz_done
+    return lessons, practice, quiz_done
+
+
+def build_module_phase_progress(
+    module: Dict[str, Any],
+    progress_doc: Optional[Dict[str, Any]],
+    *,
+    practice_section_ids: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Phase gates: all lessons → practice → quiz."""
+    all_sids = _section_ids_for_module(module)
+    lessons_set, practice_set, quiz_set = _progress_sets(progress_doc)
+    practice_required = [
+        sid for sid in all_sids if sid in set(practice_section_ids or [])
+    ]
+
+    lessons_complete = (not all_sids) or all(sid in lessons_set for sid in all_sids)
+    practice_complete = (not practice_required) or all(
+        sid in practice_set for sid in practice_required
+    )
+    quiz_complete = (not all_sids) or all(sid in quiz_set for sid in all_sids)
+
+    return {
+        "sectionIdsLessonsCompleted": sorted(lessons_set),
+        "sectionIdsPracticeCompleted": sorted(practice_set),
+        "sectionIdsCompleted": sorted(quiz_set),
+        "lessonsComplete": lessons_complete,
+        "practiceComplete": practice_complete,
+        "quizComplete": quiz_complete,
+        "practiceRequiredSectionIds": practice_required,
+        "totalSections": len(all_sids),
+    }
+
+
+def mark_student_lesson_completed(
+    progress_collection: Any,
+    modules_collection: Any,
+    *,
+    user_id: Any,
+    module_id: str,
+    section_id: str,
+) -> Dict[str, Any]:
+    """Learner finished reading a lesson (before practice/quiz)."""
+    mid = (module_id or "").strip()
+    sid = (section_id or "").strip()
+    if not mid or not sid:
+        return {"ok": False, "status": 400, "error": "moduleId and sectionId are required."}
+
+    module = get_published_module(modules_collection, mid)
+    if not module:
+        return {"ok": False, "status": 404, "error": "module not found."}
+
+    if sid not in _section_ids_for_module(module):
+        return {"ok": False, "status": 400, "error": "section not found in module."}
+
+    now = datetime.now(timezone.utc)
+    existing = progress_collection.find_one({"userId": user_id, "moduleId": mid})
+    prev_lessons: list = []
+    prev_seen: list = []
+    if isinstance(existing, dict):
+        prev_lessons = list(existing.get("sectionIdsLessonsCompleted") or [])
+        prev_seen = list(existing.get("sectionIdsSeen") or [])
+    lesson_ids = list(dict.fromkeys(prev_lessons + [sid]))
+    seen_ids = list(dict.fromkeys(prev_seen + [sid]))
+
+    progress_collection.update_one(
+        {"userId": user_id, "moduleId": mid},
+        {
+            "$set": {
+                "lastSectionId": sid,
+                "updatedAt": now,
+                "sectionIdsSeen": seen_ids,
+                "sectionIdsLessonsCompleted": lesson_ids,
+            },
+            "$setOnInsert": {"userId": user_id, "moduleId": mid, "createdAt": now},
+        },
+        upsert=True,
+    )
+    return {"ok": True, "status": 200}
+
+
+def mark_student_practice_completed(
+    progress_collection: Any,
+    modules_collection: Any,
+    *,
+    user_id: Any,
+    module_id: str,
+    section_id: str,
+) -> Dict[str, Any]:
+    """Learner passed all practice questions for a lesson."""
+    mid = (module_id or "").strip()
+    sid = (section_id or "").strip()
+    if not mid or not sid:
+        return {"ok": False, "status": 400, "error": "moduleId and sectionId are required."}
+
+    module = get_published_module(modules_collection, mid)
+    if not module:
+        return {"ok": False, "status": 404, "error": "module not found."}
+
+    if sid not in _section_ids_for_module(module):
+        return {"ok": False, "status": 400, "error": "section not found in module."}
+
+    now = datetime.now(timezone.utc)
+    existing = progress_collection.find_one({"userId": user_id, "moduleId": mid})
+    prev_practice: list = []
+    prev_seen: list = []
+    if isinstance(existing, dict):
+        prev_practice = list(existing.get("sectionIdsPracticeCompleted") or [])
+        prev_seen = list(existing.get("sectionIdsSeen") or [])
+    practice_ids = list(dict.fromkeys(prev_practice + [sid]))
+    seen_ids = list(dict.fromkeys(prev_seen + [sid]))
+
+    progress_collection.update_one(
+        {"userId": user_id, "moduleId": mid},
+        {
+            "$set": {
+                "lastSectionId": sid,
+                "updatedAt": now,
+                "sectionIdsSeen": seen_ids,
+                "sectionIdsPracticeCompleted": practice_ids,
+            },
+            "$setOnInsert": {"userId": user_id, "moduleId": mid, "createdAt": now},
+        },
+        upsert=True,
+    )
+    return {"ok": True, "status": 200}
+
+
+def module_resume_href(
+    module: Dict[str, Any],
+    progress_doc: Optional[Dict[str, Any]],
+    *,
+    practice_section_ids: Optional[List[str]] = None,
+    url_for: Any,
+) -> str:
+    """Deep link to the correct phase page for this module."""
+    mid = str(module.get("id") or "").strip()
+    phases = build_module_phase_progress(
+        module, progress_doc, practice_section_ids=practice_section_ids
+    )
+    all_sids = _section_ids_for_module(module)
+    lessons_set, practice_set, quiz_set = _progress_sets(progress_doc)
+
+    if not phases.get("lessonsComplete"):
+        target = next((s for s in all_sids if s not in lessons_set), all_sids[0] if all_sids else "")
+        return url_for("student_module_lesson_page", module_id=mid, section_id=target)
+
+    if not phases.get("practiceComplete"):
+        return url_for("student_module_practice_page", module_id=mid)
+
+    target = next((s for s in all_sids if s not in quiz_set), all_sids[0] if all_sids else "")
+    return url_for("student_module_quiz_page", module_id=mid, section=target)
+
+
+def first_incomplete_lesson_section_id(
+    module: Dict[str, Any],
+    progress_doc: Optional[Dict[str, Any]],
+) -> str:
+    """Section id for the next lesson to read, or the first section."""
+    all_sids = _section_ids_for_module(module)
+    if not all_sids:
+        return ""
+    lessons_set, _, _ = _progress_sets(progress_doc)
+    for sid in all_sids:
+        if sid not in lessons_set:
+            return sid
+    return all_sids[0]
+
+
+def lessons_phase_entry(
+    module: Dict[str, Any],
+    progress_doc: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Target lesson for the Lessons phase tab (review when already complete)."""
+    all_sids = _section_ids_for_module(module)
+    if not all_sids:
+        return {"section_id": "", "review": False}
+    lessons_set, _, _ = _progress_sets(progress_doc)
+    for sid in all_sids:
+        if sid not in lessons_set:
+            return {"section_id": sid, "review": False}
+    return {"section_id": all_sids[0], "review": True}
+
+
+def lesson_page_context(
+    module: Dict[str, Any],
+    progress_doc: Optional[Dict[str, Any]],
+    section_id: str,
+) -> Optional[Dict[str, Any]]:
+    """Navigation + display fields for one lesson page."""
+    sid = (section_id or "").strip()
+    sections = module.get("sections") or []
+    all_sids = _section_ids_for_module(module)
+    if sid not in all_sids:
+        return None
+
+    lessons_set, _, _ = _progress_sets(progress_doc)
+    idx = all_sids.index(sid)
+    sec_row: Dict[str, Any] = {}
+    for row in sections:
+        if not isinstance(row, dict):
+            continue
+        cand = str(row.get("sectionId") or row.get("id") or "").strip()
+        if cand == sid:
+            sec_row = row
+            break
+    prev_sid = all_sids[idx - 1] if idx > 0 else None
+    next_sid = all_sids[idx + 1] if idx < len(all_sids) - 1 else None
+    done_count = sum(1 for s in all_sids if s in lessons_set)
+
+    return {
+        "section_id": sid,
+        "title": str(sec_row.get("title") or "Lesson").strip(),
+        "content": str(sec_row.get("content") or "").strip(),
+        "index": idx + 1,
+        "total": len(all_sids),
+        "done_count": done_count,
+        "is_complete": sid in lessons_set,
+        "prev_section_id": prev_sid,
+        "next_section_id": next_sid,
+        "all_lessons_complete": done_count >= len(all_sids) and len(all_sids) > 0,
+    }
+
+
 def build_resume_snapshot(
     progress_collection: Any,
     modules_collection: Any,
     *,
     user_id: Any,
+    practice_section_ids_by_module: Optional[Dict[str, List[str]]] = None,
 ) -> Dict[str, Any]:
     """Latest progress for student: titles + ids for dashboard / deep links."""
     doc = progress_collection.find_one({"userId": user_id}, sort=[("updatedAt", -1)])
@@ -329,9 +575,21 @@ def build_resume_snapshot(
     if not section_title:
         return {"available": False}
 
-    seen = list(doc.get("sectionIdsSeen") or [])
-    completed = list(doc.get("sectionIdsCompleted") or [])
-    lesson_step = "quiz" if sid in seen and sid not in completed else "read"
+    practice_ids = None
+    if isinstance(practice_section_ids_by_module, dict):
+        practice_ids = practice_section_ids_by_module.get(mid)
+    phases = build_module_phase_progress(
+        module, doc, practice_section_ids=practice_ids
+    )
+    _, practice_set, quiz_set = _progress_sets(doc)
+    if not phases.get("lessonsComplete"):
+        lesson_step = "read"
+    elif not phases.get("practiceComplete"):
+        lesson_step = "practice"
+    elif sid not in quiz_set:
+        lesson_step = "quiz"
+    else:
+        lesson_step = "read"
 
     return {
         "available": True,
@@ -340,4 +598,5 @@ def build_resume_snapshot(
         "moduleTitle": str(module.get("title") or "").strip(),
         "sectionTitle": section_title,
         "lessonStep": lesson_step,
+        "phases": phases,
     }

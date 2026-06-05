@@ -214,6 +214,24 @@ def list_questions_for_module(
     return {"ok": True, "data": {"moduleId": mid, "questions": questions}, "status": 200}
 
 
+def practice_section_ids_for_module(questions_collection: Any, module_id: str) -> List[str]:
+    """Section ids that have at least one practice question (for phase gating)."""
+    mid = (module_id or "").strip()
+    if not mid:
+        return []
+    seed_builtin_questions_if_empty(questions_collection, mid)
+    ids: set[str] = set()
+    try:
+        for doc in questions_collection.find({"moduleId": mid, "questionRole": "practice"}):
+            sid = str(doc.get("sectionId") or "").strip()
+            if sid:
+                ids.add(sid)
+    except Exception:
+        logger.exception("practice_section_ids_for_module failed")
+        return []
+    return sorted(ids)
+
+
 def evaluate_practice_answers(
     questions_collection: Any,
     *,

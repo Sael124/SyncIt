@@ -1,0 +1,15 @@
+<header class="syncit-module-learning-header">
+  {% include 'partials/module_phase_bar.html' %}
+  <div class="syncit-module-learning-header-row">
+    <div class="syncit-module-learning-heading">
+      <p class="syncit-module-learning-eyebrow">{{ module_phase_label | default('Module') }}</p>
+      <h1 class="syncit-module-learning-title">{{ module_title }}</h1>
+      {% if module_phase_subtitle is defined and module_phase_subtitle %}
+      <p class="syncit-module-learning-subtitle">{{ module_phase_subtitle }}</p>
+      {% endif %}
+    </div>
+    <div class="syncit-module-learning-utilities">
+      {% include 'partials/page_header_utilities.html' %}
+    </div>
+  </div>
+</header>

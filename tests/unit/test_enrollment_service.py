@@ -1,6 +1,14 @@
 import unittest
 
 from app_core.enrollment_service import (
+    NOTIFICATION_ENROLLMENT_APPROVED,
+    NOTIFICATION_LINK_AVAILABLE_COURSES,
+    NOTIFICATION_LINK_LEARN_MODULE,
+    NOTIFICATION_NEW_COURSE,
+    list_student_notifications,
+    mark_all_notifications_read,
+    mark_notification_read,
+    notification_link_hint,
     notify_students_new_course,
     request_course_enrollment,
     review_enrollment_request,
@@ -71,6 +79,57 @@ class EnrollmentServiceTests(unittest.TestCase):
         user = self.users.find_one({"email": "student1@example.com"}) or {}
         notes = user.get("notifications") or []
         self.assertTrue(any(n.get("type") == "new_course" and n.get("moduleId") == "fresh-course" for n in notes))
+
+    def test_mark_notification_read_updates_single_row(self):
+        notify_students_new_course(
+            self.users,
+            module_id="read-one",
+            title="Read One",
+            description="",
+        )
+        user = self.users.find_one({"email": "student1@example.com"}) or {}
+        note_id = (user.get("notifications") or [{}])[0].get("id")
+        self.assertTrue(note_id)
+        result = mark_notification_read(
+            self.users,
+            user_email="student1@example.com",
+            notification_id=note_id,
+        )
+        self.assertTrue(result["ok"])
+        refreshed = self.users.find_one({"email": "student1@example.com"}) or {}
+        rows = list_student_notifications(refreshed)
+        self.assertTrue(all(row.get("read") for row in rows))
+
+    def test_mark_all_notifications_read(self):
+        notify_students_new_course(
+            self.users,
+            module_id="read-all-a",
+            title="A",
+            description="",
+        )
+        notify_students_new_course(
+            self.users,
+            module_id="read-all-b",
+            title="B",
+            description="",
+        )
+        result = mark_all_notifications_read(self.users, user_email="student1@example.com")
+        self.assertTrue(result["ok"])
+        self.assertGreaterEqual(result["data"]["marked"], 1)
+        refreshed = self.users.find_one({"email": "student1@example.com"}) or {}
+        rows = list_student_notifications(refreshed)
+        self.assertTrue(rows)
+        self.assertTrue(all(row.get("read") for row in rows))
+
+    def test_notification_link_hint(self):
+        self.assertEqual(
+            notification_link_hint({"type": NOTIFICATION_NEW_COURSE, "moduleId": "x"}),
+            NOTIFICATION_LINK_AVAILABLE_COURSES,
+        )
+        self.assertEqual(
+            notification_link_hint({"type": NOTIFICATION_ENROLLMENT_APPROVED, "moduleId": "devops-intro"}),
+            NOTIFICATION_LINK_LEARN_MODULE,
+        )
 
 
 if __name__ == "__main__":

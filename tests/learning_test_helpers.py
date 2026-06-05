@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
-
-def open_module(client, module_id: str, *, follow_redirects: bool = True):
-    """Hit module entry URL (redirects to lesson or practice in phased flow)."""
-    return client.get(f"/learn/{module_id}", follow_redirects=follow_redirects)
-
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.learning.progress_service import (
     mark_student_lesson_completed,
     mark_student_practice_completed,
 )
 from app_core.learning.questions_service import practice_section_ids_for_module
+
+
+def open_module(client, module_id: str, *, follow_redirects: bool = True):
+    """Hit module entry URL (redirects to lesson or practice in phased flow)."""
+    return client.get(f"/learn/{module_id}", follow_redirects=follow_redirects)
 
 
 def section_ids_for_module(module_id: str) -> list[str]:
