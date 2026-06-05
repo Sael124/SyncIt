@@ -7,57 +7,331 @@
     <title>Student analytics — SyncIt Admin</title>
     {% include 'partials/syncit_stylesheet.html' %}
   </head>
-  <body class="syncit syncit-admin-body {{ syncit_nav_body_class }}">
+  <body class="syncit syncit-depth-ui syncit-admin-body syncit-analytics-page {{ syncit_nav_body_class }}">
     {% include 'partials/app_nav.html' %}
-    <div class="syncit-admin-shell syncit-admin-shell--hub">
+    <div class="syncit-admin-shell syncit-admin-shell--hub syncit-admin-shell--analytics">
       <p class="syncit-dash-loading syncit-page-loading" id="admin-page-loading" role="status" hidden>Loading analytics…</p>
       <div class="syncit-dash-error-box" id="admin-page-error" hidden>
         <p class="syncit-admin-users-error" id="admin-page-error-msg" role="alert"></p>
         <button type="button" class="syncit-admin-btn-secondary" id="admin-page-retry">Try again</button>
       </div>
 
-      <div id="admin-page-main">
-        {% set workspace_eyebrow = 'Admin workspace' %}
-        {% set workspace_title = 'Student analytics' %}
-        {% set workspace_title_class = 'syncit-admin-h1' %}
-        {% set workspace_tagline_html = 'Pick a student to view their statistics, activity, and progress. Manage accounts on the <a href="' ~ url_for('admin_users_page') ~ '">Users</a> page.' %}
-        {% set workspace_tagline_class = 'syncit-admin-tagline' %}
-        {% include 'partials/workspace_header.html' %}
-
-        <section class="syncit-workspace-panel syncit-admin-analytics-toolbar-wrap">
-          <div class="syncit-admin-analytics-toolbar">
-          <label class="syncit-admin-field syncit-admin-analytics-picker">
-            <span class="syncit-admin-field-label">Student</span>
-            <select id="admin-analytics-student-select" class="syncit-admin-add-input">
-              <option value="">Select a student…</option>
-            </select>
-          </label>
+      <div id="admin-page-main" class="syncit-analytics-main">
+        {% include 'partials/page_identity_utilities_bar.html' %}
+        <section class="syncit-bc-hero">
+          <div class="syncit-bc-hero-glow" aria-hidden="true"></div>
+          <div class="syncit-bc-hero-inner">
+            <div class="syncit-bc-hero-copy">
+              <p class="syncit-bc-hero-eyebrow">Admin workspace</p>
+              <h1 class="syncit-bc-hero-title">
+                Insights into <span class="syncit-bc-gradient-text">Student Analytics</span>
+              </h1>
+              <p class="syncit-bc-hero-lead">
+                Track progress, quiz performance, and module completion in one place.
+                Manage accounts on the <a href="{{ url_for('admin_users_page') }}">Users</a> page.
+              </p>
+              <div class="syncit-bc-hero-toolbar">
+                <label class="syncit-bc-field">
+                  <span class="syncit-bc-field-label">Student</span>
+                  <select id="admin-analytics-student-select" class="syncit-bc-select">
+                    <option value="">Select a student…</option>
+                  </select>
+                </label>
+                <button type="button" class="syncit-bc-btn-primary" id="admin-analytics-view-details" hidden>
+                  Full details
+                </button>
+              </div>
+              <div class="syncit-bc-pills" id="sl-hero-pills" hidden>
+                <span class="syncit-bc-pill"><strong id="sl-hero-progress">0%</strong> Progress</span>
+                <span class="syncit-bc-pill"><strong id="sl-hero-hours">0 h</strong> Hours</span>
+                <span class="syncit-bc-pill"><strong id="sl-hero-modules">0</strong> Modules</span>
+                <span class="syncit-bc-pill"><strong id="sl-hero-quizzes">0</strong> Quizzes</span>
+                <span class="syncit-bc-pill"><strong id="sl-hero-level">1</strong> Level</span>
+              </div>
+            </div>
+            <div class="syncit-bc-hero-visual" aria-hidden="true">
+              <svg class="syncit-bc-hero-svg" viewBox="0 0 320 280" fill="none">
+                <defs>
+                  <linearGradient id="bc-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#7c3aed" />
+                    <stop offset="50%" stop-color="#a855f7" />
+                    <stop offset="100%" stop-color="#ec4899" />
+                  </linearGradient>
+                </defs>
+                <rect x="40" y="180" width="36" height="60" rx="6" fill="url(#bc-grad)" opacity="0.85" />
+                <rect x="90" y="140" width="36" height="100" rx="6" fill="url(#bc-grad)" opacity="0.7" />
+                <rect x="140" y="100" width="36" height="140" rx="6" fill="url(#bc-grad)" />
+                <rect x="190" y="120" width="36" height="120" rx="6" fill="url(#bc-grad)" opacity="0.9" />
+                <rect x="240" y="160" width="36" height="80" rx="6" fill="url(#bc-grad)" opacity="0.75" />
+                <circle cx="160" cy="70" r="48" stroke="url(#bc-grad)" stroke-width="3" fill="none" opacity="0.5" />
+                <circle cx="160" cy="70" r="32" stroke="url(#bc-grad)" stroke-width="8" stroke-dasharray="80 120" fill="none" />
+                <path d="M120 220h80" stroke="url(#bc-grad)" stroke-width="2" opacity="0.4" />
+              </svg>
+            </div>
           </div>
         </section>
 
-        <section class="syncit-admin-analytics-diagram syncit-workspace-panel" id="admin-analytics-diagram" aria-label="Student progress chart">
-          <div id="admin-analytics-chart-empty" class="syncit-admin-analytics-chart-empty">
-            <p class="syncit-admin-analytics-diagram-label">Progress chart</p>
+        <section
+          class="syncit-admin-analytics-diagram"
+          id="admin-analytics-diagram"
+          aria-label="Student progress dashboard"
+        >
+          <div id="admin-analytics-chart-empty" class="syncit-bc-empty">
+            <div class="syncit-bc-empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 19V5" />
+                <path d="M4 19h16" />
+                <path d="M8 16v-5" />
+                <path d="M12 16V8" />
+                <path d="M16 16v-3" />
+              </svg>
+            </div>
+            <p class="syncit-bc-empty-title">Student dashboard</p>
             <p class="syncit-admin-analytics-diagram-hint" id="admin-analytics-diagram-hint">
-              Select a student above to load their progress chart.
+              Select a student above to load their analytics dashboard.
             </p>
           </div>
-          <div id="admin-analytics-chart-panel" class="syncit-admin-analytics-chart-panel" hidden>
-            <div class="syncit-admin-analytics-chart-head">
-              <h2 class="syncit-admin-analytics-chart-title" id="admin-analytics-chart-title">Student progress</h2>
-              <button type="button" class="syncit-admin-btn-secondary" id="admin-analytics-view-details">
-                Full details
-              </button>
+
+          <div id="admin-analytics-chart-panel" class="syncit-analytics-arena" hidden>
+            <header class="syncit-bc-section-head">
+              <div>
+                <p class="syncit-bc-section-eyebrow">SyncIt learning system</p>
+                <h2 class="syncit-bc-section-title" id="admin-analytics-chart-title">Student progress</h2>
+              </div>
+            </header>
+
+            <div class="syncit-bc-features" aria-label="Overview">
+              <article class="syncit-bc-feature-card">
+                <span class="syncit-bc-feature-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M5.5 21a6.5 6.5 0 0 1 13 0" />
+                  </svg>
+                </span>
+                <h3 class="syncit-bc-feature-title">Student profile</h3>
+                <p class="syncit-bc-feature-desc">Level, rank, and learning vitals.</p>
+              </article>
+              <article class="syncit-bc-feature-card">
+                <span class="syncit-bc-feature-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 19V5" />
+                    <path d="M4 19h16" />
+                    <path d="M8 16v-4" />
+                    <path d="M12 16V8" />
+                    <path d="M16 16v-7" />
+                  </svg>
+                </span>
+                <h3 class="syncit-bc-feature-title">Module activity</h3>
+                <p class="syncit-bc-feature-desc">Completion across enrolled courses.</p>
+              </article>
+              <article class="syncit-bc-feature-card">
+                <span class="syncit-bc-feature-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M7 4h10a2 2 0 0 1 2 2v14H5V6a2 2 0 0 1 2-2z" />
+                    <path d="m14 15 1.5 1.5L18 13" />
+                  </svg>
+                </span>
+                <h3 class="syncit-bc-feature-title">Quiz results</h3>
+                <p class="syncit-bc-feature-desc">Scores and achievement milestones.</p>
+              </article>
+              <article class="syncit-bc-feature-card">
+                <span class="syncit-bc-feature-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 8v4l2.5 2.5" />
+                  </svg>
+                </span>
+                <h3 class="syncit-bc-feature-title">Goal completion</h3>
+                <p class="syncit-bc-feature-desc">Overall progress at a glance.</p>
+              </article>
+              <article class="syncit-bc-feature-card">
+                <span class="syncit-bc-feature-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </svg>
+                </span>
+                <h3 class="syncit-bc-feature-title">Hours by course</h3>
+                <p class="syncit-bc-feature-desc">Estimated time spent per module.</p>
+              </article>
             </div>
-            <div class="syncit-admin-analytics-chart-grid">
-              <div class="syncit-admin-analytics-chart-donut-wrap">
-                <p class="syncit-admin-chart-caption">Overall completion</p>
-                <div id="admin-analytics-donut" class="syncit-chart-donut-host"></div>
-              </div>
-              <div class="syncit-admin-analytics-chart-bars-wrap">
-                <p class="syncit-admin-chart-caption">Progress by module</p>
-                <div id="admin-analytics-bars" class="syncit-chart-bars-host"></div>
-              </div>
+
+            <div class="syncit-sl-grid">
+              <article class="syncit-sl-card syncit-sl-card--profile">
+                <div class="syncit-sl-card-head">
+                  <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="8" r="4" />
+                      <path d="M5.5 21a6.5 6.5 0 0 1 13 0" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="syncit-sl-card-title">Student profile</h3>
+                    <p class="syncit-sl-card-sub">Overview &amp; vitals</p>
+                  </div>
+                </div>
+                <div class="syncit-sl-profile-top">
+                  <div class="syncit-sl-avatar-wrap">
+                    <img class="syncit-sl-avatar" id="sl-profile-photo" alt="" width="72" height="72" />
+                  </div>
+                  <div class="syncit-sl-profile-meta">
+                    <h4 class="syncit-sl-profile-name" id="sl-profile-name">—</h4>
+                    <p class="syncit-sl-profile-email" id="sl-profile-email">—</p>
+                  </div>
+                </div>
+                <dl class="syncit-sl-stat-pills">
+                  <div class="syncit-sl-stat-pill">
+                    <dt>Level</dt>
+                    <dd id="sl-level">1</dd>
+                  </div>
+                  <div class="syncit-sl-stat-pill">
+                    <dt>Rank</dt>
+                    <dd id="sl-rank">E</dd>
+                  </div>
+                  <div class="syncit-sl-stat-pill">
+                    <dt>Modules</dt>
+                    <dd id="sl-modules-count">0</dd>
+                  </div>
+                </dl>
+                <div class="syncit-sl-vitals">
+                  <div class="syncit-sl-vital">
+                    <div class="syncit-sl-vital-head">
+                      <span>Progress</span>
+                      <span id="sl-hp-pct">0%</span>
+                    </div>
+                    <div class="syncit-sl-vital-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="sl-hp-track">
+                      <div class="syncit-sl-vital-fill syncit-sl-vital-fill--hp" id="sl-hp-fill"></div>
+                    </div>
+                  </div>
+                  <div class="syncit-sl-vital">
+                    <div class="syncit-sl-vital-head">
+                      <span>Quiz power</span>
+                      <span id="sl-mp-pct">0%</span>
+                    </div>
+                    <div class="syncit-sl-vital-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="sl-mp-track">
+                      <div class="syncit-sl-vital-fill syncit-sl-vital-fill--mp" id="sl-mp-fill"></div>
+                    </div>
+                  </div>
+                  <div class="syncit-sl-vital">
+                    <div class="syncit-sl-vital-head">
+                      <span>Lessons</span>
+                      <span id="sl-exp-label">0</span>
+                    </div>
+                    <div class="syncit-sl-vital-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="sl-exp-track">
+                      <div class="syncit-sl-vital-fill syncit-sl-vital-fill--exp" id="sl-exp-fill"></div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="syncit-sl-card syncit-sl-card--activity">
+                <div class="syncit-sl-card-head">
+                  <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M4 19V5" />
+                      <path d="M4 19h16" />
+                      <path d="M8 16v-5" />
+                      <path d="M12 16V8" />
+                      <path d="M16 16v-3" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="syncit-sl-card-title">Module activity</h3>
+                    <p class="syncit-sl-card-sub">Completion by course</p>
+                  </div>
+                </div>
+                <div class="syncit-sl-activity-bars" id="sl-activity-bars"></div>
+                <p class="syncit-sl-card-empty" id="sl-activity-empty" hidden>No module activity yet.</p>
+              </article>
+
+              <article class="syncit-sl-card syncit-sl-card--skills">
+                <div class="syncit-sl-card-head">
+                  <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
+                      <path d="M8 11h8" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="syncit-sl-card-title">Skill tracker</h3>
+                    <p class="syncit-sl-card-sub">Learning paths</p>
+                  </div>
+                </div>
+                <ul class="syncit-sl-skill-list" id="sl-skill-list"></ul>
+                <p class="syncit-sl-card-empty" id="sl-skills-empty" hidden>No skills unlocked yet.</p>
+              </article>
+
+              <article class="syncit-sl-card syncit-sl-card--metrics">
+                <div class="syncit-sl-card-head">
+                  <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M7 4h10a2 2 0 0 1 2 2v14H5V6a2 2 0 0 1 2-2z" />
+                      <path d="m14 15 1.5 1.5L18 13" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="syncit-sl-card-title">Quiz scores</h3>
+                    <p class="syncit-sl-card-sub">Recent results</p>
+                  </div>
+                </div>
+                <div class="syncit-sl-metric-bars" id="sl-metric-bars"></div>
+                <p class="syncit-sl-card-empty" id="sl-metrics-empty" hidden>No quiz submissions yet.</p>
+              </article>
+
+              <article class="syncit-sl-card syncit-sl-card--xp syncit-sl-card--highlight">
+                <div class="syncit-sl-card-head">
+                  <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 8v4l2.5 2.5" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="syncit-sl-card-title">Goal completion</h3>
+                    <p class="syncit-sl-card-sub">Overall XP</p>
+                  </div>
+                </div>
+                <div class="syncit-sl-donut-wrap">
+                  <div id="admin-analytics-donut" class="syncit-chart-donut-host"></div>
+                </div>
+                <div id="admin-analytics-bars" class="syncit-chart-bars-host" hidden aria-hidden="true"></div>
+              </article>
+
+              <article class="syncit-sl-card syncit-sl-card--hours syncit-sl-card--wide">
+                <div class="syncit-sl-card-head">
+                  <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="syncit-sl-card-title">Hours by course</h3>
+                    <p class="syncit-sl-card-sub">
+                      Total <strong id="sl-hours-total">0 h</strong>
+                      <span class="syncit-sl-hours-note">(from activity log or estimated)</span>
+                    </p>
+                  </div>
+                </div>
+                <ul class="syncit-sl-hours-list" id="sl-hours-list"></ul>
+                <p class="syncit-sl-card-empty" id="sl-hours-empty" hidden>No learning time recorded yet.</p>
+              </article>
+
+              <article class="syncit-sl-card syncit-sl-card--achievements">
+                <div class="syncit-sl-card-head">
+                  <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M12 2l2.4 7.4H22l-6 4.6 2.3 7-6.3-4.6L6 21l2.3-7-6-4.6h7.6z" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="syncit-sl-card-title">Main achievements</h3>
+                    <p class="syncit-sl-card-sub">Quiz milestones</p>
+                  </div>
+                </div>
+                <ul class="syncit-sl-achievement-list" id="sl-achievements"></ul>
+                <p class="syncit-sl-card-empty" id="sl-achievements-empty" hidden>No achievements yet.</p>
+              </article>
             </div>
           </div>
         </section>

@@ -175,15 +175,19 @@
 
         function applySummary(summary) {
           var s = summary || {};
-          var totalEl = document.getElementById("summary-total");
-          var adminsEl = document.getElementById("summary-admins");
-          var studentsEl = document.getElementById("summary-students");
+          var totalEl = document.getElementById("summary-total") || document.getElementById("admin-users-stat-total");
+          var adminsEl = document.getElementById("summary-admins") || document.getElementById("admin-users-stat-admins");
+          var studentsEl = document.getElementById("summary-students") || document.getElementById("admin-users-stat-students");
+          var statsBar = document.getElementById("admin-users-stats");
           if (!totalEl || !adminsEl || !studentsEl) {
             return;
           }
           totalEl.textContent = String(s.total != null ? s.total : 0);
           adminsEl.textContent = String(s.admins != null ? s.admins : 0);
           studentsEl.textContent = String(s.students != null ? s.students : 0);
+          if (statsBar) {
+            statsBar.hidden = false;
+          }
         }
 
         function moduleTitleFor(mid) {
@@ -214,6 +218,17 @@
           document.getElementById("student-detail-quiz-attempts").innerHTML = "";
         }
 
+        function formatHoursDisplay(hours) {
+          var n = parseFloat(hours);
+          if (isNaN(n) || n <= 0) {
+            return "0 h";
+          }
+          if (n < 1) {
+            return Math.max(1, Math.round(n * 60)) + " min";
+          }
+          return n.toFixed(1) + " h";
+        }
+
         function renderStudentDetailStats(stats) {
           var root = document.getElementById("student-detail-stats");
           if (!root) {
@@ -223,6 +238,7 @@
           var items = [
             { label: "Lessons completed", value: s.lessonsCompleted != null ? s.lessonsCompleted : 0 },
             { label: "Modules started", value: s.modulesStarted != null ? s.modulesStarted : 0 },
+            { label: "Hours (total)", value: formatHoursDisplay(s.hoursTotal != null ? s.hoursTotal : 0) },
             { label: "Quizzes submitted", value: s.quizzesSubmitted != null ? s.quizzesSubmitted : 0 },
             {
               label: "Overall progress",
@@ -321,6 +337,13 @@
             "linear-gradient(90deg, " + colors.main + ", " + colors.light + ")";
         }
 
+        function chartColorsForContainer(moduleId, index, container) {
+          if (container && container.closest && container.closest(".syncit-analytics-arena")) {
+            return slModuleColors(moduleId, index);
+          }
+          return moduleChartColors(moduleId, index);
+        }
+
         function renderDonutChart(container, percent, subtitle, modules) {
           if (!container) {
             return;
@@ -362,7 +385,7 @@
                 0,
                 Math.min(100, parseInt(mod.completionPercent, 10) || 0),
               );
-              var colors = moduleChartColors(mod.moduleId, i);
+              var colors = chartColorsForContainer(mod.moduleId, i, container);
               var filled = segArc * (modPct / 100);
               var trackGap = Math.max(0, circ - segArc);
               parts.push(
@@ -476,7 +499,7 @@
           list.forEach(function (m, index) {
             var mp = Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0));
             var mid = m.moduleId || "";
-            var colors = moduleChartColors(mid, index);
+            var colors = chartColorsForContainer(mid, index, container);
             var row = document.createElement("div");
             row.className = "syncit-chart-bar-row";
             row.style.setProperty("--chart-bar-color", colors.main);
@@ -531,10 +554,413 @@
           renderModuleBarChart(barsEl, modules);
         }
 
+        var SL_NEON_PALETTE = [
+          { main: "#d400ff", light: "#ff6beb" },
+          { main: "#a855f7", light: "#e879f9" },
+          { main: "#ec4899", light: "#f9a8d4" },
+          { main: "#8b5cf6", light: "#c4b5fd" },
+          { main: "#f472b6", light: "#fbcfe8" },
+          { main: "#c026d3", light: "#f0abfc" },
+        ];
+
+        function slModuleColors(moduleId, fallbackIndex) {
+          var key = (moduleId || "").trim();
+          var hash = 0;
+          if (key) {
+            for (var i = 0; i < key.length; i++) {
+              hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+            }
+          } else {
+            hash = fallbackIndex;
+          }
+          return SL_NEON_PALETTE[Math.abs(hash) % SL_NEON_PALETTE.length];
+        }
+
+        function studentLevel(percent) {
+          var pct = Math.max(0, Math.min(100, parseInt(percent, 10) || 0));
+          return Math.max(1, Math.floor(pct / 10) + 1);
+        }
+
+        function studentRank(percent) {
+          var ranks = ["E", "D", "C", "B", "A", "S"];
+          var pct = Math.max(0, Math.min(100, parseInt(percent, 10) || 0));
+          return ranks[Math.min(5, Math.floor(pct / 17))];
+        }
+
+        function averageQuizScore(quizResults) {
+          var list = quizResults || [];
+          if (!list.length) {
+            return 0;
+          }
+          var sum = 0;
+          var n = 0;
+          list.forEach(function (q) {
+            if (q.scorePercent != null) {
+              sum += parseInt(q.scorePercent, 10) || 0;
+              n += 1;
+            }
+          });
+          return n ? Math.round(sum / n) : 0;
+        }
+
+        function renderHoursByCourse(progress) {
+          var list = document.getElementById("sl-hours-list");
+          var empty = document.getElementById("sl-hours-empty");
+          if (!list) {
+            return;
+          }
+          list.innerHTML = "";
+          var rows = (progress && progress.hoursByModule) || [];
+          if (!rows.length && progress && progress.byModule) {
+            rows = (progress.byModule || [])
+              .filter(function (m) {
+                return (parseFloat(m.hoursSpent) || 0) > 0;
+              })
+              .map(function (m) {
+                return {
+                  moduleId: m.moduleId,
+                  title: m.title || moduleTitleFor(m.moduleId),
+                  hoursSpent: parseFloat(m.hoursSpent) || 0,
+                };
+              })
+              .sort(function (a, b) {
+                return (b.hoursSpent || 0) - (a.hoursSpent || 0);
+              });
+          }
+          if (!rows.length) {
+            if (empty) {
+              empty.hidden = false;
+            }
+            return;
+          }
+          if (empty) {
+            empty.hidden = true;
+          }
+          var maxHours = 0;
+          rows.forEach(function (r) {
+            maxHours = Math.max(maxHours, parseFloat(r.hoursSpent) || 0);
+          });
+          if (maxHours <= 0) {
+            maxHours = 1;
+          }
+          rows.forEach(function (row, index) {
+            var hours = parseFloat(row.hoursSpent) || 0;
+            var colors = slModuleColors(row.moduleId, index);
+            var li = document.createElement("li");
+            li.className = "syncit-sl-hours-item";
+            var name = document.createElement("span");
+            name.className = "syncit-sl-hours-name";
+            name.textContent = row.title || moduleTitleFor(row.moduleId);
+            name.title = name.textContent;
+            var pctWidth = maxHours > 0 ? (hours / maxHours) * 100 : 0;
+            if (hours > 0 && pctWidth < 8) {
+              pctWidth = 8;
+            }
+            var track = document.createElement("div");
+            track.className = "syncit-sl-hours-track";
+            track.setAttribute("role", "progressbar");
+            track.setAttribute("aria-valuemin", "0");
+            track.setAttribute("aria-valuemax", String(Math.round(maxHours * 10) / 10));
+            track.setAttribute("aria-valuenow", String(Math.round(hours * 10) / 10));
+            track.setAttribute(
+              "aria-label",
+              (row.title || moduleTitleFor(row.moduleId)) + " " + formatHoursDisplay(hours)
+            );
+            var fill = document.createElement("div");
+            fill.className = "syncit-sl-hours-fill";
+            fill.style.width = pctWidth + "%";
+            fill.style.background =
+              "linear-gradient(90deg, " + colors.main + ", " + colors.light + ")";
+            track.appendChild(fill);
+            var val = document.createElement("span");
+            val.className = "syncit-sl-hours-value";
+            val.textContent = formatHoursDisplay(hours);
+            li.appendChild(name);
+            li.appendChild(track);
+            li.appendChild(val);
+            list.appendChild(li);
+          });
+        }
+
+        function renderSoloLevelingArena(data, displayLabel) {
+          var student = (data && data.student) || {};
+          var progress = (data && data.progress) || {};
+          var quizResults = (data && data.quizResults) || [];
+          var pct = parseInt(progress.overallProgressPercent, 10) || 0;
+          pct = Math.max(0, Math.min(100, pct));
+          var modules = chartModulesFromProgress(progress);
+          var allModules = progress.byModule || [];
+          var lessons = progress.lessonsCompleted != null ? progress.lessonsCompleted : 0;
+          var started = progress.modulesStarted != null ? progress.modulesStarted : 0;
+          var quizAvg = averageQuizScore(quizResults);
+          var expPct = Math.min(100, lessons * 6);
+
+          var photo = document.getElementById("sl-profile-photo");
+          if (photo) {
+            photo.src = (student.photoUrl || "").trim() || defaultAvatarSvg;
+            photo.alt = (student.userName || "Student") + " profile";
+          }
+          var nameEl = document.getElementById("sl-profile-name");
+          if (nameEl) {
+            nameEl.textContent = student.userName || displayLabel || "Student";
+          }
+          var emailEl = document.getElementById("sl-profile-email");
+          if (emailEl) {
+            emailEl.textContent = student.email || "—";
+          }
+          var levelEl = document.getElementById("sl-level");
+          if (levelEl) {
+            levelEl.textContent = String(studentLevel(pct));
+          }
+          var rankEl = document.getElementById("sl-rank");
+          if (rankEl) {
+            rankEl.textContent = studentRank(pct);
+          }
+          var modCountEl = document.getElementById("sl-modules-count");
+          if (modCountEl) {
+            modCountEl.textContent = String(started);
+          }
+
+          var heroPills = document.getElementById("sl-hero-pills");
+          if (heroPills) {
+            heroPills.hidden = false;
+          }
+          var heroProgress = document.getElementById("sl-hero-progress");
+          if (heroProgress) {
+            heroProgress.textContent = pct + "%";
+          }
+          var heroModules = document.getElementById("sl-hero-modules");
+          if (heroModules) {
+            heroModules.textContent = String(started);
+          }
+          var heroQuizzes = document.getElementById("sl-hero-quizzes");
+          if (heroQuizzes) {
+            heroQuizzes.textContent = String(quizResults.length);
+          }
+          var heroLevel = document.getElementById("sl-hero-level");
+          if (heroLevel) {
+            heroLevel.textContent = String(studentLevel(pct));
+          }
+          var heroHours = document.getElementById("sl-hero-hours");
+          if (heroHours) {
+            heroHours.textContent = formatHoursDisplay(progress.hoursTotal != null ? progress.hoursTotal : 0);
+          }
+          var hoursTotalEl = document.getElementById("sl-hours-total");
+          if (hoursTotalEl) {
+            hoursTotalEl.textContent = formatHoursDisplay(progress.hoursTotal != null ? progress.hoursTotal : 0);
+          }
+          renderHoursByCourse(progress);
+
+          function setVital(fillId, trackId, labelId, value, suffix) {
+            var fill = document.getElementById(fillId);
+            var track = document.getElementById(trackId);
+            var label = document.getElementById(labelId);
+            var v = Math.max(0, Math.min(100, parseInt(value, 10) || 0));
+            if (fill) {
+              fill.style.width = v + "%";
+            }
+            if (track) {
+              track.setAttribute("aria-valuenow", String(v));
+            }
+            if (label) {
+              label.textContent = suffix === "count" ? String(value) : v + "%";
+            }
+          }
+
+          setVital("sl-hp-fill", "sl-hp-track", "sl-hp-pct", pct, "pct");
+          setVital("sl-mp-fill", "sl-mp-track", "sl-mp-pct", quizAvg, "pct");
+          setVital("sl-exp-fill", "sl-exp-track", "sl-exp-label", lessons, "count");
+
+          var activityRoot = document.getElementById("sl-activity-bars");
+          var activityEmpty = document.getElementById("sl-activity-empty");
+          if (activityRoot) {
+            activityRoot.innerHTML = "";
+            var barModules = modules.slice().sort(function (a, b) {
+              return (parseInt(b.completionPercent, 10) || 0) - (parseInt(a.completionPercent, 10) || 0);
+            });
+            if (!barModules.length) {
+              barModules.push.apply(
+                barModules,
+                allModules.filter(function (m) {
+                  return (parseInt(m.completionPercent, 10) || 0) > 0;
+                }).slice(0, 6),
+              );
+            }
+            barModules = barModules.slice(0, 6);
+            if (!barModules.length) {
+              if (activityEmpty) {
+                activityEmpty.hidden = false;
+              }
+            } else {
+              if (activityEmpty) {
+                activityEmpty.hidden = true;
+              }
+              barModules.forEach(function (m, index) {
+                var mp = Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0));
+                var colors = slModuleColors(m.moduleId, index);
+                var col = document.createElement("div");
+                col.className = "syncit-sl-activity-col";
+                col.title = (m.title || moduleTitleFor(m.moduleId)) + " — " + mp + "%";
+                var bar = document.createElement("div");
+                bar.className = "syncit-sl-activity-bar";
+                bar.style.height = Math.max(8, mp) + "%";
+                bar.style.background =
+                  "linear-gradient(180deg, " + colors.light + ", " + colors.main + ")";
+                bar.style.boxShadow = "0 0 18px " + colors.main;
+                var val = document.createElement("span");
+                val.className = "syncit-sl-activity-val";
+                val.textContent = String(mp);
+                var lab = document.createElement("span");
+                lab.className = "syncit-sl-activity-label";
+                lab.textContent = (m.title || moduleTitleFor(m.moduleId)).split(" ")[0];
+                col.appendChild(val);
+                col.appendChild(bar);
+                col.appendChild(lab);
+                activityRoot.appendChild(col);
+              });
+            }
+          }
+
+          var skillList = document.getElementById("sl-skill-list");
+          var skillsEmpty = document.getElementById("sl-skills-empty");
+          if (skillList) {
+            skillList.innerHTML = "";
+            var skills = modules.length ? modules : allModules.slice(0, 8);
+            if (!skills.length) {
+              if (skillsEmpty) {
+                skillsEmpty.hidden = false;
+              }
+            } else {
+              if (skillsEmpty) {
+                skillsEmpty.hidden = true;
+              }
+              skills.slice(0, 8).forEach(function (m, index) {
+                var mp = Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0));
+                var colors = slModuleColors(m.moduleId, index);
+                var li = document.createElement("li");
+                li.className = "syncit-sl-skill-item";
+                var num = document.createElement("span");
+                num.className = "syncit-sl-skill-num";
+                num.textContent = String(index + 1).padStart(2, "0");
+                num.style.color = colors.main;
+                var body = document.createElement("div");
+                body.className = "syncit-sl-skill-body";
+                var title = document.createElement("span");
+                title.className = "syncit-sl-skill-name";
+                title.textContent = m.title || moduleTitleFor(m.moduleId);
+                var track = document.createElement("div");
+                track.className = "syncit-sl-skill-track";
+                var fill = document.createElement("div");
+                fill.className = "syncit-sl-skill-fill";
+                fill.style.width = mp + "%";
+                fill.style.background =
+                  "linear-gradient(90deg, " + colors.main + ", " + colors.light + ")";
+                fill.style.boxShadow = "0 0 10px " + colors.main;
+                track.appendChild(fill);
+                body.appendChild(title);
+                body.appendChild(track);
+                li.appendChild(num);
+                li.appendChild(body);
+                skillList.appendChild(li);
+              });
+            }
+          }
+
+          var metricRoot = document.getElementById("sl-metric-bars");
+          var metricsEmpty = document.getElementById("sl-metrics-empty");
+          if (metricRoot) {
+            metricRoot.innerHTML = "";
+            var quizzes = (quizResults || []).slice(0, 4);
+            if (!quizzes.length) {
+              if (metricsEmpty) {
+                metricsEmpty.hidden = false;
+              }
+            } else {
+              if (metricsEmpty) {
+                metricsEmpty.hidden = true;
+              }
+              quizzes.forEach(function (q, index) {
+                var score = Math.max(0, Math.min(100, parseInt(q.scorePercent, 10) || 0));
+                var colors = slModuleColors(q.moduleId, index);
+                var col = document.createElement("div");
+                col.className = "syncit-sl-metric-col";
+                col.title = moduleTitleFor(q.moduleId) + " — " + score + "%";
+                var val = document.createElement("span");
+                val.className = "syncit-sl-metric-val";
+                val.textContent = String(score);
+                val.style.color = colors.light;
+                var bar = document.createElement("div");
+                bar.className = "syncit-sl-metric-bar";
+                bar.style.height = Math.max(12, score) + "%";
+                bar.style.background =
+                  "linear-gradient(180deg, " + colors.light + ", " + colors.main + ")";
+                bar.style.boxShadow = "0 0 22px " + colors.main;
+                col.appendChild(val);
+                col.appendChild(bar);
+                metricRoot.appendChild(col);
+              });
+            }
+          }
+
+          var achList = document.getElementById("sl-achievements");
+          var achEmpty = document.getElementById("sl-achievements-empty");
+          if (achList) {
+            achList.innerHTML = "";
+            if (!quizResults.length) {
+              if (achEmpty) {
+                achEmpty.hidden = false;
+              }
+            } else {
+              if (achEmpty) {
+                achEmpty.hidden = true;
+              }
+              quizResults.slice(0, 6).forEach(function (q, index) {
+                var score = Math.max(0, Math.min(100, parseInt(q.scorePercent, 10) || 0));
+                var colors = slModuleColors(q.moduleId, index);
+                var li = document.createElement("li");
+                li.className = "syncit-sl-achievement-item";
+                var icon = document.createElement("span");
+                icon.className = "syncit-sl-achievement-icon";
+                icon.textContent = score >= 80 ? "★" : score >= 50 ? "◆" : "○";
+                icon.style.color = colors.main;
+                var body = document.createElement("div");
+                body.className = "syncit-sl-achievement-body";
+                var title = document.createElement("span");
+                title.className = "syncit-sl-achievement-title";
+                title.textContent = moduleTitleFor(q.moduleId);
+                var track = document.createElement("div");
+                track.className = "syncit-sl-achievement-track";
+                var fill = document.createElement("div");
+                fill.className = "syncit-sl-achievement-fill";
+                fill.style.width = score + "%";
+                fill.style.background =
+                  "linear-gradient(90deg, " + colors.main + ", " + colors.light + ")";
+                var meta = document.createElement("span");
+                meta.className = "syncit-sl-achievement-meta";
+                meta.textContent =
+                  score +
+                  "% · " +
+                  (q.correct != null ? q.correct : 0) +
+                  "/" +
+                  (q.graded != null ? q.graded : 0) +
+                  " correct";
+                track.appendChild(fill);
+                body.appendChild(title);
+                body.appendChild(track);
+                body.appendChild(meta);
+                li.appendChild(icon);
+                li.appendChild(body);
+                achList.appendChild(li);
+              });
+            }
+          }
+        }
+
         function showAnalyticsPageCharts(data, displayLabel) {
           var empty = document.getElementById("admin-analytics-chart-empty");
           var panel = document.getElementById("admin-analytics-chart-panel");
           var title = document.getElementById("admin-analytics-chart-title");
+          var viewBtn = document.getElementById("admin-analytics-view-details");
           if (!panel) {
             return;
           }
@@ -543,19 +969,31 @@
           }
           panel.hidden = false;
           if (title) {
-            title.textContent = (displayLabel || "Student") + " — progress chart";
+            title.textContent = (displayLabel || "Student") + " — student dashboard";
           }
+          if (viewBtn) {
+            viewBtn.hidden = false;
+          }
+          renderSoloLevelingArena(data, displayLabel);
           renderProgressCharts("admin-analytics-donut", "admin-analytics-bars", data);
         }
 
         function hideAnalyticsPageCharts() {
           var empty = document.getElementById("admin-analytics-chart-empty");
           var panel = document.getElementById("admin-analytics-chart-panel");
+          var viewBtn = document.getElementById("admin-analytics-view-details");
           if (panel) {
             panel.hidden = true;
           }
           if (empty) {
             empty.hidden = false;
+          }
+          if (viewBtn) {
+            viewBtn.hidden = true;
+          }
+          var heroPills = document.getElementById("sl-hero-pills");
+          if (heroPills) {
+            heroPills.hidden = true;
           }
         }
 

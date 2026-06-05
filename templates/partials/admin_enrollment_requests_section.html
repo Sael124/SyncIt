@@ -1,13 +1,23 @@
-<section class="syncit-workspace-panel syncit-admin-users" id="admin-enrollment-requests" aria-labelledby="admin-enrollment-requests-heading">
-  <div class="syncit-admin-users-headrow">
-    <div>
-      <h2 class="syncit-admin-users-title" id="admin-enrollment-requests-heading">
-        Enrollment requests
-        <span class="syncit-admin-enrollment-count" id="admin-enrollment-requests-count" hidden></span>
-      </h2>
+<section class="syncit-workspace-panel syncit-mod-panel syncit-mod-panel--enrollment syncit-admin-users" id="admin-enrollment-requests" aria-labelledby="admin-enrollment-requests-heading">
+  <header class="syncit-mod-panel-head syncit-mod-panel-head--row">
+    <div class="syncit-mod-panel-head-main">
+      <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      </span>
+      <div>
+        <h2 class="syncit-mod-panel-title" id="admin-enrollment-requests-heading">
+          Enrollment requests
+          <span class="syncit-admin-enrollment-count syncit-mod-enrollment-badge" id="admin-enrollment-requests-count" hidden></span>
+        </h2>
+        <p class="syncit-mod-panel-sub">Approve or decline student course access</p>
+      </div>
     </div>
-  </div>
-  <p class="syncit-admin-users-empty" id="admin-enrollment-requests-empty" hidden>No pending enrollment requests.</p>
+  </header>
+  <p class="syncit-mod-empty" id="admin-enrollment-requests-empty" hidden>No pending enrollment requests.</p>
   <div class="syncit-admin-users-table-wrap" id="admin-enrollment-requests-wrap" hidden>
     <table class="syncit-admin-users-table">
       <thead>
@@ -87,14 +97,20 @@
     }
 
     function updateCount(rows) {
-      if (!countEl) return;
-      if (!rows.length) {
-        countEl.hidden = true;
-        countEl.textContent = "";
-        return;
+      var n = rows.length;
+      if (countEl) {
+        if (!n) {
+          countEl.hidden = true;
+          countEl.textContent = "";
+        } else {
+          countEl.hidden = false;
+          countEl.textContent = String(n);
+        }
       }
-      countEl.hidden = false;
-      countEl.textContent = String(rows.length);
+      var pendingStat = document.getElementById("admin-modules-stat-pending");
+      if (pendingStat) {
+        pendingStat.textContent = String(n);
+      }
     }
 
     function renderRows(rows) {

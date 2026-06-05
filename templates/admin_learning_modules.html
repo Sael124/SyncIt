@@ -7,28 +7,75 @@
     <title>Learning modules — SyncIt Admin</title>
     {% include 'partials/syncit_stylesheet.html' %}
   </head>
-  <body class="syncit syncit-admin-body {{ syncit_nav_body_class }}">
+  <body class="syncit syncit-depth-ui syncit-admin-body syncit-modules-page {{ syncit_nav_body_class }}">
     {% include 'partials/app_nav.html' %}
-    <div class="syncit-admin-shell syncit-admin-shell--hub">
-      <p class="syncit-dash-loading" id="admin-modules-loading" role="status">Loading modules…</p>
+    <div class="syncit-admin-shell syncit-admin-shell--hub syncit-admin-shell--modules">
+      <p class="syncit-dash-loading syncit-page-loading" id="admin-modules-loading" role="status">Loading modules…</p>
       <div class="syncit-dash-error-box" id="admin-modules-error" hidden>
         <p class="syncit-admin-users-error" id="admin-modules-error-msg" role="alert"></p>
-        <button type="button" class="syncit-admin-btn-secondary" id="admin-modules-retry">Try again</button>
+        <button type="button" class="syncit-bc-btn-primary" id="admin-modules-retry">Try again</button>
       </div>
 
-      <div id="admin-modules-main" hidden>
-        {% set workspace_eyebrow = 'Admin workspace' %}
-        {% set workspace_title = 'Learning modules' %}
-        {% set workspace_title_class = 'syncit-admin-h1' %}
-        {% set workspace_tagline = '' %}
-        {% set workspace_tagline_class = 'syncit-admin-tagline' %}
-        {% include 'partials/workspace_header.html' %}
+      <div id="admin-modules-main" class="syncit-modules-main" hidden>
+        {% include 'partials/page_identity_utilities_bar.html' %}
+        <section class="syncit-bc-hero syncit-mod-hero">
+          <div class="syncit-bc-hero-glow" aria-hidden="true"></div>
+          <div class="syncit-bc-hero-inner">
+            <div class="syncit-bc-hero-copy">
+              <p class="syncit-bc-hero-eyebrow">Admin workspace</p>
+              <h1 class="syncit-bc-hero-title">
+                Manage <span class="syncit-bc-gradient-text">Learning modules</span>
+              </h1>
+              <p class="syncit-bc-hero-lead">
+                Browse, filter, and edit every course. Review enrollment requests and publish new content when you are ready.
+              </p>
+              <div class="syncit-bc-hero-toolbar">
+                <a class="syncit-bc-btn-primary" href="{{ url_for('admin_learning_module_new_page') }}">Add new course</a>
+              </div>
+              <div class="syncit-bc-pills" id="admin-modules-stats" hidden>
+                <span class="syncit-bc-pill"><strong id="admin-modules-stat-total">0</strong> Total</span>
+                <span class="syncit-bc-pill"><strong id="admin-modules-stat-active">0</strong> Active</span>
+                <span class="syncit-bc-pill"><strong id="admin-modules-stat-soon">0</strong> Soon</span>
+                <span class="syncit-bc-pill"><strong id="admin-modules-stat-pending">0</strong> Pending enrollments</span>
+              </div>
+            </div>
+            <div class="syncit-bc-hero-visual" aria-hidden="true">
+              <svg class="syncit-bc-hero-svg syncit-mod-hero-svg" viewBox="0 0 320 280" fill="none">
+                <defs>
+                  <linearGradient id="mod-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#7c3aed" />
+                    <stop offset="50%" stop-color="#a855f7" />
+                    <stop offset="100%" stop-color="#ec4899" />
+                  </linearGradient>
+                </defs>
+                <rect x="48" y="72" width="88" height="112" rx="10" fill="url(#mod-grad)" opacity="0.35" />
+                <rect x="56" y="80" width="72" height="96" rx="8" stroke="url(#mod-grad)" stroke-width="2" fill="rgba(12,10,22,0.6)" />
+                <path d="M72 108h40M72 124h32M72 140h36" stroke="url(#mod-grad)" stroke-width="2" stroke-linecap="round" opacity="0.9" />
+                <rect x="156" y="56" width="88" height="128" rx="10" fill="url(#mod-grad)" opacity="0.5" />
+                <rect x="164" y="64" width="72" height="112" rx="8" stroke="url(#mod-grad)" stroke-width="2" fill="rgba(12,10,22,0.55)" />
+                <path d="M180 96h40M180 112h28M180 128h34M180 144h24" stroke="url(#mod-grad)" stroke-width="2" stroke-linecap="round" />
+                <rect x="112" y="200" width="96" height="48" rx="8" fill="url(#mod-grad)" opacity="0.25" />
+                <circle cx="160" cy="224" r="6" fill="url(#mod-grad)" />
+              </svg>
+            </div>
+          </div>
+        </section>
 
         {% include 'partials/admin_enrollment_requests_section.html' %}
 
-        <section class="syncit-workspace-panel" aria-labelledby="admin-module-filter-heading">
-          <h2 class="syncit-admin-module-filter-title" id="admin-module-filter-heading">Filter modules</h2>
-          <div class="syncit-admin-module-filter-actions" role="group" aria-label="Filter modules by status">
+        <section class="syncit-workspace-panel syncit-mod-panel syncit-mod-panel--filters" aria-labelledby="admin-module-filter-heading">
+          <header class="syncit-mod-panel-head">
+            <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 6h16M7 12h10M10 18h4" />
+              </svg>
+            </span>
+            <div>
+              <h2 class="syncit-mod-panel-title" id="admin-module-filter-heading">Filter modules</h2>
+              <p class="syncit-mod-panel-sub">Show courses by publication status</p>
+            </div>
+          </header>
+          <div class="syncit-admin-module-filter-actions syncit-mod-filters" role="group" aria-label="Filter modules by status">
             <button type="button" class="syncit-admin-module-filter is-active" data-module-status-filter="all" aria-pressed="true">
               All <span id="admin-module-filter-count-all">0</span>
             </button>
@@ -47,14 +94,25 @@
           </div>
         </section>
 
-        <p class="syncit-admin-users-error" id="admin-modules-global-error" role="alert" hidden></p>
+        <p class="syncit-mod-global-error" id="admin-modules-global-error" role="alert" hidden></p>
 
-        <section class="syncit-workspace-panel syncit-admin-users" aria-labelledby="admin-modules-list-heading">
-          <div class="syncit-admin-users-headrow">
-            <h2 class="syncit-admin-users-title" id="admin-modules-list-heading">Published modules</h2>
-          </div>
-          <p class="syncit-admin-users-empty" id="admin-modules-empty" hidden>No modules found.</p>
-          <div class="syncit-student-modules" id="admin-modules-list"></div>
+        <section class="syncit-workspace-panel syncit-mod-panel syncit-mod-panel--list" aria-labelledby="admin-modules-list-heading">
+          <header class="syncit-mod-panel-head syncit-mod-panel-head--row">
+            <div class="syncit-mod-panel-head-main">
+              <span class="syncit-bc-feature-icon syncit-bc-feature-icon--sm" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
+                  <path d="M8 11h8" />
+                </svg>
+              </span>
+              <div>
+                <h2 class="syncit-mod-panel-title" id="admin-modules-list-heading">All modules</h2>
+                <p class="syncit-mod-panel-sub">Edit content or remove a course</p>
+              </div>
+            </div>
+          </header>
+          <p class="syncit-mod-empty" id="admin-modules-empty" hidden>No modules found.</p>
+          <div class="syncit-mod-modules-grid" id="admin-modules-list"></div>
         </section>
       </div>
     </div>
@@ -75,6 +133,7 @@
         var elEmpty = document.getElementById("admin-modules-empty");
         var globalErr = document.getElementById("admin-modules-global-error");
         var listHeading = document.getElementById("admin-modules-list-heading");
+        var statsBar = document.getElementById("admin-modules-stats");
         var filterButtons = Array.prototype.slice.call(
           document.querySelectorAll("[data-module-status-filter]"),
         );
@@ -87,6 +146,14 @@
           draft: "Draft modules",
           archived: "Archived modules",
         };
+        var moduleAccentColors = [
+          { main: "#7c3aed", light: "#c084fc" },
+          { main: "#6366f1", light: "#a5b4fc" },
+          { main: "#ec4899", light: "#f9a8d4" },
+          { main: "#14b8a6", light: "#5eead4" },
+          { main: "#f59e0b", light: "#fcd34d" },
+          { main: "#3b82f6", light: "#93c5fd" },
+        ];
 
         function parseJsonResponse(r) {
           return r.text().then(function (text) {
@@ -118,6 +185,10 @@
           return String((m && m.status) || "draft").trim().toLowerCase() || "draft";
         }
 
+        function moduleColors(index) {
+          return moduleAccentColors[index % moduleAccentColors.length];
+        }
+
         function filteredModules() {
           if (selectedStatus === "all") {
             return allModules;
@@ -125,6 +196,17 @@
           return allModules.filter(function (m) {
             return moduleStatus(m) === selectedStatus;
           });
+        }
+
+        function updateHeroStats(counts) {
+          if (!statsBar) return;
+          var totalEl = document.getElementById("admin-modules-stat-total");
+          var activeEl = document.getElementById("admin-modules-stat-active");
+          var soonEl = document.getElementById("admin-modules-stat-soon");
+          if (totalEl) totalEl.textContent = String(counts.all || 0);
+          if (activeEl) activeEl.textContent = String(counts.active || 0);
+          if (soonEl) soonEl.textContent = String(counts.soon || 0);
+          statsBar.hidden = false;
         }
 
         function updateFilterButtons() {
@@ -135,6 +217,7 @@
               counts[key] += 1;
             }
           });
+          updateHeroStats(counts);
           filterButtons.forEach(function (btn) {
             var status = btn.getAttribute("data-module-status-filter") || "all";
             var isActive = status === selectedStatus;
@@ -147,6 +230,13 @@
           });
         }
 
+        function statusLabel(status) {
+          if (status === "active") return "Active";
+          if (status === "soon") return "Coming soon";
+          if (status === "archived") return "Archived";
+          return "Draft";
+        }
+
         function renderModuleList(mods) {
           elList.innerHTML = "";
           if (!mods.length) {
@@ -154,39 +244,54 @@
             return;
           }
           elEmpty.hidden = true;
-          mods.forEach(function (m) {
+          mods.forEach(function (m, index) {
+            var status = moduleStatus(m);
+            var colors = moduleColors(index);
             var card = document.createElement("article");
-            card.className = "syncit-student-module-card";
+            card.className = "syncit-mod-module-card syncit-mod-module-card--" + status;
+            card.style.setProperty("--mod-accent", colors.main);
+            card.style.setProperty("--mod-accent-light", colors.light);
+
+            var top = document.createElement("div");
+            top.className = "syncit-mod-module-card-top";
+            var icon = document.createElement("span");
+            icon.className = "syncit-mod-module-icon";
+            icon.setAttribute("aria-hidden", "true");
+            icon.textContent = ((m.title || m.id || "?").trim().charAt(0) || "?").toUpperCase();
+            var badge = document.createElement("span");
+            badge.className = "syncit-mod-status syncit-mod-status--" + status;
+            badge.textContent = statusLabel(status);
+            top.appendChild(icon);
+            top.appendChild(badge);
+
             var h = document.createElement("h3");
-            h.className = "syncit-student-module-title";
+            h.className = "syncit-mod-module-title";
             h.textContent = m.title || m.id || "";
             var p = document.createElement("p");
-            p.className = "syncit-student-module-desc";
-            p.textContent = m.description || "";
+            p.className = "syncit-mod-module-desc";
+            p.textContent = m.description || "No description yet.";
             var meta = document.createElement("p");
-            meta.className = "syncit-student-module-meta";
+            meta.className = "syncit-mod-module-meta";
             var sectionCount = (m.sections || []).length;
             meta.textContent =
-              (m.status || "draft") +
-              " · " +
-              sectionCount +
-              " section" +
-              (sectionCount === 1 ? "" : "s");
+              sectionCount + " section" + (sectionCount === 1 ? "" : "s") + " · ID " + (m.id || "—");
+
             var actions = document.createElement("div");
-            actions.className = "syncit-admin-module-card-actions";
+            actions.className = "syncit-mod-module-actions";
             var btn = document.createElement("a");
-            btn.className = "syncit-register-submit syncit-admin-btn-inline";
+            btn.className = "syncit-mod-btn-primary";
             btn.href = editUrlTemplate.replace("__MODULE_ID__", encodeURIComponent(m.id || ""));
-            btn.textContent = "Edit";
+            btn.textContent = "Edit module";
             var deleteBtn = document.createElement("button");
             deleteBtn.type = "button";
-            deleteBtn.className = "syncit-admin-btn-secondary syncit-admin-btn-inline syncit-admin-btn-danger";
+            deleteBtn.className = "syncit-mod-btn-ghost syncit-mod-btn-danger";
             deleteBtn.textContent = "Delete";
             deleteBtn.addEventListener("click", function () {
               deleteModule(m, deleteBtn);
             });
             actions.appendChild(btn);
             actions.appendChild(deleteBtn);
+            card.appendChild(top);
             card.appendChild(h);
             card.appendChild(p);
             card.appendChild(meta);
@@ -274,6 +379,9 @@
               allModules = (o.body && o.body.modules) || [];
               renderCurrentFilter();
               elMain.hidden = false;
+              if (typeof window.__syncitReloadEnrollmentRequests === "function") {
+                window.__syncitReloadEnrollmentRequests();
+              }
             })
             .catch(function () {
               elLoading.hidden = true;

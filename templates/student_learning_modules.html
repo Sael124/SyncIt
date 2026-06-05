@@ -12,7 +12,7 @@
     {% include 'partials/syncit_stylesheet.html' %}
     {% include 'partials/student_modules_bootstrap_script.html' %}
   </head>
-  <body class="syncit syncit-depth-ui syncit-student-body {{ syncit_nav_body_class }}">
+  <body class="syncit syncit-depth-ui syncit-student-body syncit-student-modules-page {{ syncit_nav_body_class }}">
     {% include 'partials/app_nav.html' %}
     <div class="syncit-student-shell syncit-student-shell--hub">
       <p class="syncit-dash-loading" id="modules-loading" role="status"{% if modules_bootstrap %} hidden{% endif %}>Loading learning modules…</p>
@@ -59,7 +59,7 @@
             No enrolled courses yet.
             <a class="syncit-student-section-link" href="{{ url_for('student_available_courses_page') }}">Browse available courses</a>
           </p>
-          <div class="syncit-student-modules" id="dash-modules"></div>
+          <div class="syncit-mod-modules-grid" id="dash-modules"></div>
         </section>
       </div>
     </div>
@@ -170,59 +170,96 @@
           }
         }
 
+        var moduleAccentColors = [
+          { main: "#7c3aed", light: "#c084fc" },
+          { main: "#6366f1", light: "#a5b4fc" },
+          { main: "#ec4899", light: "#f9a8d4" },
+          { main: "#14b8a6", light: "#5eead4" },
+          { main: "#f59e0b", light: "#fcd34d" },
+          { main: "#3b82f6", light: "#93c5fd" },
+        ];
+
+        function moduleColors(index) {
+          return moduleAccentColors[index % moduleAccentColors.length];
+        }
+
+        function studentModuleBadge(m) {
+          if ((m.status || "") === "soon") {
+            return { label: "Coming soon", statusClass: "soon" };
+          }
+          var st = (m.progressStatus || "").toLowerCase();
+          if (st === "completed") {
+            return { label: "Completed", statusClass: "completed" };
+          }
+          if (st === "in_progress") {
+            return { label: "In progress", statusClass: "progress" };
+          }
+          return { label: "Active", statusClass: "active" };
+        }
+
         function renderModules(mods) {
           var root = elModulesRoot;
           if (!root) return;
           root.innerHTML = "";
-          (mods || []).forEach(function (m) {
+          (mods || []).forEach(function (m, index) {
+            var colors = moduleColors(index);
+            var badge = studentModuleBadge(m);
+            var pubStatus = (m.status || "active").toLowerCase();
             var card = document.createElement("article");
-            card.className = "syncit-student-module-card";
-            if ((m.status || "") === "soon") {
-              card.classList.add("syncit-student-module-card--soon");
-            }
+            card.className = "syncit-mod-module-card syncit-mod-module-card--" + pubStatus;
+            card.style.setProperty("--mod-accent", colors.main);
+            card.style.setProperty("--mod-accent-light", colors.light);
+
+            var top = document.createElement("div");
+            top.className = "syncit-mod-module-card-top";
+            var icon = document.createElement("span");
+            icon.className = "syncit-mod-module-icon";
+            icon.setAttribute("aria-hidden", "true");
+            icon.textContent = ((m.title || m.id || "?").trim().charAt(0) || "?").toUpperCase();
+            var status = document.createElement("span");
+            status.className = "syncit-mod-status syncit-mod-status--" + badge.statusClass;
+            status.textContent = badge.label;
+            top.appendChild(icon);
+            top.appendChild(status);
+
             var h = document.createElement("h3");
-            h.className = "syncit-student-module-title";
+            h.className = "syncit-mod-module-title";
             h.textContent = m.title || "";
             var p = document.createElement("p");
-            p.className = "syncit-student-module-desc";
+            p.className = "syncit-mod-module-desc";
             p.textContent = m.description || "";
+
             var meta = document.createElement("p");
-            meta.className = "syncit-student-module-meta";
-            if ((m.status || "") === "soon") {
-              meta.textContent = "Coming soon";
+            meta.className = "syncit-mod-module-meta";
+            if (pubStatus === "soon") {
+              meta.textContent = "ID " + (m.id || "—");
             } else {
-              meta.textContent = "Open module";
-            }
-            if ((m.status || "") === "soon") {
-              card.appendChild(h);
-              card.appendChild(p);
-              card.appendChild(meta);
-            } else {
-              var a = document.createElement("a");
-              a.className = "syncit-student-module-link";
-              a.href = m.href || "#";
-              a.appendChild(h);
-              a.appendChild(p);
-              var pct =
-                m.completionPercent != null
-                  ? Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0))
-                  : 0;
               var done =
                 m.sectionsCompletedCount != null
                   ? parseInt(m.sectionsCompletedCount, 10) || 0
                   : 0;
               var tot = m.sectionCount != null ? parseInt(m.sectionCount, 10) || 0 : 0;
-              var progWrap = document.createElement("div");
-              progWrap.className = "syncit-student-module-progress";
-              var progLabel = document.createElement("p");
-              progLabel.className = "syncit-student-module-progress-label";
               var quiz = m.quizScorePercent;
               var quizPart =
                 typeof quiz === "number" && !isNaN(quiz) ? " · Last quiz: " + String(quiz) + "%" : "";
-              progLabel.textContent =
-                "Sections: " + String(done) + (tot ? " / " + String(tot) : "") + quizPart;
+              meta.textContent =
+                done + " / " + (tot || "0") + " sections" + quizPart + " · ID " + (m.id || "—");
+            }
+
+            card.appendChild(top);
+            card.appendChild(h);
+            card.appendChild(p);
+            card.appendChild(meta);
+
+            if (pubStatus !== "soon") {
+              var pct =
+                m.completionPercent != null
+                  ? Math.max(0, Math.min(100, parseInt(m.completionPercent, 10) || 0))
+                  : 0;
+              var progWrap = document.createElement("div");
+              progWrap.className = "syncit-mod-module-progress";
               var track = document.createElement("div");
-              track.className = "syncit-student-progress-track syncit-student-module-progress-track";
+              track.className = "syncit-student-progress-track syncit-mod-module-progress-track";
               track.setAttribute("role", "progressbar");
               track.setAttribute("aria-valuemin", "0");
               track.setAttribute("aria-valuemax", "100");
@@ -232,12 +269,19 @@
               fill.className = "syncit-student-progress-fill";
               fill.style.width = pct + "%";
               track.appendChild(fill);
-              progWrap.appendChild(progLabel);
               progWrap.appendChild(track);
-              a.appendChild(progWrap);
-              a.appendChild(meta);
-              card.appendChild(a);
+              card.appendChild(progWrap);
+
+              var actions = document.createElement("div");
+              actions.className = "syncit-mod-module-actions";
+              var openBtn = document.createElement("a");
+              openBtn.className = "syncit-mod-btn-primary";
+              openBtn.href = m.href || "#";
+              openBtn.textContent = "Open module";
+              actions.appendChild(openBtn);
+              card.appendChild(actions);
             }
+
             root.appendChild(card);
           });
         }

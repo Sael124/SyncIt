@@ -69,6 +69,27 @@
       });
     }
 
+    function mapServerErrorToFields(message, fields) {
+      var text = String(message || "").trim();
+      if (!text) return false;
+      var lower = text.toLowerCase();
+      if (
+        fields &&
+        fields.emailInput &&
+        (lower.indexOf("email") !== -1 || lower.indexOf("gmail") !== -1)
+      ) {
+        setFieldError(fields.emailInput, fields.emailError, text);
+        fields.emailInput.focus();
+        return true;
+      }
+      if (fields && fields.passwordInput && lower.indexOf("password") !== -1) {
+        setFieldError(fields.passwordInput, fields.passwordError, text);
+        fields.passwordInput.focus();
+        return true;
+      }
+      return false;
+    }
+
     return {
       MSG: MSG,
       bindField: bindField,
@@ -78,6 +99,7 @@
       validateGmail: validateGmail,
       validateGmailLive: validateGmailLive,
       validatePassword: validatePassword,
+      mapServerErrorToFields: mapServerErrorToFields,
     };
   })();
 </script>
