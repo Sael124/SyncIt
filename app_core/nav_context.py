@@ -13,6 +13,7 @@ STUDENT_NAV = (
     ("student_modules", "My Learning", "student_learning_modules_page", "book"),
     ("student_courses", "Available courses", "student_available_courses_page", "search"),
     ("student_quizzes", "Quiz results", "student_quiz_results_list_page", "quiz"),
+    ("student_settings", "Settings", "student_settings_page", "settings"),
 )
 
 ADMIN_NAV = (
@@ -30,10 +31,10 @@ def resolve_active_nav(
     profile_query: bool = False,
 ) -> str:
     if profile_query:
-        return "profile"
+        return "student_settings"
     endpoint = endpoint or ""
-    if endpoint == "student_profile_page":
-        return "profile"
+    if endpoint in {"student_profile_page", "student_settings_page"}:
+        return "student_settings"
     if endpoint in {"dashboard_admin", "dashboard_lecturer"}:
         return "admin_dashboard"
     if endpoint == "admin_users_page":
@@ -48,7 +49,7 @@ def resolve_active_nav(
         return "student_courses"
     if endpoint in {"student_quiz_results_list_page", "student_quiz_result_page"}:
         return "student_quizzes"
-    if endpoint == "student_module_page":
+    if endpoint in {"student_module_page", "student_module_lesson_page", "student_module_practice_page", "student_module_quiz_page"}:
         return "student_modules"
     if role_key in {"admin", "lecturer"}:
         return "admin_dashboard"

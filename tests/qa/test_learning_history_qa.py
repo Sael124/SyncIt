@@ -21,6 +21,7 @@ from tests.fake_collection import (
     FakeLearningQuizResultsCollection,
     FakeUsersCollection,
 )
+from tests.learning_test_helpers import open_module, unlock_module_quiz_phases
 from tests.unit.test_learning_progress import FakeLearningProgressCollection
 
 
@@ -32,13 +33,14 @@ class LearningHistoryQaTests(unittest.TestCase):
         self.history = FakeLearningHistoryCollection()
         self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
         self.questions = FakeLearningQuestionsCollection()
+        self.progress = FakeLearningProgressCollection()
         self.app = create_app(
             users_collection=self.users,
             learning_modules_collection=self.modules,
             learning_questions_collection=self.questions,
             learning_question_attempts_collection=FakeLearningQuestionAttemptsCollection(),
             learning_quiz_results_collection=FakeLearningQuizResultsCollection(),
-            learning_progress_collection=FakeLearningProgressCollection(),
+            learning_progress_collection=self.progress,
             learning_history_collection=self.history,
         )
         self.client = self.app.test_client()
@@ -82,12 +84,19 @@ class LearningHistoryQaTests(unittest.TestCase):
 
     def _perform_full_learning_session(self, email: str = "histqa@example.com", user_name: str = "histqa") -> None:
         self._register_and_login(email, user_name)
-        self.client.get("/learn/devops-intro")
+        user = self.users.find_one({"email": email.strip().lower()}) or {}
+        unlock_module_quiz_phases(
+            progress_collection=self.progress,
+            modules_collection=self.modules,
+            questions_collection=self.questions,
+            user_id=user.get("_id"),
+        )
+        open_module(self.client, "devops-intro")
         self.client.post(
             "/api/student/learning-progress",
             json={"moduleId": "devops-intro", "sectionId": "devops-overview"},
         )
-        self.client.get("/learn/git-collab")
+        open_module(self.client, "git-collab")
         qid = self._seed_quiz_question()
         self.client.post(
             "/api/student/modules/devops-intro/answers",
@@ -154,7 +163,7 @@ class LearningHistoryQaTests(unittest.TestCase):
         self.assertGreaterEqual(count_a, 3)
 
         self._register_and_login("histqaB@example.com", "histqaB")
-        self.client.get("/learn/devops-intro")
+        open_module(self.client, "devops-intro")
         rows_b = (self.client.get("/api/student/learning-history").get_json() or {}).get("history") or []
         self.assertEqual(len(rows_b), 1)
         self.assertEqual(rows_b[0].get("eventType"), "module.opened")
@@ -184,7 +193,7 @@ class LearningHistoryQaTests(unittest.TestCase):
     def test_module_open_entry_identifies_module_accurately(self):
         """Accuracy: module.opened rows reference the module the student opened."""
         self._register_and_login("histqa7@example.com", "histqa7")
-        self.client.get("/learn/git-collab")
+        open_module(self.client, "git-collab")
         rows = self._db_rows_for_email("histqa7@example.com")
         opened = [r for r in rows if r.get("eventType") == "module.opened"]
         self.assertEqual(len(opened), 1)
@@ -194,6 +203,13 @@ class LearningHistoryQaTests(unittest.TestCase):
     def test_quiz_submission_history_includes_score_detail(self):
         """Accuracy: quiz.submitted rows capture score information for the learner."""
         self._register_and_login("histqa8@example.com", "histqa8")
+        user = self.users.find_one({"email": "histqa8@example.com"}) or {}
+        unlock_module_quiz_phases(
+            progress_collection=self.progress,
+            modules_collection=self.modules,
+            questions_collection=self.questions,
+            user_id=user.get("_id"),
+        )
         qid = self._seed_quiz_question()
         self.client.post(
             "/api/student/modules/devops-intro/answers",

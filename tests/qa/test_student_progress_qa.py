@@ -72,7 +72,7 @@ class StudentProgressTrackingQaTests(unittest.TestCase):
             json={
                 "moduleId": "devops-intro",
                 "sectionId": "devops-pipeline",
-                "sectionCompleted": True,
+                "lessonCompleted": True,
             },
         )
         g = self.client.get("/api/student/learning-progress")
@@ -81,8 +81,8 @@ class StudentProgressTrackingQaTests(unittest.TestCase):
         row = next((x for x in body.get("byModule") or [] if x.get("moduleId") == "devops-intro"), None)
         self.assertIsNotNone(row)
         self.assertEqual(row.get("sectionsSeenCount"), 2)
-        self.assertEqual(row.get("sectionsCompletedCount"), 1)
-        self.assertEqual(row.get("completionPercent"), 33)
+        self.assertEqual(row.get("sectionsCompletedCount"), 0)
+        self.assertEqual(row.get("completionPercent"), 0)
         self.assertEqual(body.get("lessonsCompleted"), 1)
 
     def test_home_and_progress_endpoint_agree(self):

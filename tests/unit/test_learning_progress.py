@@ -140,7 +140,7 @@ class ProgressServiceTests(unittest.TestCase):
         snap = build_resume_snapshot(progress, modules, user_id=ObjectId())
         self.assertFalse(snap.get("available"))
 
-    def test_build_resume_snapshot_suggests_quiz_when_section_seen_not_completed(self):
+    def test_build_resume_snapshot_suggests_read_when_section_seen_not_lesson_complete(self):
         uid = ObjectId()
         progress = MagicMock()
         progress.find_one.return_value = {
@@ -153,7 +153,7 @@ class ProgressServiceTests(unittest.TestCase):
         modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
         snap = build_resume_snapshot(progress, modules, user_id=uid)
         self.assertTrue(snap.get("available"))
-        self.assertEqual(snap.get("lessonStep"), "quiz")
+        self.assertEqual(snap.get("lessonStep"), "read")
 
 
 class StudentProgressApiTests(unittest.TestCase):
@@ -219,7 +219,7 @@ class StudentProgressApiTests(unittest.TestCase):
             json={"email": "progressstu@example.com", "password": "StrongPass123"},
         )
         self.assertEqual(len(self.progress.docs), 0)
-        page = self.client.get("/learn/devops-intro")
+        page = self.client.get("/learn/devops-intro", follow_redirects=True)
         self.assertEqual(page.status_code, 200)
         self.assertEqual(len(self.progress.docs), 1)
         row = self.progress.docs[0]
@@ -236,7 +236,7 @@ class StudentProgressApiTests(unittest.TestCase):
             json={
                 "moduleId": "devops-intro",
                 "sectionId": "devops-overview",
-                "sectionCompleted": True,
+                "lessonCompleted": True,
             },
         )
         r = self.client.get("/api/student/learning-progress")
@@ -247,31 +247,25 @@ class StudentProgressApiTests(unittest.TestCase):
         self.assertEqual(body.get("lessonsCompleted"), 1)
         devops = next((x for x in body["byModule"] if x.get("moduleId") == "devops-intro"), None)
         self.assertIsNotNone(devops)
-        self.assertEqual(devops.get("completionPercent"), 33)
+        self.assertEqual(devops.get("completionPercent"), 0)
         n = len(body["byModule"])
-        self.assertEqual(body.get("overallProgressPercent"), round(33 / n))
+        self.assertEqual(body.get("overallProgressPercent"), 0)
+        self.assertGreater(n, 0)
 
     def test_home_progress_persists_and_matches_progress_api(self):
         self.client.post(
             "/api/session/login",
             json={"email": "progressstu@example.com", "password": "StrongPass123"},
         )
-        self.client.post(
-            "/api/student/learning-progress",
-            json={
-                "moduleId": "devops-intro",
-                "sectionId": "devops-overview",
-                "sectionCompleted": True,
-            },
-        )
-        self.client.post(
-            "/api/student/learning-progress",
-            json={
-                "moduleId": "devops-intro",
-                "sectionId": "devops-pipeline",
-                "sectionCompleted": True,
-            },
-        )
+        for sid in ("devops-overview", "devops-pipeline"):
+            self.client.post(
+                "/api/student/learning-progress",
+                json={
+                    "moduleId": "devops-intro",
+                    "sectionId": sid,
+                    "lessonCompleted": True,
+                },
+            )
         home = self.client.get("/api/student/home")
         prog = self.client.get("/api/student/learning-progress")
         self.assertEqual(home.status_code, 200)
@@ -280,12 +274,12 @@ class StudentProgressApiTests(unittest.TestCase):
         pg = prog.get_json() or {}
         self.assertEqual(hg.get("progressPercent"), pg.get("overallProgressPercent"))
         n = len(pg.get("byModule") or [])
-        self.assertEqual(hg.get("progressPercent"), round(66 / n))
+        self.assertEqual(hg.get("progressPercent"), 0)
         self.assertEqual((hg.get("stats") or {}).get("lessonsCompleted"), 2)
         mods = hg.get("learningModules") or []
         d = next((x for x in mods if x.get("id") == "devops-intro"), None)
         self.assertIsNotNone(d)
-        self.assertEqual(d.get("completionPercent"), 66)
+        self.assertEqual(d.get("completionPercent"), 0)
 
 
 if __name__ == "__main__":

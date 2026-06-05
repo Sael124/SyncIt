@@ -1,0 +1,32 @@
+<nav class="syncit-module-phase-nav" aria-label="Module progress steps" role="tablist">
+  <a
+    role="tab"
+    class="syncit-module-phase-link{% if module_phase == 'lessons' %} is-active{% endif %}"
+    href="{{ lessons_url }}"
+    {% if module_phase == 'lessons' %}aria-current="page"{% endif %}
+    {% if module_phase == 'lessons' %}aria-selected="true"{% else %}aria-selected="false"{% endif %}
+  >
+    <span class="syncit-module-phase-step">1</span>
+    <span class="syncit-module-phase-label">Lessons</span>
+  </a>
+  <a
+    role="tab"
+    class="syncit-module-phase-link{% if module_phase == 'practice' %} is-active{% endif %}{% if not phases_lessons_complete %} is-locked{% endif %}"
+    href="{{ practice_url if phases_lessons_complete else lessons_url }}"
+    {% if not phases_lessons_complete %}aria-disabled="true" tabindex="-1"{% endif %}
+    {% if module_phase == 'practice' %}aria-selected="true"{% else %}aria-selected="false"{% endif %}
+  >
+    <span class="syncit-module-phase-step">2</span>
+    <span class="syncit-module-phase-label">Practice</span>
+  </a>
+  <a
+    role="tab"
+    class="syncit-module-phase-link{% if module_phase == 'quiz' %} is-active{% endif %}{% if not phases_practice_complete %} is-locked{% endif %}"
+    href="{{ quiz_url if phases_practice_complete else (practice_url if phases_lessons_complete else lessons_url) }}"
+    {% if not phases_practice_complete %}aria-disabled="true" tabindex="-1"{% endif %}
+    {% if module_phase == 'quiz' %}aria-selected="true"{% else %}aria-selected="false"{% endif %}
+  >
+    <span class="syncit-module-phase-step">3</span>
+    <span class="syncit-module-phase-label">Quiz</span>
+  </a>
+</nav>
