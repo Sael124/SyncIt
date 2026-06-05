@@ -4,6 +4,10 @@
     {% include 'partials/student_notification_center.html' %}
   {% endif %}
 
+  {% if syncit_nav.role == 'student' %}
+  {% include 'partials/student_notification_center_script.html' %}
+  {% endif %}
+
   <button type="button" class="syncit-theme-button syncit-theme-button--nav syncit-page-header-theme" aria-label="Use light mode">
     <span class="syncit-theme-icon" aria-hidden="true">
       <svg class="syncit-theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

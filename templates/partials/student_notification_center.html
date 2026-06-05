@@ -16,9 +16,17 @@
 
   <div class="syncit-notification-panel" id="syncit-notification-panel" aria-hidden="true">
     <div class="syncit-notification-panel-head">
-      <div>
+      <div class="syncit-notification-panel-head-main">
         <h2 class="syncit-notification-panel-title" id="syncit-notification-panel-title">Notifications</h2>
         <p class="syncit-notification-panel-lead" id="syncit-notification-panel-lead"></p>
+        <button
+          type="button"
+          class="syncit-notification-mark-all"
+          id="syncit-notification-mark-all"
+          hidden
+        >
+          Mark all as read
+        </button>
       </div>
       <button type="button" class="syncit-notification-panel-close" id="syncit-notification-panel-close" aria-label="Close notifications">
         ×

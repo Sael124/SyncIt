@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>{{ lesson.title }} — {{ module_title }} — SyncIt</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui syncit-student-body syncit-module-learning-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <main class="syncit-student-shell syncit-module-learning-shell">
+      {% set phases_lessons_complete = phases_lessons_complete|default(false) %}
+      {% set phases_practice_complete = phases_practice_complete|default(false) %}
+      {% set module_phase_label = 'Lessons' %}
+      {% set module_phase_subtitle = 'Read each lesson, then continue to practice.' %}
+      {% include 'partials/module_learning_header.html' %}
+
+      <section class="syncit-workspace-panel syncit-mod-panel syncit-lesson-page" aria-label="Lesson">
+        <div class="syncit-lesson-page-meta">
+          <p class="syncit-student-progress-label">
+            Lesson <span class="syncit-lesson-page-index">{{ lesson.index }}</span> of {{ lesson.total }}
+            · <span>{{ lesson.done_count }}</span> / {{ lesson.total }} complete
+          </p>
+          <div
+            class="syncit-student-progress-track syncit-lesson-page-progress"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="{{ lesson_progress_percent }}"
+            aria-label="Lessons completed"
+          >
+            <div class="syncit-student-progress-fill" style="width: {{ lesson_progress_percent }}%"></div>
+          </div>
+        </div>
+
+        <article class="syncit-lesson-page-card">
+          <h2 class="syncit-lesson-page-title">{{ lesson.title }}</h2>
+          <div class="syncit-lesson-page-body">{{ lesson.content }}</div>
+        </article>
+
+        <footer class="syncit-lesson-page-footer">
+          {% if prev_href %}
+            <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ prev_href }}">Previous lesson</a>
+          {% else %}
+            <span class="syncit-lesson-page-footer-spacer" aria-hidden="true"></span>
+          {% endif %}
+
+          <div class="syncit-lesson-page-footer-primary">
+            {% if lesson.is_complete %}
+              {% if next_href %}
+                <a class="syncit-register-submit syncit-admin-btn-inline" href="{{ next_href }}">Next lesson</a>
+              {% elif phases_lessons_complete %}
+                <a class="syncit-register-submit syncit-admin-btn-inline" href="{{ practice_url }}">Continue to practice</a>
+              {% endif %}
+              <p class="syncit-lesson-page-done-badge" role="status">Lesson complete ✓</p>
+            {% else %}
+              <form class="syncit-lesson-page-finish-form" method="post" action="{{ complete_url }}">
+                <button type="submit" class="syncit-register-submit syncit-admin-btn-inline">Finish lesson</button>
+              </form>
+            {% endif %}
+          </div>
+        </footer>
+      </section>
+    </main>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

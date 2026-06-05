@@ -11,6 +11,7 @@ from tests.fake_collection import (
     FakeLearningQuizResultsCollection,
     FakeUsersCollection,
 )
+from tests.learning_test_helpers import unlock_module_quiz_phases
 from tests.unit.test_learning_progress import FakeLearningProgressCollection
 
 
@@ -20,13 +21,14 @@ class LearningHistoryLoggingTests(unittest.TestCase):
         self.history = FakeLearningHistoryCollection()
         self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
         self.questions = FakeLearningQuestionsCollection()
+        self.progress = FakeLearningProgressCollection()
         self.app = create_app(
             users_collection=self.users,
             learning_modules_collection=self.modules,
             learning_questions_collection=self.questions,
             learning_question_attempts_collection=FakeLearningQuestionAttemptsCollection(),
             learning_quiz_results_collection=FakeLearningQuizResultsCollection(),
-            learning_progress_collection=FakeLearningProgressCollection(),
+            learning_progress_collection=self.progress,
             learning_history_collection=self.history,
         )
         self.client = self.app.test_client()
@@ -80,6 +82,13 @@ class LearningHistoryLoggingTests(unittest.TestCase):
 
     def test_quiz_submit_logs_history(self):
         self._login(email="histlog3@example.com", user_name="histlog3")
+        user = self.users.find_one({"email": "histlog3@example.com"}) or {}
+        unlock_module_quiz_phases(
+            progress_collection=self.progress,
+            modules_collection=self.modules,
+            questions_collection=self.questions,
+            user_id=user.get("_id"),
+        )
         oid = ObjectId()
         qid = str(oid)
         self.questions._docs.append(

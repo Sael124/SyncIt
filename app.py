@@ -30,10 +30,15 @@ from bson.errors import InvalidId
 
 from app_core.email_delivery import send_plain_email, send_verification_code_email, smtp_status_message
 from app_core.enrollment_service import (
+    NOTIFICATION_LINK_AVAILABLE_COURSES,
+    NOTIFICATION_LINK_LEARN_MODULE,
+    NOTIFICATION_LINK_LEARNING_MODULES,
     enrollment_request_status,
     list_pending_enrollment_requests,
     list_student_notifications,
+    mark_all_notifications_read,
     mark_notification_read,
+    notification_link_hint,
     notify_students_new_course,
     request_course_enrollment,
     review_enrollment_request,
@@ -49,6 +54,7 @@ from app_core.learning.questions_service import (
     get_quiz_result_detail,
     list_questions_for_module,
     list_quiz_results_for_user,
+    practice_section_ids_for_module,
 )
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.learning.modules_service import (
@@ -78,9 +84,16 @@ from app_core.learning.progress_service import (
     PROGRESS_STATUS_NOT_STARTED,
     PROGRESS_STATUS_SOON,
     attach_progress_status_to_modules,
+    build_module_phase_progress,
     build_resume_snapshot,
     build_student_learning_progress_payload,
+    first_incomplete_lesson_section_id,
+    lesson_page_context,
+    lessons_phase_entry,
+    mark_student_lesson_completed,
+    mark_student_practice_completed,
     mark_student_section_completed,
+    module_resume_href,
     upsert_student_section_progress,
 )
 from app_core.system_entities import append_audit_log
@@ -101,6 +114,7 @@ from app_core.user_service import (
     PRIVILEGED_ROLES,
     admin_create_user,
     authenticate_user,
+    change_own_password,
     create_user,
     delete_user,
     enroll_student_in_module,
@@ -459,26 +473,44 @@ def create_app(
             "byModule": [],
         }
         if user_doc and learning_progress_coll is not None and user_doc.get("_id") is not None:
+            practice_by_mid: dict[str, list[str]] = {}
+            for m in learning_modules or []:
+                mid_p = str(m.get("id") or "").strip()
+                if mid_p:
+                    practice_by_mid[mid_p] = _practice_ids_for_module(mid_p)
             snap = build_resume_snapshot(
                 learning_progress_coll,
                 learning_modules_coll,
                 user_id=user_doc["_id"],
+                practice_section_ids_by_module=practice_by_mid,
             )
             if snap.get("available"):
                 resume_kwargs: dict[str, str] = {
                     "module_id": snap["moduleId"],
                     "section": snap["sectionId"],
                 }
-                lesson_step = str(snap.get("lessonStep") or "").strip().lower()
-                if lesson_step in ("practice", "quiz"):
-                    resume_kwargs["step"] = lesson_step
+                phases = snap.get("phases") or {}
+                mid_resume = snap["moduleId"]
+                sid_resume = snap["sectionId"]
+                if not phases.get("lessonsComplete"):
+                    resume_href = url_for(
+                        "student_module_lesson_page",
+                        module_id=mid_resume,
+                        section_id=sid_resume,
+                    )
+                elif not phases.get("practiceComplete"):
+                    resume_href = url_for("student_module_practice_page", module_id=mid_resume)
+                else:
+                    resume_href = url_for(
+                        "student_module_quiz_page", module_id=mid_resume, section=sid_resume
+                    )
                 resume_payload = {
                     "available": True,
-                    "moduleId": snap["moduleId"],
-                    "sectionId": snap["sectionId"],
+                    "moduleId": mid_resume,
+                    "sectionId": sid_resume,
                     "moduleTitle": snap["moduleTitle"],
                     "sectionTitle": snap["sectionTitle"],
-                    "resumeHref": url_for("student_module_page", **resume_kwargs),
+                    "resumeHref": resume_href,
                 }
             progress_snapshot = build_student_learning_progress_payload(
                 learning_progress_coll,
@@ -513,7 +545,7 @@ def create_app(
             if recent_result.get("ok"):
                 recent_modules = (recent_result.get("data") or {}).get("recentModules") or []
 
-        notifications = list_student_notifications(user_doc)
+        notifications = _enrich_student_notifications(list_student_notifications(user_doc))
         unread_notifications = sum(1 for note in notifications if not note.get("read"))
 
         history_rows: list = []
@@ -1002,6 +1034,22 @@ def create_app(
             courses_bootstrap=courses_bootstrap,
         )
 
+    def _student_settings_page_response():
+        profile_bootstrap = _dashboard_payload_from_session(enrich_profile=True)
+        return _html_no_cache(
+            "student_settings.html",
+            profile_bootstrap=profile_bootstrap,
+        )
+
+    @app.route("/settings", methods=["GET"])
+    def student_settings_page():
+        if not _session_email():
+            return _redirect_to_login()
+        role = _current_role()
+        if role in PRIVILEGED_ROLES:
+            return redirect(url_for("dashboard_admin"))
+        return _student_settings_page_response()
+
     @app.route("/profile", methods=["GET"])
     def student_profile_page():
         if not _session_email():
@@ -1009,11 +1057,7 @@ def create_app(
         role = _current_role()
         if role in PRIVILEGED_ROLES:
             return redirect(url_for("dashboard_admin"))
-        profile_bootstrap = _dashboard_payload_from_session(enrich_profile=True)
-        return _html_no_cache(
-            "student_profile.html",
-            profile_bootstrap=profile_bootstrap,
-        )
+        return redirect(url_for("student_settings_page"))
 
     @app.route("/admin/learning-modules", methods=["GET"])
     def admin_learning_modules_page():
@@ -1080,52 +1124,43 @@ def create_app(
         response.headers["Pragma"] = "no-cache"
         return response
 
-    @app.route("/learn/<module_id>", methods=["GET"])
-    def student_module_page(module_id: str):
-        """Authenticated learner module page with section navigation."""
-        if not _session_email():
-            return _redirect_to_login()
-        role = _current_role()
-        if role in PRIVILEGED_ROLES:
-            return redirect(url_for("dashboard_admin"))
+    def _practice_ids_for_module(mid: str) -> list[str]:
+        _err = _resolve_learning_questions_collections()
+        if _err or learning_q_coll is None:
+            return []
+        return practice_section_ids_for_module(learning_q_coll, mid)
 
+    def _module_progress_doc(user: Any, mid: str) -> dict | None:
+        _try_resolve_learning_progress_collection()
+        if learning_progress_coll is None or not user or not user.get("_id"):
+            return None
+        row = learning_progress_coll.find_one({"userId": user["_id"], "moduleId": (mid or "").strip()})
+        return row if isinstance(row, dict) else None
+
+    def _module_phase_gate(module: dict, user: Any, mid: str) -> dict:
+        return build_module_phase_progress(
+            module,
+            _module_progress_doc(user, mid),
+            practice_section_ids=_practice_ids_for_module(mid),
+        )
+
+    def _student_module_common(module_id: str):
+        if not _session_email():
+            return None, None, _redirect_to_login()
+        if _current_role() in PRIVILEGED_ROLES:
+            return None, None, redirect(url_for("dashboard_admin"))
         err = _resolve_learning_modules_collection()
         if err:
-            return err
+            return None, None, err
         module = get_published_module(learning_modules_coll, module_id)
         if not module:
-            return _html_no_cache("dashboard_student.html")
-
+            return None, None, _html_no_cache("dashboard_student.html")
         user, _profile = _load_current_user_and_profile()
         if user and not is_student_enrolled_in_module(user, str(module.get("id") or module_id)):
-            return redirect(url_for("student_available_courses_page"))
+            return None, None, redirect(url_for("student_available_courses_page"))
+        return module, user, None
 
-        initial_section_id = (request.args.get("section") or "").strip()
-        initial_lesson_step = (request.args.get("step") or "").strip().lower()
-        if initial_lesson_step not in ("read", "practice", "quiz"):
-            initial_lesson_step = ""
-
-        _try_resolve_learning_progress_collection()
-        if learning_progress_coll is not None and learning_modules_coll is not None and user and user.get("_id"):
-            mid_nav = str(module.get("id") or "").strip()
-            sec_nav = initial_section_id
-            if not sec_nav:
-                secs = module.get("sections") or []
-                if secs:
-                    sec_nav = str((secs[0].get("sectionId") or secs[0].get("id") or "")).strip()
-            if mid_nav and sec_nav:
-                upsert_student_section_progress(
-                    learning_progress_coll,
-                    learning_modules_coll,
-                    user_id=user["_id"],
-                    module_id=mid_nav,
-                    section_id=sec_nav,
-                )
-
-        _ph = "0" * 24
-        _detail_url = url_for("student_quiz_result_page", submission_id=_ph)
-        quiz_result_url_prefix = _detail_url[: -len(_ph)] if len(_detail_url) >= len(_ph) else _detail_url
-
+    def _record_module_visit(module: dict, *, href: str) -> None:
         try:
             active_users_collection, _ = _get_collection_or_error()
             if active_users_collection is not None:
@@ -1134,11 +1169,10 @@ def create_app(
                     user_email=_session_email(),
                     module_id=module["id"],
                     module_title=module["title"],
-                    module_href=url_for("student_module_page", module_id=module["id"]),
+                    module_href=href,
                 )
         except Exception:
             logger.warning("Could not store recent module access for %s", module.get("id"), exc_info=True)
-
         try:
             _try_resolve_learning_history_collection()
             active_user, _ = _load_current_user_and_profile()
@@ -1153,25 +1187,264 @@ def create_app(
         except Exception:
             logger.warning("Could not log learning history for module %s", module.get("id"), exc_info=True)
 
-        response = make_response(
-            render_template(
-                "module_learning.html",
-                module_title=module["title"],
-                module_description=module["description"],
-                module_id=module["id"],
-                module_sections=module["sections"],
-                module_details_api_url=url_for("api_student_module_details", module_id=module_id),
-                questions_api_url=url_for("api_student_module_questions", module_id=module_id),
-                answers_api_url=url_for("api_student_module_answers", module_id=module_id),
-                quiz_result_url_prefix=quiz_result_url_prefix,
-                initial_section_id=initial_section_id,
-                initial_lesson_step=initial_lesson_step,
-                progress_save_url=url_for("api_student_learning_progress"),
+    def _lessons_phase_url(module: dict, user: Any, mid: str) -> str:
+        entry = lessons_phase_entry(module, _module_progress_doc(user, mid))
+        sid = str(entry.get("section_id") or "").strip()
+        if not sid:
+            return url_for("student_module_page", module_id=mid)
+        if entry.get("review"):
+            return url_for(
+                "student_module_lesson_page",
+                module_id=mid,
+                section_id=sid,
+                review="1",
             )
+        return url_for("student_module_lesson_page", module_id=mid, section_id=sid)
+
+    def _module_page_response(
+        template: str, module: dict, module_id: str, *, user: Any = None, **extra
+    ):
+        _ph = "0" * 24
+        _detail_url = url_for("student_quiz_result_page", submission_id=_ph)
+        quiz_result_url_prefix = _detail_url[: -len(_ph)] if len(_detail_url) >= len(_ph) else _detail_url
+        mid = str(module.get("id") or module_id)
+        phases = _module_phase_gate(module, user, mid) if user else {}
+        ctx = dict(
+            module_title=module["title"],
+            module_description=module["description"],
+            module_id=mid,
+            module_sections=module["sections"],
+            module_details_api_url=url_for("api_student_module_details", module_id=mid),
+            questions_api_url=url_for("api_student_module_questions", module_id=mid),
+            answers_api_url=url_for("api_student_module_answers", module_id=mid),
+            quiz_result_url_prefix=quiz_result_url_prefix,
+            progress_save_url=url_for("api_student_learning_progress"),
+            lessons_url=(
+                _lessons_phase_url(module, user, mid)
+                if user
+                else url_for("student_module_page", module_id=mid)
+            ),
+            practice_url=url_for("student_module_practice_page", module_id=mid),
+            quiz_url=url_for("student_module_quiz_page", module_id=mid),
+            phases_lessons_complete=phases.get("lessonsComplete", False),
+            phases_practice_complete=phases.get("practiceComplete", False),
         )
+        ctx.update(extra)
+        response = make_response(render_template(template, **ctx))
         response.headers["Cache-Control"] = "no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
         return response
+
+    @app.route("/learn/<module_id>", methods=["GET"])
+    def student_module_page(module_id: str):
+        """Entry: send learners to the current lesson page (or practice when done)."""
+        module, user, early = _student_module_common(module_id)
+        if early:
+            return early
+
+        step = (request.args.get("step") or "").strip().lower()
+        if step == "practice":
+            return redirect(url_for("student_module_practice_page", module_id=module_id))
+        if step == "quiz":
+            return redirect(url_for("student_module_quiz_page", module_id=module_id))
+
+        review = (request.args.get("review") or "").strip().lower() in ("1", "true", "yes")
+        mid = str(module.get("id") or module_id)
+        phases = _module_phase_gate(module, user, mid)
+        if phases.get("lessonsComplete") and not review:
+            return redirect(url_for("student_module_practice_page", module_id=mid))
+
+        progress_doc = _module_progress_doc(user, mid)
+        section_id = (request.args.get("section") or "").strip()
+        if not section_id:
+            section_id = first_incomplete_lesson_section_id(module, progress_doc)
+        if not section_id:
+            return redirect(url_for("student_module_practice_page", module_id=mid))
+        return redirect(
+            url_for(
+                "student_module_lesson_page",
+                module_id=mid,
+                section_id=section_id,
+                **({"review": "1"} if review else {}),
+            )
+        )
+
+    @app.route("/learn/<module_id>/lesson/<section_id>", methods=["GET"])
+    def student_module_lesson_page(module_id: str, section_id: str):
+        """One lesson per page — full-width reading view."""
+        module, user, early = _student_module_common(module_id)
+        if early:
+            return early
+
+        review = (request.args.get("review") or "").strip().lower() in ("1", "true", "yes")
+        mid = str(module.get("id") or module_id)
+        phases = _module_phase_gate(module, user, mid)
+        if phases.get("lessonsComplete") and not review:
+            return redirect(url_for("student_module_practice_page", module_id=mid))
+
+        progress_doc = _module_progress_doc(user, mid)
+        lesson = lesson_page_context(module, progress_doc, section_id)
+        if not lesson:
+            fallback = first_incomplete_lesson_section_id(module, progress_doc)
+            if fallback and fallback != section_id:
+                return redirect(
+                    url_for(
+                        "student_module_lesson_page",
+                        module_id=mid,
+                        section_id=fallback,
+                        **({"review": "1"} if review else {}),
+                    )
+                )
+            return redirect(
+                url_for(
+                    "student_module_page",
+                    module_id=mid,
+                    **({"review": "1"} if review else {}),
+                )
+            )
+
+        _try_resolve_learning_progress_collection()
+        if learning_progress_coll is not None and learning_modules_coll is not None and user and user.get("_id"):
+            upsert_student_section_progress(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=user["_id"],
+                module_id=mid,
+                section_id=lesson["section_id"],
+            )
+
+        _record_module_visit(
+            module,
+            href=url_for(
+                "student_module_lesson_page",
+                module_id=mid,
+                section_id=lesson["section_id"],
+            ),
+        )
+
+        prev_href = None
+        if lesson.get("prev_section_id"):
+            prev_href = url_for(
+                "student_module_lesson_page",
+                module_id=mid,
+                section_id=lesson["prev_section_id"],
+                **({"review": "1"} if review else {}),
+            )
+        next_href = None
+        if lesson.get("next_section_id"):
+            next_href = url_for(
+                "student_module_lesson_page",
+                module_id=mid,
+                section_id=lesson["next_section_id"],
+                **({"review": "1"} if review else {}),
+            )
+
+        pct = int(100 * lesson["done_count"] / lesson["total"]) if lesson["total"] else 0
+        return _module_page_response(
+            "module_lesson.html",
+            module,
+            module_id,
+            user=user,
+            module_phase="lessons",
+            lesson=lesson,
+            lesson_progress_percent=pct,
+            prev_href=prev_href,
+            next_href=next_href,
+            review_mode=review,
+            complete_url=url_for(
+                "student_module_lesson_complete",
+                module_id=mid,
+                section_id=lesson["section_id"],
+            ),
+        )
+
+    @app.route("/learn/<module_id>/lesson/<section_id>/complete", methods=["POST"])
+    def student_module_lesson_complete(module_id: str, section_id: str):
+        """Mark lesson read and go to the next lesson or practice."""
+        if not _session_email():
+            return _redirect_to_login()
+        if _current_role() in PRIVILEGED_ROLES:
+            return redirect(url_for("dashboard_admin"))
+
+        module, user, early = _student_module_common(module_id)
+        if early:
+            return early
+
+        mid = str(module.get("id") or module_id)
+        sid = (section_id or "").strip()
+        _try_resolve_learning_progress_collection()
+        if learning_progress_coll is None or learning_modules_coll is None or not user or not user.get("_id"):
+            return redirect(url_for("student_module_lesson_page", module_id=mid, section_id=sid))
+
+        result = mark_student_lesson_completed(
+            learning_progress_coll,
+            learning_modules_coll,
+            user_id=user["_id"],
+            module_id=mid,
+            section_id=sid,
+        )
+        if not result.get("ok"):
+            return redirect(url_for("student_module_lesson_page", module_id=mid, section_id=sid))
+
+        progress_doc = learning_progress_coll.find_one({"userId": user["_id"], "moduleId": mid})
+        phases = _module_phase_gate(module, user, mid)
+        if phases.get("lessonsComplete"):
+            return redirect(url_for("student_module_practice_page", module_id=mid))
+
+        lesson = lesson_page_context(module, progress_doc, sid)
+        next_sid = (lesson or {}).get("next_section_id")
+        if next_sid:
+            return redirect(
+                url_for("student_module_lesson_page", module_id=mid, section_id=next_sid)
+            )
+        return redirect(url_for("student_module_practice_page", module_id=mid))
+
+    @app.route("/learn/<module_id>/practice", methods=["GET"])
+    def student_module_practice_page(module_id: str):
+        """Practice questions after all lessons are complete."""
+        module, user, early = _student_module_common(module_id)
+        if early:
+            return early
+        mid = str(module.get("id") or module_id)
+        phases = _module_phase_gate(module, user, mid)
+        if not phases.get("lessonsComplete"):
+            return redirect(url_for("student_module_page", module_id=module_id))
+        review = (request.args.get("review") or "").strip().lower() in ("1", "true", "yes")
+        if phases.get("practiceComplete") and not review:
+            return redirect(url_for("student_module_quiz_page", module_id=mid))
+        _record_module_visit(
+            module, href=url_for("student_module_practice_page", module_id=module["id"])
+        )
+        return _module_page_response(
+            "module_practice.html",
+            module,
+            module_id,
+            user=user,
+            module_phase="practice",
+        )
+
+    @app.route("/learn/<module_id>/quiz", methods=["GET"])
+    def student_module_quiz_page(module_id: str):
+        """Lesson quizzes after all practice is complete."""
+        module, user, early = _student_module_common(module_id)
+        if early:
+            return early
+        mid = str(module.get("id") or module_id)
+        phases = _module_phase_gate(module, user, mid)
+        if not phases.get("lessonsComplete"):
+            return redirect(url_for("student_module_page", module_id=mid))
+        if not phases.get("practiceComplete"):
+            return redirect(url_for("student_module_practice_page", module_id=mid))
+        initial_section_id = (request.args.get("section") or "").strip()
+        _record_module_visit(module, href=url_for("student_module_quiz_page", module_id=mid))
+        return _module_page_response(
+            "module_quiz.html",
+            module,
+            module_id,
+            user=user,
+            initial_section_id=initial_section_id,
+            module_phase="quiz",
+        )
 
     @app.route("/quiz-results", methods=["GET"])
     def student_quiz_results_list_page():
@@ -1293,15 +1566,48 @@ def create_app(
             data["href"] = url_for("student_module_page", module_id=module_id)
         return jsonify(data), result.get("status", 200)
 
+    def _enrich_student_notifications(notifications: list) -> list:
+        enriched = []
+        for note in notifications or []:
+            row = dict(note)
+            hint = notification_link_hint(row)
+            if hint == NOTIFICATION_LINK_AVAILABLE_COURSES:
+                row["href"] = url_for("student_available_courses_page")
+            elif hint == NOTIFICATION_LINK_LEARN_MODULE:
+                row["href"] = url_for("student_module_page", module_id=row.get("moduleId") or "")
+            else:
+                row["href"] = url_for("student_learning_modules_page")
+            enriched.append(row)
+        return enriched
+
     @app.route("/api/student/notifications", methods=["GET"])
     def api_student_notifications():
         denied = _learner_session_error()
         if denied:
             return denied
         user_doc, _ = _load_current_user_and_profile()
-        notifications = list_student_notifications(user_doc)
+        notifications = _enrich_student_notifications(list_student_notifications(user_doc))
         unread = sum(1 for note in notifications if not note.get("read"))
         return jsonify({"notifications": notifications, "unreadCount": unread}), 200
+
+    @app.route("/api/student/notifications/read-all", methods=["POST"])
+    def api_student_notifications_read_all():
+        denied = _learner_session_error()
+        if denied:
+            return denied
+        active_collection, users_err = _get_collection_or_error()
+        if users_err:
+            return users_err
+        result = mark_all_notifications_read(
+            active_collection,
+            user_email=_session_email(),
+        )
+        if not result.get("ok"):
+            return (
+                jsonify({"error": result.get("error") or "could not update notifications."}),
+                result.get("status", 400),
+            )
+        return jsonify(result.get("data") or {}), result.get("status", 200)
 
     @app.route("/api/student/notifications/<notification_id>/read", methods=["POST"])
     def api_student_notification_read(notification_id: str):
@@ -1331,27 +1637,33 @@ def create_app(
         module = get_published_module(learning_modules_coll, module_id)
         if not module:
             return jsonify({"error": "module not found."}), 404
-        progress_payload: dict = {
-            "sectionIdsSeen": [],
-            "sectionIdsCompleted": [],
-            "lastSectionId": None,
-        }
+        mid = (module_id or "").strip()
         _try_resolve_learning_progress_collection()
         active_user, _p = _load_current_user_and_profile()
+        row = None
         if (
             active_user
             and learning_progress_coll is not None
             and active_user.get("_id") is not None
         ):
             row = learning_progress_coll.find_one(
-                {"userId": active_user["_id"], "moduleId": (module_id or "").strip()}
+                {"userId": active_user["_id"], "moduleId": mid}
             )
-            if isinstance(row, dict):
-                progress_payload = {
-                    "sectionIdsSeen": list(row.get("sectionIdsSeen") or []),
-                    "sectionIdsCompleted": list(row.get("sectionIdsCompleted") or []),
-                    "lastSectionId": row.get("lastSectionId"),
-                }
+        practice_ids = _practice_ids_for_module(mid)
+        phases = build_module_phase_progress(module, row, practice_section_ids=practice_ids)
+        progress_payload: dict = {
+            "sectionIdsSeen": list((row or {}).get("sectionIdsSeen") or []),
+            "sectionIdsLessonsCompleted": phases.get("sectionIdsLessonsCompleted") or [],
+            "sectionIdsPracticeCompleted": phases.get("sectionIdsPracticeCompleted") or [],
+            "sectionIdsCompleted": phases.get("sectionIdsCompleted") or [],
+            "lastSectionId": (row or {}).get("lastSectionId"),
+            "phases": {
+                "lessonsComplete": phases.get("lessonsComplete"),
+                "practiceComplete": phases.get("practiceComplete"),
+                "quizComplete": phases.get("quizComplete"),
+            },
+            "practiceRequiredSectionIds": practice_ids,
+        }
         payload = dict(module)
         payload["progress"] = progress_payload
         return jsonify(payload), 200
@@ -1655,7 +1967,25 @@ def create_app(
         )
         if not result["ok"]:
             return jsonify({"error": result["error"]}), result["status"]
-        return jsonify(result["data"]), result["status"]
+        data = result.get("data") or {}
+        summary = data.get("summary") or {}
+        if summary.get("allCorrect"):
+            _try_resolve_learning_progress_collection()
+            active_user, _p = _load_current_user_and_profile()
+            if (
+                learning_progress_coll is not None
+                and learning_modules_coll is not None
+                and active_user
+                and active_user.get("_id")
+            ):
+                mark_student_practice_completed(
+                    learning_progress_coll,
+                    learning_modules_coll,
+                    user_id=active_user["_id"],
+                    module_id=module_id,
+                    section_id=section_id,
+                )
+        return jsonify(data), result["status"]
 
     @app.route("/api/student/modules/<module_id>/answers", methods=["POST"])
     def api_student_module_answers(module_id: str):
@@ -1672,6 +2002,22 @@ def create_app(
         payload = request.get_json(silent=True) or {}
         active_user, _p = _load_current_user_and_profile()
         uid = active_user.get("_id") if active_user else None
+        module_row = get_published_module(learning_modules_coll, module_id)
+        if module_row and uid and learning_progress_coll is not None:
+            phases = build_module_phase_progress(
+                module_row,
+                learning_progress_coll.find_one(
+                    {"userId": uid, "moduleId": (module_id or "").strip()}
+                ),
+                practice_section_ids=_practice_ids_for_module(module_id),
+            )
+            if not phases.get("lessonsComplete"):
+                return jsonify({"error": "Complete all lessons before taking the quiz."}), 403
+            if not phases.get("practiceComplete"):
+                return (
+                    jsonify({"error": "Complete all practice questions before taking the quiz."}),
+                    403,
+                )
         try:
             result = evaluate_submission(
                 learning_q_coll,
@@ -2063,7 +2409,36 @@ def create_app(
         body = request.get_json(silent=True) or {}
         mid = str(body.get("moduleId") or "")
         sid = str(body.get("sectionId") or "")
-        if body.get("sectionCompleted") is True:
+        if body.get("lessonCompleted") is True:
+            result = mark_student_lesson_completed(
+                learning_progress_coll,
+                learning_modules_coll,
+                user_id=active_user["_id"],
+                module_id=mid,
+                section_id=sid,
+            )
+        elif body.get("sectionCompleted") is True:
+            module_row = get_published_module(learning_modules_coll, mid)
+            if module_row:
+                phases = build_module_phase_progress(
+                    module_row,
+                    learning_progress_coll.find_one(
+                        {"userId": active_user["_id"], "moduleId": mid}
+                    ),
+                    practice_section_ids=_practice_ids_for_module(mid),
+                )
+                if not phases.get("lessonsComplete"):
+                    return (
+                        jsonify({"error": "Complete all lessons before taking the quiz."}),
+                        403,
+                    )
+                if not phases.get("practiceComplete"):
+                    return (
+                        jsonify(
+                            {"error": "Complete all practice questions before taking the quiz."}
+                        ),
+                        403,
+                    )
             result = mark_student_section_completed(
                 learning_progress_coll,
                 learning_modules_coll,
@@ -2202,6 +2577,33 @@ def create_app(
             }
         )
         return _attach_theme_cookie(response, theme), 200
+
+    @app.route("/api/profile/password", methods=["POST"])
+    def api_profile_password():
+        email = _session_email()
+        if not email:
+            return jsonify({"error": "authentication required."}), 401
+
+        user, _profile = _load_current_user_and_profile()
+        if user is None:
+            return jsonify({"error": "user not found."}), 404
+
+        payload = request.get_json(silent=True) or {}
+        users_coll, err_resp = _get_collection_or_error()
+        if err_resp is not None:
+            return err_resp
+
+        result = change_own_password(
+            users_coll,
+            user_id=user["_id"],
+            current_password=str(payload.get("currentPassword") or ""),
+            new_password=str(payload.get("newPassword") or ""),
+        )
+        if not result.get("ok"):
+            return jsonify({"error": result.get("error") or "could not change password."}), result.get(
+                "status", 400
+            )
+        return jsonify({"ok": True}), 200
 
     @app.route("/api/profile/theme", methods=["GET", "PUT"])
     def api_profile_theme():

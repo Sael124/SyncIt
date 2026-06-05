@@ -626,6 +626,54 @@ def authenticate_user(
     return {"ok": True, "status": 200, "data": data}
 
 
+def change_own_password(
+    users_collection: Any,
+    *,
+    user_id: Any,
+    current_password: str,
+    new_password: str,
+) -> Dict[str, Any]:
+    """Verify the current password and persist a new hash for the signed-in user."""
+    current = str(current_password or "").strip()
+    new = str(new_password or "").strip()
+    if not current:
+        return {"ok": False, "status": 400, "error": "current password is required."}
+    if not new:
+        return {"ok": False, "status": 400, "error": "new password is required."}
+    if len(new) < 8:
+        return {"ok": False, "status": 400, "error": "password must be at least 8 characters."}
+    if current == new:
+        return {
+            "ok": False,
+            "status": 400,
+            "error": "new password must be different from the current password.",
+        }
+
+    try:
+        user = users_collection.find_one({"_id": user_id})
+    except PyMongoError as exc:
+        logger.exception("change_own_password lookup failed: %s", exc)
+        return {"ok": False, "status": 503, "error": "database error."}
+
+    if not user:
+        return {"ok": False, "status": 404, "error": "user not found."}
+
+    stored = str(user.get("passwordHash", ""))
+    if not verify_password(stored, current):
+        return {"ok": False, "status": 401, "error": "current password is incorrect."}
+
+    try:
+        users_collection.update_one(
+            {"_id": user["_id"]},
+            {"$set": {"passwordHash": hash_password(new)}},
+        )
+    except PyMongoError as exc:
+        logger.exception("change_own_password update failed: %s", exc)
+        return {"ok": False, "status": 503, "error": "database error."}
+
+    return {"ok": True, "status": 200}
+
+
 def list_registered_users(users_collection: Any, current_email: str = "") -> Dict[str, Any]:
     """Return all users with email, userName, and role only (no password hash)."""
     try:
