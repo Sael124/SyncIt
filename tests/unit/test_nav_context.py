@@ -27,7 +27,11 @@ class NavContextTests(unittest.TestCase):
         )
         self.assertEqual(
             resolve_active_nav("student_profile_page", role_key="student"),
-            "profile",
+            "student_settings",
+        )
+        self.assertEqual(
+            resolve_active_nav("student_settings_page", role_key="student"),
+            "student_settings",
         )
         self.assertEqual(
             resolve_active_nav(
@@ -35,7 +39,7 @@ class NavContextTests(unittest.TestCase):
                 role_key="student",
                 profile_query=True,
             ),
-            "profile",
+            "student_settings",
         )
 
     def test_resolve_admin_endpoints(self):
@@ -70,7 +74,7 @@ class NavContextTests(unittest.TestCase):
         labels = [i["label"] for i in nav["items"]]
         self.assertEqual(
             labels,
-            ["Dashboard", "My Learning", "Available courses", "Quiz results"],
+            ["Dashboard", "My Learning", "Available courses", "Quiz results", "Settings"],
         )
         modules = next(i for i in nav["items"] if i["key"] == "student_modules")
         self.assertTrue(modules["active"])

@@ -90,6 +90,7 @@ class DepthUiQaTests(unittest.TestCase):
 
     def test_module_learning_page_uses_depth_shell(self):
         self._seed_student()
-        page = self.client.get("/learn/devops-intro")
+        page = self.client.get("/learn/devops-intro/lesson/devops-overview")
         self.assertEqual(page.status_code, 200)
         self.assertIn(b"syncit-depth-ui", page.data)
+        self.assertIn(b"syncit-lesson-page-card", page.data)

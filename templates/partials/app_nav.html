@@ -4,7 +4,7 @@
     <a class="syncit-app-nav-brand" href="{{ url_for('dashboard_admin') if syncit_nav.role == 'admin' else url_for('dashboard_student') }}">SYNCIT</a>
 
     {% if syncit_nav.role == 'student' %}
-    <a class="syncit-nav-user-card" href="{{ url_for('student_profile_page') }}" id="btn-profile">
+    <a class="syncit-nav-user-card" href="{{ url_for('student_settings_page') }}" id="btn-profile">
     {% else %}
     <button type="button" class="syncit-nav-user-card" id="btn-profile">
     {% endif %}
@@ -25,7 +25,9 @@
     {% endif %}
   </div>
 
-  <div class="syncit-app-nav-links">
+  <div class="syncit-app-nav-section">
+    <p class="syncit-app-nav-section-label">Menu</p>
+    <div class="syncit-app-nav-links">
     {% for item in syncit_nav["items"] %}
       <a
         class="syncit-app-nav-link{% if item.active %} is-active{% endif %}"
@@ -47,26 +49,29 @@
           <circle cx="9" cy="8" r="3" /><path d="M2 21c0-3.5 3-5 7-5" /><circle cx="17" cy="9" r="2.5" /><path d="M14 21c0-2.5 2-4 5-4s5 1.5 5 4" />
           {% elif item.icon == 'chart' %}
           <path d="M4 19V5" /><path d="M4 19h16" /><path d="M8 16v-5" /><path d="M12 16V8" /><path d="M16 16v-3" />
+          {% elif item.icon == 'settings' %}
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
           {% endif %}
         </svg>
         <span>{{ item.label }}</span>
       </a>
     {% endfor %}
+    </div>
   </div>
 
   <div class="syncit-app-nav-bottom">
-    <button type="button" class="syncit-app-nav-logout" id="{{ syncit_nav.logout_button_id }}" aria-label="Log out">
+    <button type="button" class="syncit-app-nav-logout" id="{{ syncit_nav.logout_button_id }}" aria-label="Log out" title="Log out">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M15 3h4a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-4" />
         <path d="M10 17l5-5-5-5" />
         <path d="M15 12H3" />
       </svg>
-      <span>Log out</span>
+      <span class="syncit-app-nav-logout-label">Log out</span>
     </button>
   </div>
 </nav>
 {% if syncit_nav.role == 'student' %}
-{% include 'partials/student_notification_center_script.html' %}
 {% include 'partials/ai_chat_widget.html' %}
 {% endif %}
 <script>

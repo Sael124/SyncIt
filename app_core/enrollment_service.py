@@ -16,6 +16,10 @@ NOTIFICATION_NEW_COURSE = "new_course"
 NOTIFICATION_ENROLLMENT_APPROVED = "enrollment_approved"
 NOTIFICATION_ENROLLMENT_REJECTED = "enrollment_rejected"
 
+NOTIFICATION_LINK_AVAILABLE_COURSES = "available_courses"
+NOTIFICATION_LINK_LEARN_MODULE = "learn_module"
+NOTIFICATION_LINK_LEARNING_MODULES = "learning_modules"
+
 MAX_NOTIFICATIONS = 50
 
 
@@ -84,6 +88,17 @@ def list_student_notifications(user: Optional[Dict[str, Any]]) -> List[Dict[str,
         )
     out.sort(key=lambda row: row.get("createdAt") or "", reverse=True)
     return out
+
+
+def notification_link_hint(note: Dict[str, Any]) -> str:
+    """Stable route key for building a student notification deep link."""
+    ntype = str(note.get("type") or "")
+    module_id = str(note.get("moduleId") or "").strip()
+    if ntype in (NOTIFICATION_NEW_COURSE, NOTIFICATION_ENROLLMENT_REJECTED):
+        return NOTIFICATION_LINK_AVAILABLE_COURSES
+    if module_id:
+        return NOTIFICATION_LINK_LEARN_MODULE
+    return NOTIFICATION_LINK_LEARNING_MODULES
 
 
 def _append_notification(user: Dict[str, Any], *, ntype: str, title: str, message: str, module_id: str = "") -> Dict[str, Any]:
@@ -305,6 +320,36 @@ def mark_notification_read(
 
     users_collection.update_one({"_id": user["_id"]}, {"$set": {"notifications": rows}})
     return {"ok": True, "status": 200, "data": {"id": note_id, "read": True}}
+
+
+def mark_all_notifications_read(
+    users_collection: Any,
+    *,
+    user_email: str,
+) -> Dict[str, Any]:
+    email = str(user_email or "").strip().lower()
+    if not email:
+        return {"ok": False, "status": 400, "error": "user email is required."}
+
+    user = users_collection.find_one({"email": email})
+    if not user:
+        return {"ok": False, "status": 404, "error": "user not found."}
+
+    rows = list(user.get("notifications") or [])
+    marked = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        if not row.get("read"):
+            row["read"] = True
+            marked += 1
+
+    users_collection.update_one({"_id": user["_id"]}, {"$set": {"notifications": rows}})
+    return {
+        "ok": True,
+        "status": 200,
+        "data": {"marked": marked, "unreadCount": 0},
+    }
 
 
 def notify_students_new_course(

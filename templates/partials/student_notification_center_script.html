@@ -2,22 +2,26 @@
   (function () {
     if (window.SyncItNotificationCenter && window.SyncItNotificationCenter.__bound) return;
 
+    function bindNotificationCenter() {
     var center = document.getElementById("syncit-notification-center");
     var bell = document.getElementById("syncit-notification-bell");
     var panel = document.getElementById("syncit-notification-panel");
     var closeBtn = document.getElementById("syncit-notification-panel-close");
+    var markAllBtn = document.getElementById("syncit-notification-mark-all");
     var badge = document.getElementById("syncit-notification-badge");
     var list = document.getElementById("syncit-notification-list");
     var emptyEl = document.getElementById("syncit-notification-empty");
     var leadEl = document.getElementById("syncit-notification-panel-lead");
-    if (!center || !bell || !panel || !list) return;
+    if (!center || !bell || !panel || !list) return false;
 
     var notificationsUrl = {{ url_for("api_student_notifications") | tojson }};
-    var coursesUrl = {{ url_for("student_available_courses_page") | tojson }};
+    var markAllUrl = {{ url_for("api_student_notifications_read_all") | tojson }};
     var notificationReadBase = {{ url_for("api_student_notification_read", notification_id="__ID__") | tojson }};
     var notifications = [];
     var unreadCount = 0;
     var isOpen = false;
+    var pollTimer = null;
+    var POLL_MS = 45000;
 
     function parseJsonResponse(r) {
       return r.text().then(function (text) {
@@ -50,6 +54,13 @@
         badge.hidden = true;
         bell.setAttribute("aria-label", "Open notifications");
       }
+      if (markAllBtn) {
+        markAllBtn.hidden = unreadCount <= 0;
+      }
+    }
+
+    function statusLabel(note) {
+      return note.read ? "Read" : "Unread";
     }
 
     function renderList() {
@@ -71,31 +82,49 @@
       notifications.forEach(function (note) {
         var li = document.createElement("li");
         li.className = "syncit-student-notification" + (note.read ? "" : " is-unread");
+        if (note.href) {
+          li.classList.add("syncit-student-notification--clickable");
+        }
+
         var head = document.createElement("div");
         head.className = "syncit-notification-item-head";
         var title = document.createElement("p");
         title.className = "syncit-student-notification-title";
         title.textContent = note.title || "Notification";
         head.appendChild(title);
+
+        var meta = document.createElement("div");
+        meta.className = "syncit-notification-item-meta";
+        var status = document.createElement("span");
+        status.className = "syncit-notification-status" + (note.read ? " is-read" : " is-unread");
+        status.textContent = statusLabel(note);
+        meta.appendChild(status);
         var when = formatWhen(note.createdAt);
         if (when) {
           var time = document.createElement("span");
           time.className = "syncit-notification-time";
           time.textContent = when;
-          head.appendChild(time);
+          meta.appendChild(time);
         }
+        head.appendChild(meta);
         li.appendChild(head);
+
         var msg = document.createElement("p");
         msg.className = "syncit-student-notification-message";
         msg.textContent = note.message || "";
         li.appendChild(msg);
+
         var actions = document.createElement("div");
         actions.className = "syncit-notification-item-actions";
-        if (note.moduleId) {
+        if (note.href) {
           var link = document.createElement("a");
           link.className = "syncit-student-section-link";
-          link.href = coursesUrl;
-          link.textContent = "View course";
+          link.href = note.href;
+          link.textContent = "Open";
+          link.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            openNotification(note, { skipNavigate: true });
+          });
           actions.appendChild(link);
         }
         if (!note.read && note.id) {
@@ -112,6 +141,21 @@
         if (actions.childNodes.length) {
           li.appendChild(actions);
         }
+
+        if (note.href) {
+          li.setAttribute("role", "link");
+          li.setAttribute("tabindex", "0");
+          li.addEventListener("click", function () {
+            openNotification(note);
+          });
+          li.addEventListener("keydown", function (ev) {
+            if (ev.key === "Enter" || ev.key === " ") {
+              ev.preventDefault();
+              openNotification(note);
+            }
+          });
+        }
+
         list.appendChild(li);
       });
     }
@@ -125,8 +169,11 @@
       }
     }
 
-    function markRead(note) {
-      if (!note || !note.id) return;
+    function markRead(note, onDone) {
+      if (!note || !note.id || note.read) {
+        if (typeof onDone === "function") onDone();
+        return;
+      }
       var readUrl = notificationReadBase.replace("__ID__", encodeURIComponent(note.id));
       fetch(readUrl, { method: "POST", credentials: "same-origin" })
         .then(parseJsonResponse)
@@ -134,6 +181,40 @@
           if (!o.ok) return;
           note.read = true;
           unreadCount = Math.max(0, unreadCount - 1);
+          updateBadge();
+          renderList();
+          if (typeof onDone === "function") onDone();
+        })
+        .catch(function () {
+          if (typeof onDone === "function") onDone();
+        });
+    }
+
+    function openNotification(note, opts) {
+      opts = opts || {};
+      if (!note || !note.href) return;
+      var navigate = function () {
+        if (!opts.skipNavigate) {
+          window.location.assign(note.href);
+        }
+      };
+      if (!note.read && note.id) {
+        markRead(note, navigate);
+        return;
+      }
+      navigate();
+    }
+
+    function markAllRead() {
+      if (!unreadCount || !markAllUrl) return;
+      fetch(markAllUrl, { method: "POST", credentials: "same-origin" })
+        .then(parseJsonResponse)
+        .then(function (o) {
+          if (!o.ok) return;
+          notifications.forEach(function (note) {
+            note.read = true;
+          });
+          unreadCount = 0;
           updateBadge();
           renderList();
         })
@@ -145,10 +226,7 @@
       panel.setAttribute("aria-hidden", "false");
       bell.setAttribute("aria-expanded", "true");
       center.classList.add("is-open");
-      renderList();
-      if (!notifications.length) {
-        fetchNotifications();
-      }
+      fetchNotifications();
     }
 
     function closePanel() {
@@ -176,6 +254,14 @@
         .catch(function () {});
     }
 
+    function startPolling() {
+      if (pollTimer) return;
+      pollTimer = window.setInterval(function () {
+        if (document.visibilityState === "hidden") return;
+        fetchNotifications();
+      }, POLL_MS);
+    }
+
     bell.addEventListener("click", function (ev) {
       ev.stopPropagation();
       togglePanel();
@@ -184,6 +270,12 @@
       closeBtn.addEventListener("click", function (ev) {
         ev.stopPropagation();
         closePanel();
+      });
+    }
+    if (markAllBtn) {
+      markAllBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        markAllRead();
       });
     }
     document.addEventListener("click", function (ev) {
@@ -197,6 +289,11 @@
         closePanel();
       }
     });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") {
+        fetchNotifications();
+      }
+    });
 
     closePanel();
 
@@ -208,6 +305,7 @@
     } else {
       fetchNotifications();
     }
+    startPolling();
 
     window.SyncItNotificationCenter = {
       __bound: true,
@@ -216,5 +314,14 @@
       open: openPanel,
       close: closePanel,
     };
+    return true;
+    }
+
+    if (!bindNotificationCenter()) {
+      document.addEventListener("DOMContentLoaded", function () {
+        if (window.SyncItNotificationCenter && window.SyncItNotificationCenter.__bound) return;
+        bindNotificationCenter();
+      });
+    }
   })();
 </script>

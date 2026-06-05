@@ -16,6 +16,8 @@ from tests.fake_collection import (
     FakeLearningQuizResultsCollection,
     FakeUsersCollection,
 )
+from tests.learning_test_helpers import complete_all_module_lessons
+from tests.unit.test_learning_progress import FakeLearningProgressCollection
 
 
 def _login_student(client, users: FakeUsersCollection, email: str = "scoreqa@example.com") -> None:
@@ -216,18 +218,26 @@ class QuizScoreDisplayQaTests(unittest.TestCase):
         self.questions = FakeLearningQuestionsCollection()
         self.attempts = FakeLearningQuestionAttemptsCollection()
         self.quiz_results = FakeLearningQuizResultsCollection()
+        self.progress = FakeLearningProgressCollection()
         self.app = create_app(
             users_collection=self.users,
             learning_modules_collection=self.modules,
             learning_questions_collection=self.questions,
             learning_question_attempts_collection=self.attempts,
             learning_quiz_results_collection=self.quiz_results,
+            learning_progress_collection=self.progress,
         )
         self.client = self.app.test_client()
 
     def test_api_list_detail_and_html_pages_reflect_half_score(self):
         _login_student(self.client, self.users)
         q1, q2 = _seed_two_devops_questions(self.questions)
+        user = self.users.find_one({"email": "scoreqa@example.com"}) or {}
+        complete_all_module_lessons(
+            progress_collection=self.progress,
+            modules_collection=self.modules,
+            user_id=user.get("_id"),
+        )
         sub = self.client.post(
             "/api/student/modules/devops-intro/answers",
             json={

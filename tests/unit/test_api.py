@@ -1137,18 +1137,18 @@ class ApiTests(unittest.TestCase):
             json={"email": "modulestu@example.com", "password": "StrongPass123"},
         )
         self._request_and_approve_enrollment("modulestu@example.com", "devops-intro")
-        response = self.client.get("/learn/devops-intro")
+        response = self.client.get(
+            "/learn/devops-intro/lesson/devops-overview", follow_redirects=True
+        )
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"DevOps fundamentals", response.data)
-        self.assertIn(b"Sections", response.data)
-        self.assertIn(b"Previous", response.data)
-        self.assertIn(b"Next", response.data)
-        # Built-in devops-intro first section title (was "Overview" in older seeds).
+        self.assertIn(b"syncit-module-phase-bar", response.data)
+        self.assertIn(b"module-phase-nav", response.data)
+        self.assertIn(b"Finish lesson", response.data)
         self.assertIn(b"Why DevOps matters for you", response.data)
-        self.assertIn(b"Practice questions", response.data)
-        self.assertIn(b"Lesson quiz", response.data)
-        self.assertIn(b"lesson-quiz-block", response.data)
-        self.assertIn(b'data-step="quiz"', response.data)
+        self.assertIn(b"syncit-lesson-page-card", response.data)
+        self.assertNotIn(b"syncit-module-sidebar", response.data)
+        self.assertNotIn(b"lesson-quiz-block", response.data)
         stored = self.collection.find_one({"email": "modulestu@example.com"}) or {}
         recent = stored.get("recentModules") or []
         self.assertGreaterEqual(len(recent), 1)
@@ -1198,8 +1198,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Learning modules", response.data)
         self.assertIn(b"dash-modules", response.data)
-        self.assertIn(b'href="/profile"', response.data)
-        self.assertIn(b"syncit.css?v=62", response.data)
+        self.assertIn(b'href="/settings"', response.data)
+        self.assertIn(b"syncit.css?v=72", response.data)
 
     def test_admin_learning_modules_page_loads_for_admin(self):
         from app_core.user_service import hash_password
@@ -1221,7 +1221,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"All modules", response.data)
         self.assertIn(b"syncit-modules-page", response.data)
         self.assertIn(b"admin-modules-list", response.data)
-        self.assertIn(b"syncit.css?v=62", response.data)
+        self.assertIn(b"syncit.css?v=72", response.data)
         self.assertIn(b"Filter modules", response.data)
         self.assertIn(b"admin-enrollment-requests", response.data)
         self.assertIn(b"Enrollment requests", response.data)
