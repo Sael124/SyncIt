@@ -11,6 +11,7 @@ from tests.fake_collection import (
     FakeUserProfilesCollection,
     FakeUsersCollection,
 )
+from tests.learning_test_helpers import open_module
 
 
 def _u(name: str, email: str, pwd: str = "StrongPass123", user_name: Optional[str] = None) -> dict:
@@ -858,7 +859,7 @@ class ApiTests(unittest.TestCase):
                 {"_id": user["_id"]},
                 {"$set": {"enrolledModules": ["devops-intro"]}},
             )
-        self.client.get("/learn/devops-intro")
+        open_module(self.client, "devops-intro")
         response = self.client.get("/api/student/learning-history")
         self.assertEqual(response.status_code, 200)
         rows = (response.get_json() or {}).get("history") or []
@@ -884,9 +885,9 @@ class ApiTests(unittest.TestCase):
         )
         self._request_and_approve_enrollment("recentapi@example.com", "devops-intro")
         self._request_and_approve_enrollment("recentapi@example.com", "git-collab")
-        self.client.get("/learn/devops-intro")
-        self.client.get("/learn/git-collab")
-        self.client.get("/learn/devops-intro")
+        open_module(self.client, "devops-intro")
+        open_module(self.client, "git-collab")
+        open_module(self.client, "devops-intro")
         response = self.client.get("/api/student/recent-modules")
         self.assertEqual(response.status_code, 200)
         rows = (response.get_json() or {}).get("recentModules") or []

@@ -11,6 +11,10 @@ from tests.fake_collection import (
     FakeLearningQuizResultsCollection,
     FakeUsersCollection,
 )
+<<<<<<< Updated upstream
+=======
+from tests.learning_test_helpers import open_module, unlock_module_quiz_phases
+>>>>>>> Stashed changes
 from tests.unit.test_learning_progress import FakeLearningProgressCollection
 
 
@@ -46,7 +50,7 @@ class LearningHistoryLoggingTests(unittest.TestCase):
 
     def test_module_open_logs_history(self):
         self._login()
-        res = self.client.get("/learn/devops-intro")
+        res = open_module(self.client, "devops-intro")
         self.assertEqual(res.status_code, 200)
         types = [row["eventType"] for row in self.history._docs]
         self.assertIn("module.opened", types)
@@ -63,7 +67,7 @@ class LearningHistoryLoggingTests(unittest.TestCase):
 
     def test_learning_history_api_returns_logged_events(self):
         self._login(email="histapi@example.com", user_name="histapi")
-        self.client.get("/learn/devops-intro")
+        open_module(self.client, "devops-intro")
         res = self.client.get("/api/student/learning-history")
         self.assertEqual(res.status_code, 200)
         rows = (res.get_json() or {}).get("history") or []
@@ -72,7 +76,7 @@ class LearningHistoryLoggingTests(unittest.TestCase):
 
     def test_student_home_includes_learning_history(self):
         self._login(email="histhome@example.com", user_name="histhome")
-        self.client.get("/learn/devops-intro")
+        open_module(self.client, "devops-intro")
         home = self.client.get("/api/student/home")
         self.assertEqual(home.status_code, 200)
         history = (home.get_json() or {}).get("history") or []
