@@ -427,12 +427,12 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{"moduleId":"devops-intro","sectionId":"devops-overview"}')" = "200"
           curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("lessonsCompleted")==0, d'
-          # Completing a lesson requires sectionCompleted (e.g. after quiz), not a mere visit.
+          # Finishing a lesson (read) uses lessonCompleted; quiz completion uses sectionCompleted after phases unlock.
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$CJ" -b "$CJ" -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" \
-            -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}')" = "200"
-          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert dev.get("sectionsCompletedCount")==1, d'
-          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; n=len((d.get("progress") or {}).get("byModule") or []); assert d.get("progressPercent")==round(33/n) if n else 0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==33, d; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
+            -d '{"moduleId":"devops-intro","sectionId":"devops-overview","lessonCompleted":true}')" = "200"
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/learning-progress" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("modulesStarted")==1, d; assert d.get("lessonsCompleted")==1, d; rows=d.get("byModule") or []; dev=next((x for x in rows if x.get("moduleId")=="devops-intro"), None); assert dev and dev.get("completionPercent")==0, d; assert dev.get("sectionsCompletedCount")==0, d'
+          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/api/student/home" | python -c 'import json,sys; d=json.load(sys.stdin); assert "progress" in d, d; assert d.get("progressPercent")==0, d; mods=d.get("learningModules") or []; dev=next((x for x in mods if x.get("id")=="devops-intro"), None); assert dev and dev.get("completionPercent")==0, d; assert (d.get("stats") or {}).get("lessonsCompleted")==1, d'
           # Per-section practice + quiz APIs (devops-intro). Use curl + heredoc Python (shell breaks on ['id'] in -c '').
           PRACTICE_JSON="$(mktemp)"
           curl -fsS -c "$CJ" -b "$CJ" \
@@ -478,9 +478,9 @@ jobs:
           assert row.get("questionRole") == "quiz", row
           PY
           rm -f "$PRACTICE_JSON" "$QUIZ_JSON"
-          # Phased module flow: lessons page only; practice/quiz on separate routes.
+          # Phased module flow: entry URL redirects to the current lesson page.
           LEARN_HTML="$(mktemp)"
-          curl -fsS -c "$CJ" -b "$CJ" "${BASE}/learn/devops-intro" -o "$LEARN_HTML"
+          curl -fsSL -c "$CJ" -b "$CJ" "${BASE}/learn/devops-intro" -o "$LEARN_HTML"
           python3 - "$LEARN_HTML" <<'PY'
           import sys
 
@@ -586,10 +586,10 @@ jobs:
             -d "{\"email\":\"${STU_EMAIL}\",\"password\":\"${STU_PASS}\"}" >/dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$LEARNER_CJ" -b "$LEARNER_CJ" \
             "${BASE}/api/admin/students/${STU_ID}/analytics")" = "403"
-          # Record progress for the smoke student so charts have data.
+          # Record lesson progress for the smoke student so charts have data.
           curl -fsS -c "$LEARNER_CJ" -b "$LEARNER_CJ" -X POST "${BASE}/api/student/learning-progress" \
             -H "Content-Type: application/json" \
-            -d '{"moduleId":"devops-intro","sectionId":"devops-overview","sectionCompleted":true}' >/dev/null
+            -d '{"moduleId":"devops-intro","sectionId":"devops-overview","lessonCompleted":true}' >/dev/null
           curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/students/${STU_ID}/analytics" | python -c 'import json,sys; d=json.load(sys.stdin); assert (d.get("progress") or {}).get("lessonsCompleted", 0) >= 1, d'
           ADMIN_DASH="$(mktemp)"
           ADMIN_USERS="$(mktemp)"
