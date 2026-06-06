@@ -59,6 +59,10 @@ class NavContextTests(unittest.TestCase):
             resolve_active_nav("admin_learning_modules_page", role_key="admin"),
             "admin_modules",
         )
+        self.assertEqual(
+            resolve_active_nav("admin_cicd_simulation_page", role_key="admin"),
+            "admin_cicd_simulation",
+        )
 
     def test_student_nav_items(self):
         def fake_url_for(endpoint, **kwargs):
@@ -99,6 +103,7 @@ class NavContextTests(unittest.TestCase):
                 "Registered Users",
                 "Student analytics",
                 "Modules",
+                "CI/CD Simulation",
             ],
         )
-        self.assertEqual(len(nav["items"]), 4)
+        self.assertEqual(len(nav["items"]), 5)

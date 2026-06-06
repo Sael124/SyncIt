@@ -92,7 +92,7 @@ jobs:
           grep -q 'page_header_utilities.html' templates/partials/workspace_header.html
           grep -q 'syncit-mod-modules-grid' templates/student_available_courses.html
           grep -q 'syncit-mod-modules-grid' templates/student_learning_modules.html
-          grep -Fq '?v=72' templates/partials/syncit_stylesheet.html
+          grep -Fq '?v=77' templates/partials/syncit_stylesheet.html
           grep -q 'module_learning_header.html' templates/module_lesson.html
           grep -q 'syncit-module-phase-bar' templates/partials/module_phase_bar.html
           grep -Fq "filename='syncit.css'" templates/partials/syncit_stylesheet.html
@@ -129,10 +129,27 @@ jobs:
           test -f tests/qa/test_ai_chat_qa.py
           test -f app_core/learning/cicd_simulation_service.py
           test -f templates/cicd_simulation.html
+          test -f templates/admin_cicd_simulation.html
+          test -f templates/partials/cicd_simulation_panel.html
           test -f tests/qa/test_cicd_simulation_qa.py
           grep -q 'api/student/ai-chat' app.py
           grep -q 'cicd-simulation' app.py
+          grep -q 'admin/cicd-simulation' app.py
+          grep -q 'admin_cicd_simulation_page' app_core/nav_context.py
+          grep -q 'Pipeline flow' templates/partials/cicd_simulation_panel.html
+          grep -q 'sim-flow-overview' templates/partials/cicd_simulation_panel.html
+          grep -q 'renderPipelineStages' templates/partials/cicd_simulation_panel.html
+          grep -q 'How to read the pipeline' templates/partials/cicd_simulation_panel.html
           grep -q 'syncit-chat-widget' static/syncit.css
+
+      - name: Verify admin module editor assets
+        run: |
+          test -f templates/partials/admin_module_editor_panel.html
+          test -f templates/partials/admin_module_editor_script.html
+          grep -q 'admin_module_editor_panel.html' templates/admin_learning_module_edit.html
+          grep -q 'admin_module_editor_panel.html' templates/admin_learning_module_new.html
+          grep -q 'syncit-mod-module-card--admin' templates/admin_learning_modules.html
+          grep -q 'syncit-mod-editor-layout' static/syncit.css
 
       - name: Verify registration validation assets
         run: |
@@ -372,6 +389,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/admin/students/507f1f77bcf86cd799439011/analytics")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/admin/students/507f1f77bcf86cd799439011/quiz-results/507f1f77bcf86cd799439012")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/cicd-simulation")" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/admin/cicd-simulation")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/cicd-simulation/summary")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/cicd-simulation/run")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/ai-chat" \

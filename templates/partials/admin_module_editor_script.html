@@ -1,0 +1,412 @@
+    <script>
+      (function () {
+        var editorMode = {{ module_editor_mode | tojson }};
+        var initialModule = {{ (module if module_editor_mode == 'edit' else none) | tojson }};
+        var modulesCreateUrl = {{ url_for("api_admin_modules") | tojson }};
+        var moduleUpdateBase = "/api/admin/modules/";
+        var moduleDeleteBase = "/api/admin/modules/";
+        var modulesListUrl = {{ url_for("admin_learning_modules_page") | tojson }};
+        var editUrlTemplate = {{ url_for("admin_learning_module_edit_page", module_id="__MODULE_ID__") | tojson }};
+        var loginUrl = {{ url_for("login_page") | tojson }};
+        var studentDashUrl = {{ url_for("dashboard_student") | tojson }};
+
+        var isEdit = editorMode === "edit";
+        var form = document.getElementById(isEdit ? "admin-module-edit-form" : "admin-module-new-form");
+        var errEl = document.getElementById(isEdit ? "admin-module-edit-error" : "admin-module-new-error");
+        var successEl = document.getElementById(isEdit ? "admin-module-edit-success" : "admin-module-new-success");
+        var sectionsRoot = document.getElementById("mod-editor-sections");
+        var sectionsEmpty = document.getElementById("mod-editor-sections-empty");
+        var summaryEl = document.getElementById("mod-editor-summary");
+        var statusHidden = document.getElementById(isEdit ? "edit-module-status" : "new-module-status");
+        var statusButtons = Array.prototype.slice.call(
+          document.querySelectorAll("#mod-editor-status-group .syncit-mod-editor-status-btn"),
+        );
+        var pageTitle = document.getElementById("admin-module-edit-title");
+        var deleteBtn = document.getElementById("admin-module-delete");
+
+        function parseJsonResponse(r) {
+          return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+              try {
+                body = JSON.parse(text);
+              } catch (e) {
+                body = {};
+              }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+          });
+        }
+
+        function setError(msg) {
+          errEl.textContent = msg || "";
+          errEl.hidden = !msg;
+        }
+
+        function slugify(text) {
+          return String(text || "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "");
+        }
+
+        function setStatusValue(status) {
+          var value = String(status || "draft").toLowerCase();
+          statusHidden.value = value;
+          statusButtons.forEach(function (btn) {
+            var active = btn.getAttribute("data-status") === value;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-pressed", active ? "true" : "false");
+          });
+        }
+
+        statusButtons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            setStatusValue(btn.getAttribute("data-status") || "draft");
+          });
+        });
+
+        function updateSummary() {
+          var count = sectionsRoot.querySelectorAll(".syncit-mod-editor-section").length;
+          if (summaryEl) {
+            summaryEl.textContent =
+              count + " lesson" + (count === 1 ? "" : "s") + " in this course";
+          }
+          if (sectionsEmpty) {
+            sectionsEmpty.hidden = count > 0;
+          }
+        }
+
+        function reindexSections() {
+          var cards = sectionsRoot.querySelectorAll(".syncit-mod-editor-section");
+          cards.forEach(function (card, idx) {
+            card.dataset.index = String(idx);
+            var num = card.querySelector(".syncit-mod-editor-section-num");
+            if (num) num.textContent = String(idx + 1);
+            var up = card.querySelector(".mod-section-move-up");
+            var down = card.querySelector(".mod-section-move-down");
+            if (up) up.disabled = idx === 0;
+            if (down) down.disabled = idx === cards.length - 1;
+          });
+          updateSummary();
+        }
+
+        function toggleSection(card, open) {
+          var body = card.querySelector(".syncit-mod-editor-section-body");
+          var toggle = card.querySelector(".syncit-mod-editor-section-toggle");
+          if (!body || !toggle) return;
+          var shouldOpen = typeof open === "boolean" ? open : body.hidden;
+          body.hidden = !shouldOpen;
+          card.classList.toggle("is-expanded", shouldOpen);
+          toggle.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
+        }
+
+        function sectionCardTemplate(section, index) {
+          var wrap = document.createElement("article");
+          wrap.className = "syncit-mod-editor-section";
+          wrap.dataset.index = String(index);
+          var sectionId = section.id || section.sectionId || "";
+          var idLocked = Boolean(sectionId);
+          wrap.dataset.idLocked = idLocked ? "true" : "false";
+
+          wrap.innerHTML =
+            '<header class="syncit-mod-editor-section-head">' +
+            '<span class="syncit-mod-editor-section-num" aria-hidden="true">' + String(index + 1) + "</span>" +
+            '<button type="button" class="syncit-mod-editor-section-toggle" aria-expanded="false" aria-label="Toggle lesson details">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>' +
+            "</button>" +
+            '<input type="text" class="syncit-mod-editor-section-title-input edit-section-title" placeholder="Lesson title" required />' +
+            '<div class="syncit-mod-editor-section-tools">' +
+            '<button type="button" class="syncit-mod-editor-icon-btn mod-section-move-up" aria-label="Move lesson up" title="Move up">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>' +
+            "</button>" +
+            '<button type="button" class="syncit-mod-editor-icon-btn mod-section-move-down" aria-label="Move lesson down" title="Move down">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 5 7 7 7 7"/><path d="M19 12H5"/></svg>' +
+            "</button>" +
+            '<button type="button" class="syncit-mod-editor-icon-btn syncit-mod-editor-icon-btn--danger edit-section-remove" aria-label="Remove lesson" title="Remove">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>' +
+            "</button>" +
+            "</div></header>" +
+            '<div class="syncit-mod-editor-section-body" hidden>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Lesson ID</span>' +
+            '<input type="text" class="edit-section-id" required /></label>' +
+            '<span class="syncit-admin-field-hint edit-section-id-hint">Stable ID used in progress tracking. Auto-generated for new lessons.</span>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Content</span>' +
+            '<textarea class="edit-section-content" rows="6" required placeholder="Lesson text shown to students"></textarea></label>' +
+            "</div>";
+
+          var titleInput = wrap.querySelector(".edit-section-title");
+          var idInput = wrap.querySelector(".edit-section-id");
+          var idHint = wrap.querySelector(".edit-section-id-hint");
+          titleInput.value = section.title || "";
+          idInput.value = sectionId;
+          wrap.querySelector(".edit-section-content").value = section.content || "";
+
+          if (idLocked) {
+            idInput.readOnly = true;
+            idInput.classList.add("is-readonly");
+            if (idHint) {
+              idHint.textContent = "Existing lesson ID — keep unchanged to preserve student progress.";
+            }
+          }
+
+          titleInput.addEventListener("input", function () {
+            if (wrap.dataset.idLocked === "true") return;
+            idInput.value = slugify(titleInput.value) || "lesson";
+          });
+
+          idInput.addEventListener("input", function () {
+            if (wrap.dataset.idLocked !== "true") {
+              wrap.dataset.idLocked = idInput.value.trim() ? "true" : "false";
+            }
+          });
+
+          wrap.querySelector(".syncit-mod-editor-section-toggle").addEventListener("click", function () {
+            toggleSection(wrap);
+          });
+
+          wrap.querySelector(".edit-section-remove").addEventListener("click", function () {
+            wrap.remove();
+            reindexSections();
+          });
+
+          wrap.querySelector(".mod-section-move-up").addEventListener("click", function () {
+            var prev = wrap.previousElementSibling;
+            if (prev) {
+              sectionsRoot.insertBefore(wrap, prev);
+              reindexSections();
+            }
+          });
+
+          wrap.querySelector(".mod-section-move-down").addEventListener("click", function () {
+            var next = wrap.nextElementSibling;
+            if (next) {
+              sectionsRoot.insertBefore(next, wrap);
+              reindexSections();
+            }
+          });
+
+          return wrap;
+        }
+
+        function addSection(section, expand) {
+          var idx = sectionsRoot.querySelectorAll(".syncit-mod-editor-section").length;
+          var card = sectionCardTemplate(section || { title: "", content: "", id: "" }, idx);
+          sectionsRoot.appendChild(card);
+          reindexSections();
+          if (expand) toggleSection(card, true);
+          return card;
+        }
+
+        function collectSectionsFromForm() {
+          var rows = sectionsRoot.querySelectorAll(".syncit-mod-editor-section");
+          var sections = [];
+          rows.forEach(function (row, idx) {
+            sections.push({
+              sectionId: (row.querySelector(".edit-section-id").value || "").trim(),
+              title: (row.querySelector(".edit-section-title").value || "").trim(),
+              content: (row.querySelector(".edit-section-content").value || "").trim(),
+              order: idx,
+            });
+          });
+          return sections;
+        }
+
+        function populateForm(mod) {
+          if (isEdit) {
+            document.getElementById("edit-module-id").value = mod.id || "";
+            if (pageTitle) {
+              pageTitle.textContent = "Edit: " + (mod.title || mod.id || "Module");
+            }
+          }
+          document.getElementById(isEdit ? "edit-module-title" : "new-module-title").value = mod.title || "";
+          document.getElementById(isEdit ? "edit-module-description" : "new-module-description").value =
+            mod.description || "";
+          setStatusValue((mod.status || (isEdit ? "draft" : "draft")).toLowerCase());
+
+          var titleInput = document.getElementById(isEdit ? "edit-module-title" : "new-module-title");
+          titleInput.addEventListener("input", function () {
+            if (isEdit && pageTitle) {
+              var mid = (document.getElementById("edit-module-id").value || "").trim();
+              pageTitle.textContent = "Edit: " + (titleInput.value.trim() || mid || "Module");
+            }
+          });
+
+          sectionsRoot.innerHTML = "";
+          var sections = mod.sections || [];
+          sections.forEach(function (section, idx) {
+            var card = addSection(section, idx === 0);
+            if (idx > 0) toggleSection(card, false);
+          });
+          reindexSections();
+        }
+
+        document.getElementById("mod-editor-add-section").addEventListener("click", function () {
+          addSection(
+            {
+              title: "New lesson",
+              content: "Add lesson content here.",
+              id: slugify("New lesson"),
+            },
+            true,
+          );
+        });
+
+        document.getElementById("mod-editor-expand-all").addEventListener("click", function () {
+          sectionsRoot.querySelectorAll(".syncit-mod-editor-section").forEach(function (card) {
+            toggleSection(card, true);
+          });
+        });
+
+        document.getElementById("mod-editor-collapse-all").addEventListener("click", function () {
+          sectionsRoot.querySelectorAll(".syncit-mod-editor-section").forEach(function (card) {
+            toggleSection(card, false);
+          });
+        });
+
+        form.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          setError("");
+          successEl.hidden = true;
+
+          var sections = collectSectionsFromForm();
+          if (!sections.length) {
+            setError("At least one lesson is required.");
+            return;
+          }
+
+          var payload = {
+            title: document.getElementById(isEdit ? "edit-module-title" : "new-module-title").value.trim(),
+            description: document.getElementById(isEdit ? "edit-module-description" : "new-module-description").value.trim(),
+            status: statusHidden.value,
+            sections: sections,
+          };
+
+          if (isEdit) {
+            var mid = (document.getElementById("edit-module-id").value || "").trim();
+            if (!mid) {
+              setError("Missing module id.");
+              return;
+            }
+            fetch(moduleUpdateBase + encodeURIComponent(mid), {
+              method: "PUT",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            })
+              .then(parseJsonResponse)
+              .then(handleSaveResponse(function () {
+                window.location.assign(modulesListUrl);
+              }))
+              .catch(function () {
+                setError("Network error while saving module.");
+              });
+            return;
+          }
+
+          var moduleId = (document.getElementById("new-module-id").value || "").trim().toLowerCase();
+          if (!moduleId) {
+            setError("Course ID is required.");
+            return;
+          }
+          payload.moduleId = moduleId;
+
+          fetch(modulesCreateUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then(parseJsonResponse)
+            .then(handleSaveResponse(function (body) {
+              var createdId = (body && body.id) || moduleId;
+              window.location.assign(
+                editUrlTemplate.replace("__MODULE_ID__", encodeURIComponent(createdId)),
+              );
+            }))
+            .catch(function () {
+              setError("Network error while creating course.");
+            });
+        });
+
+        function handleSaveResponse(onSuccess) {
+          return function (o) {
+            if (!o.ok) {
+              if (o.status === 401) {
+                window.location.assign(loginUrl + "?reason=session");
+                return;
+              }
+              if (o.status === 403) {
+                window.location.assign(studentDashUrl);
+                return;
+              }
+              setError((o.body && o.body.error) || (isEdit ? "Could not save module." : "Could not create course."));
+              return;
+            }
+            successEl.hidden = false;
+            window.setTimeout(function () {
+              onSuccess(o.body || {});
+            }, 500);
+          };
+        }
+
+        if (deleteBtn) {
+          deleteBtn.addEventListener("click", function () {
+            setError("");
+            successEl.hidden = true;
+            var mid = (document.getElementById("edit-module-id").value || "").trim();
+            var title =
+              (document.getElementById("edit-module-title").value || "").trim() || mid;
+            if (!mid || deleteBtn.disabled) return;
+            var confirmed = window.confirm(
+              'Delete "' + title + '"? This removes the course, its questions, progress, and quiz data. This cannot be undone.',
+            );
+            if (!confirmed) return;
+            deleteBtn.disabled = true;
+            deleteBtn.textContent = "Deleting…";
+            fetch(moduleDeleteBase + encodeURIComponent(mid), {
+              method: "DELETE",
+              credentials: "same-origin",
+            })
+              .then(parseJsonResponse)
+              .then(function (o) {
+                if (!o.ok) {
+                  deleteBtn.disabled = false;
+                  deleteBtn.textContent = "Delete module";
+                  if (o.status === 401) {
+                    window.location.assign(loginUrl + "?reason=session");
+                    return;
+                  }
+                  if (o.status === 403) {
+                    window.location.assign(studentDashUrl);
+                    return;
+                  }
+                  setError((o.body && o.body.error) || "Could not delete module.");
+                  return;
+                }
+                window.location.assign(modulesListUrl);
+              })
+              .catch(function () {
+                deleteBtn.disabled = false;
+                deleteBtn.textContent = "Delete module";
+                setError("Network error while deleting module.");
+              });
+          });
+        }
+
+        if (isEdit && initialModule) {
+          populateForm(initialModule);
+        } else {
+          setStatusValue("draft");
+          addSection(
+            {
+              id: "intro",
+              title: "Introduction",
+              content: "Add your first lesson content here.",
+            },
+            true,
+          );
+        }
+      })();
+    </script>

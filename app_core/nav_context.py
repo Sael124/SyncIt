@@ -21,6 +21,7 @@ ADMIN_NAV = (
     ("admin_users", "Registered Users", "admin_users_page", "users"),
     ("admin_analytics", "Student analytics", "admin_student_analytics_page", "chart"),
     ("admin_modules", "Modules", "admin_learning_modules_page", "book"),
+    ("admin_cicd_simulation", "CI/CD Simulation", "admin_cicd_simulation_page", "pipeline"),
 )
 
 
@@ -43,6 +44,8 @@ def resolve_active_nav(
         return "admin_analytics"
     if endpoint == "admin_learning_modules_page":
         return "admin_modules"
+    if endpoint == "admin_cicd_simulation_page":
+        return "admin_cicd_simulation"
     if endpoint == "student_learning_modules_page":
         return "student_modules"
     if endpoint == "student_available_courses_page":
