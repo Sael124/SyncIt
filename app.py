@@ -880,6 +880,12 @@ def create_app(
             return jsonify({"error": "staff users do not use learner content APIs."}), 403
         return None
 
+    def _cicd_simulation_session_error():
+        """CI/CD simulation APIs are available to students and privileged staff."""
+        if not _session_email():
+            return jsonify({"error": "authentication required."}), 401
+        return None
+
     def _list_catalog_modules_for_home() -> list[dict[str, Any]]:
         """Published catalog entries for the public home ticker (no login required)."""
         rows: list[dict[str, Any]] = []
@@ -1123,6 +1129,16 @@ def create_app(
         response.headers["Cache-Control"] = "no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
         return response
+
+    @app.route("/admin/cicd-simulation", methods=["GET"])
+    def admin_cicd_simulation_page():
+        """Render the CI/CD pipeline simulation for admins (student lab preview)."""
+        if not _session_email():
+            return _redirect_to_login()
+        role = _current_role()
+        if role not in PRIVILEGED_ROLES:
+            return redirect(url_for("cicd_simulation_page"))
+        return _html_no_cache("admin_cicd_simulation.html")
 
     def _practice_ids_for_module(mid: str) -> list[str]:
         _err = _resolve_learning_questions_collections()
@@ -1721,7 +1737,7 @@ def create_app(
     @app.route("/api/student/cicd-simulation/run", methods=["GET"])
     def api_cicd_simulation_run():
         """SSE endpoint — stream a simulated CI/CD pipeline run."""
-        denied = _learner_session_error()
+        denied = _cicd_simulation_session_error()
         if denied:
             return denied
         fail_stage = (request.args.get("fail") or "").strip() or None
@@ -1744,7 +1760,7 @@ def create_app(
     @app.route("/api/student/cicd-simulation/summary", methods=["GET"])
     def api_cicd_simulation_summary():
         """Return pipeline stage metadata (no execution)."""
-        denied = _learner_session_error()
+        denied = _cicd_simulation_session_error()
         if denied:
             return denied
         return jsonify(get_simulation_summary())
