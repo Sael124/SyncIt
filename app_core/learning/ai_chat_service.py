@@ -32,7 +32,7 @@ _TOPIC_RESPONSES: List[Dict[str, Any]] = [
             "2. **Install** — install project dependencies.\n"
             "3. **Lint** — run static analysis and code formatting checks.\n"
             "4. **Unit Tests** — test individual functions/modules in isolation.\n"
-            "5. **Build** — create a deployable artifact (Docker image, binary, etc.).\n"
+            "5. **Build** — create a deployable artifact (binary, package, etc.).\n"
             "6. **Integration Tests** — test components working together.\n"
             "7. **Deploy to Staging** — push to a pre-production environment.\n"
             "8. **Smoke Tests** — quick health checks on the deployed app.\n"
@@ -81,20 +81,6 @@ _TOPIC_RESPONSES: List[Dict[str, Any]] = [
             "**Smoke Tests** — quick checks that the app starts and critical routes respond.\n\n"
             "**End-to-End Tests** — simulate real user flows (click buttons, fill forms, etc.).\n\n"
             "Run tests locally before pushing. If CI fails, read the first error message and reproduce locally."
-        ),
-    },
-    {
-        "keywords": ["docker", "container", "image", "dockerfile"],
-        "response": (
-            "Docker packages your app and its dependencies into a **container** — a lightweight, "
-            "portable environment that runs the same everywhere.\n\n"
-            "Key concepts:\n"
-            "- **Dockerfile** — instructions to build an image (FROM, COPY, RUN, CMD).\n"
-            "- **Image** — a read-only template built from a Dockerfile.\n"
-            "- **Container** — a running instance of an image.\n"
-            "- **Registry** — where images are stored (Docker Hub, GitHub Container Registry).\n\n"
-            "In CI/CD, Docker ensures the build environment is identical in development, CI, staging, "
-            "and production. No more 'works on my machine' problems."
         ),
     },
     {
@@ -219,7 +205,7 @@ _TOPIC_RESPONSES: List[Dict[str, Any]] = [
             "- **DevOps concepts** — CI/CD, pipelines, deployment strategies\n"
             "- **Git & collaboration** — branching, pull requests, merge conflicts\n"
             "- **Testing** — unit tests, integration tests, debugging CI failures\n"
-            "- **Tools** — Docker, GitHub Actions, linters\n"
+            "- **Tools** — GitHub Actions, linters\n"
             "- **SyncIt platform** — how to use modules, simulations, and quizzes\n\n"
             "Just type your question and I'll do my best to help!"
         ),
@@ -231,7 +217,6 @@ _FALLBACK_RESPONSE = (
     "- CI/CD pipelines and stages\n"
     "- Git branching, pull requests, and merging\n"
     "- Testing strategies (unit, integration, smoke)\n"
-    "- Docker and containerization\n"
     "- GitHub Actions workflows\n"
     "- DevOps culture and best practices\n"
     "- Deployment and rollback strategies\n"

@@ -160,9 +160,9 @@ class AiChatServiceQaTests(unittest.TestCase):
         result = get_chat_response("How do branches work in git?")
         self.assertIn("Branch", result["reply"])
 
-    def test_docker_match(self):
+    def test_docker_question_uses_fallback(self):
         result = get_chat_response("what is docker?")
-        self.assertIn("container", result["reply"].lower())
+        self.assertIn("not sure", result["reply"].lower())
 
     def test_testing_match(self):
         result = get_chat_response("tell me about unit testing")
