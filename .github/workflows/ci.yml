@@ -133,6 +133,9 @@ jobs:
           test -f templates/partials/cicd_simulation_panel.html
           test -f tests/qa/test_cicd_simulation_qa.py
           grep -q 'api/student/ai-chat' app.py
+          grep -q 'Welcome to SyncIt! What can I help you with?' templates/partials/ai_chat_widget.html
+          grep -q "partials/ai_chat_widget.html" templates/partials/app_nav.html
+          if grep -qi docker app_core/learning/ai_chat_service.py; then echo "Docker topics should not be in AI chat"; exit 1; fi
           grep -q 'cicd-simulation' app.py
           grep -q 'admin/cicd-simulation' app.py
           grep -q 'admin_cicd_simulation_page' app_core/nav_context.py
