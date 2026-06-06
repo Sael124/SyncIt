@@ -1,0 +1,77 @@
+        <form
+          class="syncit-mod-editor-form syncit-admin-dialog-inner"
+          id="{{ 'admin-module-edit-form' if module_editor_mode == 'edit' else 'admin-module-new-form' }}"
+          novalidate
+        >
+          {% if module_editor_mode == 'edit' %}
+          <input type="hidden" id="edit-module-id" />
+          {% endif %}
+
+          <div class="syncit-mod-editor-layout">
+            <aside class="syncit-mod-editor-sidebar" aria-label="Course details">
+              {% if module_editor_mode == 'new' %}
+              <label class="syncit-admin-field">
+                <span class="syncit-admin-field-label">Course ID</span>
+                <input id="new-module-id" type="text" required placeholder="e.g. cloud-security-basics" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" />
+                <span class="syncit-admin-field-hint">Lowercase letters, numbers, and hyphens only.</span>
+              </label>
+              {% endif %}
+
+              <label class="syncit-admin-field">
+                <span class="syncit-admin-field-label">Title</span>
+                <input id="{{ 'edit-module-title' if module_editor_mode == 'edit' else 'new-module-title' }}" type="text" required />
+              </label>
+
+              <label class="syncit-admin-field">
+                <span class="syncit-admin-field-label">Description</span>
+                <textarea id="{{ 'edit-module-description' if module_editor_mode == 'edit' else 'new-module-description' }}" rows="4" required></textarea>
+              </label>
+
+              <fieldset class="syncit-mod-editor-status-field">
+                <legend class="syncit-admin-field-label">Publication status</legend>
+                <div class="syncit-mod-editor-status" id="mod-editor-status-group" role="group" aria-label="Publication status">
+                  <button type="button" class="syncit-mod-editor-status-btn" data-status="draft">Draft</button>
+                  <button type="button" class="syncit-mod-editor-status-btn" data-status="active">Active</button>
+                  <button type="button" class="syncit-mod-editor-status-btn" data-status="soon">Coming soon</button>
+                  <button type="button" class="syncit-mod-editor-status-btn" data-status="archived">Archived</button>
+                </div>
+                <input type="hidden" id="{{ 'edit-module-status' if module_editor_mode == 'edit' else 'new-module-status' }}" required />
+                <span class="syncit-admin-field-hint">Active and coming soon courses appear in Available courses for students.</span>
+              </fieldset>
+
+              <p class="syncit-mod-editor-summary" id="mod-editor-summary" aria-live="polite"></p>
+            </aside>
+
+            <div class="syncit-mod-editor-main" aria-label="Lessons">
+              <div class="syncit-mod-editor-lessons-head">
+                <div>
+                  <h2 class="syncit-mod-editor-lessons-title">Lessons</h2>
+                  <p class="syncit-mod-editor-lessons-sub">Reorder, expand a lesson to edit content, or add new ones.</p>
+                </div>
+                <div class="syncit-mod-editor-lessons-tools">
+                  <button type="button" class="syncit-admin-btn-secondary syncit-mod-editor-tool-btn" id="mod-editor-expand-all">Expand all</button>
+                  <button type="button" class="syncit-admin-btn-secondary syncit-mod-editor-tool-btn" id="mod-editor-collapse-all">Collapse all</button>
+                  <button type="button" class="syncit-bc-btn-primary syncit-mod-editor-tool-btn" id="mod-editor-add-section">Add lesson</button>
+                </div>
+              </div>
+
+              <div id="mod-editor-sections" class="syncit-mod-editor-sections"></div>
+              <p class="syncit-mod-editor-sections-empty" id="mod-editor-sections-empty" hidden>No lessons yet. Add your first lesson to get started.</p>
+            </div>
+          </div>
+
+          <p class="syncit-admin-field-error" id="{{ 'admin-module-edit-error' if module_editor_mode == 'edit' else 'admin-module-new-error' }}" role="alert" hidden></p>
+          <p class="syncit-admin-success" id="{{ 'admin-module-edit-success' if module_editor_mode == 'edit' else 'admin-module-new-success' }}" role="status" hidden>
+            {{ 'Module saved.' if module_editor_mode == 'edit' else 'Course created.' }}
+          </p>
+
+          <div class="syncit-mod-editor-footer syncit-admin-dialog-actions">
+            {% if module_editor_mode == 'edit' %}
+            <button type="button" class="syncit-admin-btn-secondary syncit-admin-btn-danger" id="admin-module-delete">Delete module</button>
+            {% endif %}
+            <a class="syncit-admin-btn-secondary" href="{{ module_editor_cancel_href }}">Cancel</a>
+            <button type="submit" class="syncit-register-submit syncit-admin-btn-inline" id="{{ 'admin-module-edit-save' if module_editor_mode == 'edit' else 'admin-module-new-save' }}">
+              {{ 'Save module' if module_editor_mode == 'edit' else 'Create course' }}
+            </button>
+          </div>
+        </form>

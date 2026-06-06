@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>CI/CD Pipeline Simulation — SyncIt Admin</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui syncit-admin-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-admin-shell syncit-admin-shell--hub">
+      <section class="syncit-student-section">
+        {% set workspace_eyebrow = 'Admin workspace' %}
+        {% set workspace_title = 'Pipeline Simulation' %}
+        {% set workspace_tagline = 'Preview the student CI/CD lab — trigger a simulated pipeline and watch each stage run in real time.' %}
+        {% set workspace_back_href = url_for('dashboard_admin') %}
+        {% set workspace_back_label = 'Back to dashboard' %}
+        {% include 'partials/workspace_header.html' %}
+      </section>
+
+      {% include 'partials/cicd_simulation_panel.html' %}
+    </div>
+    {% include 'partials/theme_foot.html' %}
+  </body>
+</html>

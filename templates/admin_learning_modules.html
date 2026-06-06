@@ -123,6 +123,7 @@
         var studentDashUrl = {{ url_for("dashboard_student") | tojson }};
         var loginUrl = {{ url_for("login_page") | tojson }};
         var editUrlTemplate = {{ url_for("admin_learning_module_edit_page", module_id="__MODULE_ID__") | tojson }};
+        var moduleUpdateBase = "/api/admin/modules/";
         var moduleDeleteBase = {{ url_for("api_admin_delete_module", module_id="__MODULE_ID__") | tojson }};
 
         var elLoading = document.getElementById("admin-modules-loading");
@@ -147,13 +148,17 @@
           archived: "Archived modules",
         };
         var moduleAccentColors = [
-          { main: "#7c3aed", light: "#c084fc" },
-          { main: "#6366f1", light: "#a5b4fc" },
-          { main: "#ec4899", light: "#f9a8d4" },
-          { main: "#14b8a6", light: "#5eead4" },
-          { main: "#f59e0b", light: "#fcd34d" },
-          { main: "#3b82f6", light: "#93c5fd" },
+          { main: "#6d5cae", light: "#9b8fc4" },
+          { main: "#5b6b9a", light: "#8b9bc4" },
+          { main: "#8b6b8f", light: "#b39bb6" },
+          { main: "#4f7d7a", light: "#7aa8a5" },
+          { main: "#8a7355", light: "#b39a7a" },
+          { main: "#5a7a9e", light: "#8ba8c4" },
         ];
+
+        function moduleColors(index) {
+          return moduleAccentColors[index % moduleAccentColors.length];
+        }
 
         function parseJsonResponse(r) {
           return r.text().then(function (text) {
@@ -183,10 +188,6 @@
 
         function moduleStatus(m) {
           return String((m && m.status) || "draft").trim().toLowerCase() || "draft";
-        }
-
-        function moduleColors(index) {
-          return moduleAccentColors[index % moduleAccentColors.length];
         }
 
         function filteredModules() {
@@ -248,7 +249,8 @@
             var status = moduleStatus(m);
             var colors = moduleColors(index);
             var card = document.createElement("article");
-            card.className = "syncit-mod-module-card syncit-mod-module-card--" + status;
+            card.className =
+              "syncit-mod-module-card syncit-mod-module-card--admin syncit-mod-module-card--" + status;
             card.style.setProperty("--mod-accent", colors.main);
             card.style.setProperty("--mod-accent-light", colors.light);
 
@@ -276,6 +278,30 @@
             meta.textContent =
               sectionCount + " section" + (sectionCount === 1 ? "" : "s") + " · ID " + (m.id || "—");
 
+            var quickStatus = document.createElement("label");
+            quickStatus.className = "syncit-mod-quick-status";
+            quickStatus.innerHTML =
+              '<span class="syncit-mod-quick-status-label">Status</span>' +
+              '<select class="syncit-mod-quick-status-select" aria-label="Status for ' +
+              (m.title || m.id || "module").replace(/"/g, "") +
+              '"></select>';
+            var statusSelect = quickStatus.querySelector(".syncit-mod-quick-status-select");
+            [
+              { value: "draft", label: "Draft" },
+              { value: "active", label: "Active" },
+              { value: "soon", label: "Coming soon" },
+              { value: "archived", label: "Archived" },
+            ].forEach(function (opt) {
+              var option = document.createElement("option");
+              option.value = opt.value;
+              option.textContent = opt.label;
+              if (status === opt.value) option.selected = true;
+              statusSelect.appendChild(option);
+            });
+            statusSelect.addEventListener("change", function () {
+              quickUpdateStatus(m, statusSelect);
+            });
+
             var actions = document.createElement("div");
             actions.className = "syncit-mod-module-actions";
             var btn = document.createElement("a");
@@ -291,13 +317,60 @@
             });
             actions.appendChild(btn);
             actions.appendChild(deleteBtn);
+
             card.appendChild(top);
             card.appendChild(h);
             card.appendChild(p);
             card.appendChild(meta);
+            card.appendChild(quickStatus);
             card.appendChild(actions);
             elList.appendChild(card);
           });
+        }
+
+        function quickUpdateStatus(moduleRow, selectEl) {
+          var moduleId = (moduleRow && moduleRow.id) || "";
+          var nextStatus = (selectEl.value || "").trim().toLowerCase();
+          var previousStatus = moduleStatus(moduleRow);
+          if (!moduleId || !nextStatus || nextStatus === previousStatus) return;
+          selectEl.disabled = true;
+          setGlobalError("");
+          fetch(moduleUpdateBase + encodeURIComponent(moduleId), {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: nextStatus }),
+          })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              selectEl.disabled = false;
+              if (!o.ok) {
+                selectEl.value = previousStatus;
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                if (o.status === 403) {
+                  window.location.assign(studentDashUrl);
+                  return;
+                }
+                setGlobalError((o.body && o.body.error) || "Could not update status.");
+                return;
+              }
+              moduleRow.status = nextStatus;
+              var idx = allModules.findIndex(function (row) {
+                return (row.id || "") === moduleId;
+              });
+              if (idx >= 0) {
+                allModules[idx].status = nextStatus;
+              }
+              renderCurrentFilter();
+            })
+            .catch(function () {
+              selectEl.disabled = false;
+              selectEl.value = previousStatus;
+              setGlobalError("Network error while updating status.");
+            });
         }
 
         function deleteModule(moduleRow, button) {

@@ -4437,9 +4437,8 @@ body.syncit.syncit-student-body.syncit-has-app-nav {
 /* ── Admin learning modules: dark glass workspace ── */
 [data-theme="dark"] .syncit-modules-page {
   background:
-    radial-gradient(ellipse 75% 45% at 10% -5%, rgba(124, 58, 237, 0.32), transparent 55%),
-    radial-gradient(ellipse 55% 35% at 95% 15%, rgba(236, 72, 153, 0.18), transparent 50%),
-    radial-gradient(ellipse 45% 28% at 50% 100%, rgba(99, 102, 241, 0.12), transparent 45%),
+    radial-gradient(ellipse 75% 45% at 10% -5%, rgba(109, 92, 174, 0.14), transparent 55%),
+    radial-gradient(ellipse 55% 35% at 95% 15%, rgba(139, 107, 143, 0.1), transparent 50%),
     #07080f;
 }
 
@@ -4872,12 +4871,626 @@ body.syncit.syncit-student-body.syncit-has-app-nav {
 }
 
 .syncit-modules-page .syncit-mod-enrollment-badge {
-  background: linear-gradient(135deg, #7c3aed, #ec4899);
-  box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+  background: rgba(124, 58, 237, 0.22);
+  color: #ddd6fe;
+  box-shadow: none;
 }
 
 @media (max-width: 720px) {
   .syncit-mod-modules-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Admin modules — card grid with softer colors */
+.syncit-modules-page .syncit-mod-hero .syncit-bc-hero-glow {
+  opacity: 0.22;
+}
+
+.syncit-modules-page .syncit-bc-hero {
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+.syncit-modules-page .syncit-bc-gradient-text {
+  background: linear-gradient(90deg, #b8aed4, #c4b5d8, #c9b4c8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.syncit-modules-page .syncit-bc-hero-visual {
+  opacity: 0.45;
+}
+
+.syncit-modules-page .syncit-bc-hero-svg {
+  filter: none;
+}
+
+.syncit-modules-page .syncit-mod-panel {
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+[data-theme="dark"] .syncit-modules-page .syncit-mod-panel {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(16, 16, 24, 0.55);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.syncit-modules-page .syncit-admin-module-filter:hover,
+.syncit-modules-page .syncit-admin-module-filter.is-active {
+  box-shadow: none;
+}
+
+[data-theme="dark"] .syncit-modules-page .syncit-admin-module-filter:hover,
+[data-theme="dark"] .syncit-modules-page .syncit-admin-module-filter.is-active {
+  box-shadow: none;
+}
+
+.syncit-modules-page .syncit-mod-modules-grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: none;
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin:hover {
+  transform: none;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin .syncit-mod-module-icon {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--mod-accent) 72%, #1c1c28),
+    color-mix(in srgb, var(--mod-accent-light) 58%, #1c1c28)
+  );
+  box-shadow: none;
+  color: #ece8f4;
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin .syncit-mod-module-title {
+  color: var(--syncit-text);
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin .syncit-mod-module-desc {
+  color: var(--syncit-text-muted);
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin .syncit-mod-module-meta {
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin .syncit-mod-status--active {
+  background: rgba(74, 155, 110, 0.14);
+  color: #9fd4b8;
+  border-color: rgba(74, 155, 110, 0.28);
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin .syncit-mod-status--soon {
+  background: rgba(180, 140, 70, 0.14);
+  color: #dcc99a;
+  border-color: rgba(180, 140, 70, 0.28);
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin .syncit-mod-status--draft {
+  background: rgba(148, 163, 184, 0.1);
+  color: #b8c2d0;
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin .syncit-mod-status--archived {
+  background: rgba(100, 116, 139, 0.1);
+  color: #a8b4c4;
+  border-color: rgba(100, 116, 139, 0.22);
+}
+
+.syncit-modules-page .syncit-mod-module-card--admin .syncit-mod-quick-status {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.syncit-modules-page .syncit-mod-btn-primary {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--mod-accent) 78%, #252532),
+    color-mix(in srgb, var(--mod-accent-light) 65%, #252532)
+  );
+  box-shadow: none;
+}
+
+.syncit-modules-page .syncit-mod-btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+/* Student analytics — softer palette, same layout */
+[data-theme="dark"] .syncit-analytics-page {
+  background:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(109, 92, 174, 0.16), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 90% 20%, rgba(139, 107, 143, 0.1), transparent 50%),
+    #07080f;
+}
+
+.syncit-analytics-page .syncit-bc-hero {
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+.syncit-analytics-page .syncit-bc-hero-glow {
+  opacity: 0.2;
+}
+
+.syncit-analytics-page .syncit-bc-gradient-text {
+  background: linear-gradient(90deg, #b8aed4, #c4b5d8, #c9b4c8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.syncit-analytics-page .syncit-bc-hero-eyebrow {
+  color: #a8a0c4;
+}
+
+.syncit-analytics-page .syncit-bc-hero-lead a {
+  color: #c4b5d8;
+}
+
+.syncit-analytics-page .syncit-bc-hero-svg {
+  filter: none;
+  opacity: 0.5;
+}
+
+.syncit-analytics-page .syncit-bc-select {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.syncit-analytics-page .syncit-bc-btn-primary {
+  background: linear-gradient(135deg, #6d5cae, #8b7ab8 55%, #9a7a9e);
+  box-shadow: none;
+}
+
+.syncit-analytics-page .syncit-bc-btn-primary:hover {
+  transform: none;
+  box-shadow: none;
+  filter: brightness(1.06);
+}
+
+.syncit-analytics-page .syncit-bc-pill {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--syncit-text-muted);
+}
+
+.syncit-analytics-page .syncit-bc-pill strong {
+  color: #d4cce8;
+}
+
+.syncit-analytics-page .syncit-bc-empty {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: none;
+}
+
+.syncit-analytics-page .syncit-bc-empty-icon {
+  background: rgba(109, 92, 174, 0.18);
+  color: #d4cce8;
+  box-shadow: none;
+}
+
+.syncit-analytics-page .syncit-bc-section-eyebrow {
+  color: #a8a0c4;
+}
+
+.syncit-analytics-page .syncit-bc-feature-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: none;
+}
+
+.syncit-analytics-page .syncit-bc-feature-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+}
+
+.syncit-analytics-page .syncit-bc-feature-icon,
+[data-theme="dark"] .syncit-analytics-page .syncit-bc-feature-icon {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(109, 92, 174, 0.14);
+  color: #d4cce8;
+  box-shadow: none;
+}
+
+.syncit-analytics-page .syncit-sl-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.syncit-analytics-page .syncit-sl-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.syncit-analytics-page .syncit-sl-card--highlight {
+  border-color: rgba(109, 92, 174, 0.35);
+  box-shadow: none;
+}
+
+.syncit-analytics-page .syncit-sl-card-title {
+  color: var(--syncit-text);
+}
+
+.syncit-analytics-page .syncit-sl-card-sub {
+  color: var(--syncit-text-muted);
+}
+
+.syncit-analytics-page .syncit-sl-hours-fill {
+  background: linear-gradient(90deg, #6d5cae, #9a8ab8);
+  box-shadow: none;
+}
+
+.syncit-analytics-page .syncit-sl-hours-value {
+  color: var(--syncit-text);
+}
+
+.syncit-analytics-page .syncit-analytics-arena .syncit-chart-donut-host {
+  filter: none;
+}
+
+.syncit-analytics-page .syncit-analytics-arena .syncit-chart-donut-fill {
+  stroke: #8b7ab8;
+}
+
+.syncit-analytics-page .syncit-analytics-arena .syncit-chart-donut-text {
+  fill: var(--syncit-text);
+}
+
+.syncit-analytics-page .syncit-analytics-arena .syncit-chart-donut-sub {
+  fill: var(--syncit-text-muted);
+}
+
+/* Analytics — readable labels in light and dark themes */
+.syncit-analytics-page .syncit-sl-hours-name,
+.syncit-analytics-page .syncit-sl-skill-name,
+.syncit-analytics-page .syncit-sl-achievement-title,
+.syncit-analytics-page .syncit-sl-profile-name {
+  color: var(--syncit-text);
+}
+
+.syncit-analytics-page .syncit-sl-hours-value,
+.syncit-analytics-page .syncit-sl-activity-val,
+.syncit-analytics-page .syncit-sl-metric-val,
+.syncit-analytics-page .syncit-sl-stat-pill dd {
+  color: var(--syncit-text);
+}
+
+.syncit-analytics-page .syncit-sl-hours-note,
+.syncit-analytics-page .syncit-sl-profile-email,
+.syncit-analytics-page .syncit-sl-achievement-meta,
+.syncit-analytics-page .syncit-sl-card-empty,
+.syncit-analytics-page .syncit-sl-activity-label,
+.syncit-analytics-page .syncit-sl-vital-head,
+.syncit-analytics-page .syncit-sl-stat-pill dt,
+.syncit-analytics-page .syncit-sl-skill-num {
+  color: var(--syncit-text-muted);
+}
+
+[data-theme="light"] .syncit-analytics-page .syncit-sl-card {
+  background: var(--syncit-surface);
+  border-color: var(--syncit-border);
+}
+
+[data-theme="light"] .syncit-analytics-page .syncit-sl-card--highlight {
+  border-color: rgba(109, 92, 174, 0.28);
+  background: var(--syncit-surface-elevated);
+}
+
+[data-theme="light"] .syncit-analytics-page .syncit-sl-hours-track,
+[data-theme="light"] .syncit-analytics-page .syncit-sl-skill-track,
+[data-theme="light"] .syncit-analytics-page .syncit-sl-vital-track,
+[data-theme="light"] .syncit-analytics-page .syncit-sl-achievement-track {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .syncit-analytics-page .syncit-sl-stat-pill {
+  background: rgba(109, 92, 174, 0.08);
+  border-color: rgba(109, 92, 174, 0.18);
+}
+
+.syncit-mod-quick-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.syncit-mod-quick-status-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-mod-quick-status-select {
+  flex: 1;
+  max-width: 11rem;
+  border-radius: 8px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+  color: var(--syncit-text);
+  padding: 0.4rem 0.55rem;
+  font-size: 0.82rem;
+}
+
+.syncit-mod-editor-page .syncit-mod-editor-panel {
+  padding: 1.1rem 1.2rem 0.4rem;
+}
+
+.syncit-mod-editor-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.syncit-mod-editor-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+}
+
+.syncit-mod-editor-status-field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.syncit-mod-editor-status {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+
+.syncit-mod-editor-status-btn {
+  border-radius: 8px;
+  border: 1px solid var(--syncit-border);
+  background: transparent;
+  color: var(--syncit-text-subtle);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.45rem 0.55rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.syncit-mod-editor-status-btn:hover {
+  border-color: rgba(124, 58, 237, 0.45);
+  color: var(--syncit-text);
+}
+
+.syncit-mod-editor-status-btn.is-active {
+  border-color: rgba(124, 58, 237, 0.65);
+  background: rgba(124, 58, 237, 0.14);
+  color: #e9d5ff;
+}
+
+.syncit-mod-editor-summary {
+  margin: 0.15rem 0 0;
+  font-size: 0.82rem;
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-mod-editor-main {
+  min-width: 0;
+}
+
+.syncit-mod-editor-lessons-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.syncit-mod-editor-lessons-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--syncit-text);
+}
+
+.syncit-mod-editor-lessons-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-mod-editor-lessons-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.syncit-mod-editor-tool-btn {
+  font-size: 0.78rem;
+  padding: 0.38rem 0.65rem;
+}
+
+.syncit-mod-editor-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.syncit-mod-editor-sections-empty {
+  margin: 0;
+  padding: 1rem;
+  border-radius: 10px;
+  border: 1px dashed var(--syncit-border);
+  color: var(--syncit-text-subtle);
+  font-size: 0.86rem;
+  text-align: center;
+}
+
+.syncit-mod-editor-section {
+  border-radius: 10px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+  overflow: hidden;
+}
+
+.syncit-mod-editor-section.is-expanded {
+  border-color: rgba(124, 58, 237, 0.45);
+  box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.12);
+}
+
+.syncit-mod-editor-section-head {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+}
+
+.syncit-mod-editor-section-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.18);
+  color: #ddd6fe;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.syncit-mod-editor-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--syncit-text-subtle);
+  cursor: pointer;
+}
+
+.syncit-mod-editor-section-toggle svg {
+  width: 1rem;
+  height: 1rem;
+  transition: transform 0.15s ease;
+}
+
+.syncit-mod-editor-section.is-expanded .syncit-mod-editor-section-toggle svg {
+  transform: rotate(90deg);
+}
+
+.syncit-mod-editor-section-title-input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--syncit-text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 0.25rem 0.35rem;
+  border-radius: 6px;
+}
+
+.syncit-mod-editor-section-title-input:focus {
+  outline: 2px solid rgba(124, 58, 237, 0.45);
+  outline-offset: 1px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.syncit-mod-editor-section-tools {
+  display: inline-flex;
+  gap: 0.2rem;
+}
+
+.syncit-mod-editor-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--syncit-text-subtle);
+  cursor: pointer;
+}
+
+.syncit-mod-editor-icon-btn svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.syncit-mod-editor-icon-btn:hover:not(:disabled) {
+  border-color: var(--syncit-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--syncit-text);
+}
+
+.syncit-mod-editor-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.syncit-mod-editor-icon-btn--danger:hover:not(:disabled) {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fecaca;
+}
+
+.syncit-mod-editor-section-body {
+  padding: 0 0.85rem 0.85rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.syncit-mod-editor-section-body .syncit-admin-field {
+  margin-top: 0.75rem;
+}
+
+.edit-section-id.is-readonly {
+  opacity: 0.85;
+  cursor: not-allowed;
+}
+
+.syncit-mod-editor-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 1rem;
+  padding: 0.85rem 0 0.35rem;
+  background: linear-gradient(180deg, transparent, var(--syncit-surface) 28%);
+  border-top: 1px solid var(--syncit-border);
+}
+
+@media (max-width: 900px) {
+  .syncit-mod-editor-layout {
     grid-template-columns: 1fr;
   }
 }
@@ -7340,17 +7953,149 @@ body.syncit.syncit-depth-ui .syncit-app-nav-link:focus-visible {
   height: 1rem;
 }
 
+.syncit-sim-pipeline-flow-head {
+  margin-bottom: 1rem;
+}
+
+.syncit-sim-pipeline-flow-head .syncit-student-section-title {
+  margin-bottom: 0.35rem;
+}
+
+.syncit-sim-pipeline-flow-lead {
+  margin: 0 0 0.45rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--syncit-text-muted);
+}
+
+.syncit-sim-pipeline-count {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-sim-flow-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.25rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+  overflow-x: auto;
+}
+
+.syncit-sim-flow-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface);
+  color: var(--syncit-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.syncit-sim-flow-pill--running {
+  border-color: var(--syncit-accent);
+  background: color-mix(in srgb, var(--syncit-accent) 10%, var(--syncit-surface));
+  color: var(--syncit-accent);
+}
+
+.syncit-sim-flow-pill--passed {
+  border-color: #22c55e;
+  background: color-mix(in srgb, #22c55e 10%, var(--syncit-surface));
+  color: #16a34a;
+}
+
+.syncit-sim-flow-pill--failed {
+  border-color: #ef4444;
+  background: color-mix(in srgb, #ef4444 10%, var(--syncit-surface));
+  color: #dc2626;
+}
+
+.syncit-sim-flow-arrow {
+  color: var(--syncit-text-subtle);
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.syncit-sim-guide {
+  margin-top: 1rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--syncit-border);
+  background: var(--syncit-surface-elevated);
+  font-size: 0.82rem;
+  color: var(--syncit-text-muted);
+}
+
+.syncit-sim-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--syncit-text);
+}
+
+.syncit-sim-guide-list {
+  margin: 0.65rem 0 0;
+  padding-left: 1.2rem;
+  line-height: 1.55;
+}
+
 .syncit-sim-pipeline {
   display: flex;
   flex-direction: column;
   gap: 0;
+  position: relative;
 }
+
+.syncit-sim-pipeline::before {
+  content: "Start";
+  display: block;
+  margin: 0 0 0.45rem 2.8rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--syncit-text-subtle);
+}
+
+.syncit-sim-pipeline::after {
+  content: "Production";
+  display: block;
+  margin: 0.45rem 0 0 2.8rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--syncit-text-subtle);
+}
+
 .syncit-sim-connector {
   width: 2px;
   height: 1.5rem;
   margin-left: 1.35rem;
   background: var(--syncit-border);
   transition: background 0.3s ease;
+  position: relative;
+}
+
+.syncit-sim-connector::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--syncit-border);
 }
 .syncit-sim-stage {
   border: 1px solid var(--syncit-border);

@@ -68,12 +68,37 @@ class CicdSimulationPageQaTests(unittest.TestCase):
         self.assertIn("sim-feedback-section", html)
         self.assertIn("how to investigate", html)
 
+    def test_page_shows_pipeline_flow_section(self):
+        self._seed_student()
+        html = self.client.get("/cicd-simulation").get_data(as_text=True)
+        self.assertIn("Pipeline flow", html)
+        self.assertIn("sim-flow-overview", html)
+        self.assertIn("sim-pipeline-count", html)
+        self.assertIn("How to read the pipeline", html)
+        self.assertIn("renderPipelineStages", html)
+        self.assertIn("renderFlowOverview", html)
+
+    def test_summary_provides_all_stages_for_display(self):
+        self._seed_student()
+        resp = self.client.get("/api/student/cicd-simulation/summary")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        stages = data.get("stages") or []
+        self.assertEqual(len(stages), len(PIPELINE_STAGES))
+        names = {s.get("name") for s in stages}
+        self.assertIn("Checkout code", names)
+        self.assertIn("Deploy to production", names)
+        for stage in stages:
+            self.assertTrue(stage.get("id"))
+            self.assertTrue(stage.get("name"))
+            self.assertTrue(stage.get("description"))
+
     def test_page_includes_nav(self):
         self._seed_student()
         html = self.client.get("/cicd-simulation").get_data(as_text=True)
         self.assertIn("syncit-app-nav", html)
 
-    def test_admin_redirected(self):
+    def test_admin_redirected_from_student_page(self):
         self.users.insert_one(
             {
                 "userName": "simadm",
@@ -87,6 +112,60 @@ class CicdSimulationPageQaTests(unittest.TestCase):
             json={"email": "simadm@example.com", "password": "AdminPass999!"},
         )
         resp = self.client.get("/cicd-simulation")
+        self.assertIn(resp.status_code, (302, 303))
+
+
+class CicdSimulationAdminPageQaTests(unittest.TestCase):
+    """Verify the admin CI/CD simulation preview page."""
+
+    def setUp(self):
+        self.users = FakeUsersCollection()
+        self.app = create_app(users_collection=self.users)
+        self.client = self.app.test_client()
+
+    def _seed_admin(self):
+        self.users.insert_one(
+            {
+                "userName": "simadm",
+                "email": "simadm@example.com",
+                "passwordHash": hash_password("AdminPass999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "simadm@example.com", "password": "AdminPass999!"},
+        )
+
+    def test_unauthenticated_redirect(self):
+        resp = self.client.get("/admin/cicd-simulation")
+        self.assertIn(resp.status_code, (302, 303))
+
+    def test_page_loads_for_admin(self):
+        self._seed_admin()
+        resp = self.client.get("/admin/cicd-simulation")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Pipeline Simulation", html)
+        self.assertIn("sim-run-btn", html)
+        self.assertIn("sim-pipeline", html)
+        self.assertIn("syncit-admin-body", html)
+        self.assertIn("CI/CD Simulation", html)
+
+    def test_student_redirected_to_student_page(self):
+        self.users.insert_one(
+            {
+                "userName": "simstu",
+                "email": "simstu@example.com",
+                "passwordHash": hash_password("StrongPass123"),
+                "role": "student",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "simstu@example.com", "password": "StrongPass123"},
+        )
+        resp = self.client.get("/admin/cicd-simulation")
         self.assertIn(resp.status_code, (302, 303))
 
 
@@ -112,10 +191,31 @@ class CicdSimulationApiQaTests(unittest.TestCase):
             json={"email": "apist@example.com", "password": "StrongPass123"},
         )
 
+    def _login_admin(self):
+        self.users.insert_one(
+            {
+                "userName": "apiadm",
+                "email": "apiadm@example.com",
+                "passwordHash": hash_password("AdminPass999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "apiadm@example.com", "password": "AdminPass999!"},
+        )
+
     def test_summary_endpoint_returns_stages(self):
         self._login_student()
         resp = self.client.get("/api/student/cicd-simulation/summary")
         self.assertEqual(resp.status_code, 200)
+
+    def test_summary_endpoint_works_for_admin(self):
+        self._login_admin()
+        resp = self.client.get("/api/student/cicd-simulation/summary")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertIn("stages", data)
         data = resp.get_json()
         self.assertIn("totalStages", data)
         self.assertIn("stages", data)
@@ -131,6 +231,12 @@ class CicdSimulationApiQaTests(unittest.TestCase):
 
     def test_run_endpoint_returns_sse(self):
         self._login_student()
+        resp = self.client.get("/api/student/cicd-simulation/run?speed=0.05")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("text/event-stream", resp.content_type)
+
+    def test_run_endpoint_works_for_admin(self):
+        self._login_admin()
         resp = self.client.get("/api/student/cicd-simulation/run?speed=0.05")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("text/event-stream", resp.content_type)
