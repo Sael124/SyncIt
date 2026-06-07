@@ -92,7 +92,7 @@ jobs:
           grep -q 'page_header_utilities.html' templates/partials/workspace_header.html
           grep -q 'syncit-mod-modules-grid' templates/student_available_courses.html
           grep -q 'syncit-mod-modules-grid' templates/student_learning_modules.html
-          grep -Fq '?v=77' templates/partials/syncit_stylesheet.html
+          grep -Fq '?v=83' templates/partials/syncit_stylesheet.html
           grep -q 'module_learning_header.html' templates/module_lesson.html
           grep -q 'syncit-module-phase-bar' templates/partials/module_phase_bar.html
           grep -Fq "filename='syncit.css'" templates/partials/syncit_stylesheet.html
@@ -128,8 +128,11 @@ jobs:
           test -f templates/partials/ai_chat_widget.html
           test -f tests/qa/test_ai_chat_qa.py
           test -f app_core/learning/cicd_simulation_service.py
+          test -f app_core/learning/cicd_simulation_defaults.py
+          test -f app_core/learning/cicd_simulation_content_service.py
           test -f templates/cicd_simulation.html
           test -f templates/admin_cicd_simulation.html
+          test -f templates/admin_cicd_simulation_content.html
           test -f templates/partials/cicd_simulation_panel.html
           test -f tests/qa/test_cicd_simulation_qa.py
           grep -q 'api/student/ai-chat' app.py
@@ -139,10 +142,10 @@ jobs:
           grep -q 'cicd-simulation' app.py
           grep -q 'admin/cicd-simulation' app.py
           grep -q 'admin_cicd_simulation_page' app_core/nav_context.py
-          grep -q 'Pipeline flow' templates/partials/cicd_simulation_panel.html
-          grep -q 'sim-flow-overview' templates/partials/cicd_simulation_panel.html
-          grep -q 'renderPipelineStages' templates/partials/cicd_simulation_panel.html
-          grep -q 'How to read the pipeline' templates/partials/cicd_simulation_panel.html
+          grep -q 'sim-phase-nav' templates/partials/cicd_simulation_panel.html
+          grep -q 'sim-stepper' templates/partials/cicd_simulation_panel.html
+          grep -q 'sim-order-board' templates/partials/cicd_simulation_panel.html
+          grep -q 'api/student/cicd-simulation/content' app.py
           grep -q 'syncit-chat-widget' static/syncit.css
 
       - name: Verify admin module editor assets
@@ -384,7 +387,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
             -H "Content-Type: application/json" -d '{"answers":[]}')" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/health/db")" = "200"
-          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert d.get("collectionCount")==9, d; c=(d.get("collections") or {}); assert c.get("users")=="core_users", d; assert c.get("modules")=="lms_modules", d; assert c.get("quizzes")=="lms_quizzes", d; assert c.get("roles")=="access_roles", d; assert c.get("history")=="lms_history", d'
+          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert d.get("collectionCount")==10, d; c=(d.get("collections") or {}); assert c.get("users")=="core_users", d; assert c.get("modules")=="lms_modules", d; assert c.get("quizzes")=="lms_quizzes", d; assert c.get("roles")=="access_roles", d; assert c.get("history")=="lms_history", d; assert c.get("cicd_simulation")=="lms_cicd_simulation", d'
           # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/learn/devops-intro")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/quiz-results")" = "302"
@@ -394,6 +397,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/cicd-simulation")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/admin/cicd-simulation")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/cicd-simulation/summary")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/cicd-simulation/content")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/cicd-simulation/run")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/ai-chat" \
             -H "Content-Type: application/json" -d '{"message":"hello"}')" = "401"

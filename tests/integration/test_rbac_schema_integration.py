@@ -16,6 +16,7 @@ from app_core.db_schema import (
     LMS_PROGRESS_COLLECTION,
     LMS_QUESTIONS_COLLECTION,
     LMS_QUIZZES_COLLECTION,
+    LMS_CICD_SIMULATION_COLLECTION,
     collection_count,
 )
 
@@ -61,9 +62,10 @@ class RbacSchemaIntegrationTests(unittest.TestCase):
             LMS_PROGRESS_COLLECTION,
             LMS_QUIZZES_COLLECTION,
             LMS_HISTORY_COLLECTION,
+            LMS_CICD_SIMULATION_COLLECTION,
         }
         self.assertTrue(expected.issubset(names), f"missing: {expected - names}")
-        self.assertEqual(collection_count(), 9)
+        self.assertEqual(collection_count(), 10)
 
     def test_seeded_roles_include_permission_keys(self):
         roles = list(self.db[ACCESS_ROLES_COLLECTION].find({}, {"_id": 0, "roleKey": 1, "permissionKeys": 1}))

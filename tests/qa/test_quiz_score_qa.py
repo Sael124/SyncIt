@@ -16,8 +16,75 @@ from tests.fake_collection import (
     FakeLearningQuizResultsCollection,
     FakeUsersCollection,
 )
-from tests.learning_test_helpers import complete_all_module_lessons
+from tests.learning_test_helpers import complete_all_module_lessons, unlock_module_quiz_phases
 from tests.unit.test_learning_progress import FakeLearningProgressCollection
+
+SCORE_QA_MODULE = "score-qa-lab"
+
+
+def _seed_score_qa_module(modules: FakeLearningModulesCollection) -> str:
+    if not any(m.get("moduleId") == SCORE_QA_MODULE for m in modules._docs):
+        modules._docs.append(
+            {
+                "moduleId": SCORE_QA_MODULE,
+                "title": "Score QA lab",
+                "description": "Isolated module for quiz score QA.",
+                "status": "active",
+                "order": 98,
+                "isPublished": True,
+                "sections": [
+                    {
+                        "sectionId": "score-section",
+                        "title": "Score section",
+                        "content": "Test lesson.",
+                        "order": 0,
+                    }
+                ],
+            }
+        )
+    return SCORE_QA_MODULE
+
+
+def _seed_two_questions(
+    coll: FakeLearningQuestionsCollection,
+    *,
+    module_id: str = SCORE_QA_MODULE,
+    section_id: str = "",
+) -> tuple[str, str]:
+    """Two graded rows in an isolated module (no built-in backfill)."""
+    oid_a = ObjectId()
+    oid_b = ObjectId()
+    rows = [
+        {
+            "_id": oid_a,
+            "moduleId": module_id,
+            "order": 0,
+            "prompt": "Q1?",
+            "type": "single_choice",
+            "questionRole": "quiz",
+            "options": [{"id": "a", "label": "A"}, {"id": "x", "label": "X"}],
+            "correctOptionId": "a",
+            "feedbackCorrect": "ok1",
+            "feedbackIncorrect": "bad1",
+        },
+        {
+            "_id": oid_b,
+            "moduleId": module_id,
+            "order": 1,
+            "prompt": "Q2?",
+            "type": "single_choice",
+            "questionRole": "quiz",
+            "options": [{"id": "b", "label": "B"}, {"id": "y", "label": "Y"}],
+            "correctOptionId": "b",
+            "feedbackCorrect": "ok2",
+            "feedbackIncorrect": "bad2",
+        },
+    ]
+    if section_id:
+        for row in rows:
+            row["sectionId"] = section_id
+    coll._docs.extend(rows)
+    return str(oid_a), str(oid_b)
 
 
 def _login_student(client, users: FakeUsersCollection, email: str = "scoreqa@example.com") -> None:
@@ -32,39 +99,6 @@ def _login_student(client, users: FakeUsersCollection, email: str = "scoreqa@exa
     client.post("/api/session/login", json={"email": email, "password": "StrongPass123"})
 
 
-def _seed_two_devops_questions(coll: FakeLearningQuestionsCollection) -> tuple[str, str]:
-    """Two graded rows in devops-intro (builtin seed skipped because collection non-empty)."""
-    oid_a = ObjectId()
-    oid_b = ObjectId()
-    coll._docs.extend(
-        [
-            {
-                "_id": oid_a,
-                "moduleId": "devops-intro",
-                "order": 0,
-                "prompt": "Q1?",
-                "type": "single_choice",
-                "options": [{"id": "a", "label": "A"}, {"id": "x", "label": "X"}],
-                "correctOptionId": "a",
-                "feedbackCorrect": "ok1",
-                "feedbackIncorrect": "bad1",
-            },
-            {
-                "_id": oid_b,
-                "moduleId": "devops-intro",
-                "order": 1,
-                "prompt": "Q2?",
-                "type": "single_choice",
-                "options": [{"id": "b", "label": "B"}, {"id": "y", "label": "Y"}],
-                "correctOptionId": "b",
-                "feedbackCorrect": "ok2",
-                "feedbackIncorrect": "bad2",
-            },
-        ]
-    )
-    return str(oid_a), str(oid_b)
-
-
 class EvaluateSubmissionScoreTests(unittest.TestCase):
     """Direct service tests for `scorePercent`, graded counts, and `answerCount`."""
 
@@ -74,13 +108,13 @@ class EvaluateSubmissionScoreTests(unittest.TestCase):
         self.quiz_results = FakeLearningQuizResultsCollection()
 
     def test_all_correct_is_100_percent(self):
-        q1, q2 = _seed_two_devops_questions(self.questions)
+        q1, q2 = _seed_two_questions(self.questions)
         out = evaluate_submission(
             self.questions,
             self.attempts,
             self.quiz_results,
             user_email="u@example.com",
-            module_id="devops-intro",
+            module_id=SCORE_QA_MODULE,
             payload={
                 "answers": [
                     {"questionId": q1, "selectedOptionId": "a"},
@@ -98,14 +132,45 @@ class EvaluateSubmissionScoreTests(unittest.TestCase):
         self.assertEqual(sm["totalInModule"], 2)
         self.assertEqual(sm["answerCount"], 2)
 
-    def test_half_correct_is_50_percent(self):
-        q1, q2 = _seed_two_devops_questions(self.questions)
+    def test_perfect_section_quiz_marks_section_completed_in_progress(self):
+        modules = FakeLearningModulesCollection()
+        _seed_score_qa_module(modules)
+        progress = FakeLearningProgressCollection()
+        uid = ObjectId()
+        q1, q2 = _seed_two_questions(
+            self.questions,
+            section_id="score-section",
+        )
         out = evaluate_submission(
             self.questions,
             self.attempts,
             self.quiz_results,
             user_email="u@example.com",
-            module_id="devops-intro",
+            module_id=SCORE_QA_MODULE,
+            payload={
+                "sectionId": "score-section",
+                "answers": [
+                    {"questionId": q1, "selectedOptionId": "a"},
+                    {"questionId": q2, "selectedOptionId": "b"},
+                ],
+            },
+            progress_collection=progress,
+            user_id=uid,
+            modules_collection=modules,
+        )
+        self.assertTrue(out["ok"])
+        row = progress.docs[0]
+        self.assertEqual(row.get("moduleId"), SCORE_QA_MODULE)
+        self.assertIn("score-section", row.get("sectionIdsCompleted") or [])
+
+    def test_half_correct_is_50_percent(self):
+        q1, q2 = _seed_two_questions(self.questions)
+        out = evaluate_submission(
+            self.questions,
+            self.attempts,
+            self.quiz_results,
+            user_email="u@example.com",
+            module_id=SCORE_QA_MODULE,
             payload={
                 "answers": [
                     {"questionId": q1, "selectedOptionId": "a"},
@@ -129,10 +194,11 @@ class EvaluateSubmissionScoreTests(unittest.TestCase):
             self.questions._docs.append(
                 {
                     "_id": oid,
-                    "moduleId": "devops-intro",
+                    "moduleId": SCORE_QA_MODULE,
                     "order": i,
                     "prompt": "P" + str(i),
                     "type": "single_choice",
+                    "questionRole": "quiz",
                     "options": [{"id": correct, "label": correct}],
                     "correctOptionId": correct,
                     "feedbackCorrect": "y",
@@ -144,7 +210,7 @@ class EvaluateSubmissionScoreTests(unittest.TestCase):
             self.attempts,
             self.quiz_results,
             user_email="u@example.com",
-            module_id="devops-intro",
+            module_id=SCORE_QA_MODULE,
             payload={
                 "answers": [
                     {"questionId": ids[0], "selectedOptionId": "c1"},
@@ -161,14 +227,14 @@ class EvaluateSubmissionScoreTests(unittest.TestCase):
 
     def test_answer_count_includes_ungraded_placeholder_rows(self):
         """Invalid / missing questions produce feedback rows but do not increase `graded`."""
-        q1, _ = _seed_two_devops_questions(self.questions)
+        q1, _ = _seed_two_questions(self.questions)
         phantom = str(ObjectId())
         out = evaluate_submission(
             self.questions,
             self.attempts,
             self.quiz_results,
             user_email="u@example.com",
-            module_id="devops-intro",
+            module_id=SCORE_QA_MODULE,
             payload={
                 "answers": [
                     {"questionId": q1, "selectedOptionId": "a"},
@@ -185,13 +251,13 @@ class EvaluateSubmissionScoreTests(unittest.TestCase):
         self.assertEqual(len(out["data"]["results"]), 2)
 
     def test_persisted_quiz_result_matches_response_summary(self):
-        q1, q2 = _seed_two_devops_questions(self.questions)
+        q1, q2 = _seed_two_questions(self.questions)
         out = evaluate_submission(
             self.questions,
             self.attempts,
             self.quiz_results,
             user_email="u@example.com",
-            module_id="devops-intro",
+            module_id=SCORE_QA_MODULE,
             payload={
                 "answers": [
                     {"questionId": q1, "selectedOptionId": "x"},
@@ -215,6 +281,7 @@ class QuizScoreDisplayQaTests(unittest.TestCase):
     def setUp(self):
         self.users = FakeUsersCollection()
         self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        _seed_score_qa_module(self.modules)
         self.questions = FakeLearningQuestionsCollection()
         self.attempts = FakeLearningQuestionAttemptsCollection()
         self.quiz_results = FakeLearningQuizResultsCollection()
@@ -231,15 +298,17 @@ class QuizScoreDisplayQaTests(unittest.TestCase):
 
     def test_api_list_detail_and_html_pages_reflect_half_score(self):
         _login_student(self.client, self.users)
-        q1, q2 = _seed_two_devops_questions(self.questions)
+        q1, q2 = _seed_two_questions(self.questions)
         user = self.users.find_one({"email": "scoreqa@example.com"}) or {}
-        complete_all_module_lessons(
+        unlock_module_quiz_phases(
             progress_collection=self.progress,
             modules_collection=self.modules,
+            questions_collection=self.questions,
             user_id=user.get("_id"),
+            module_id=SCORE_QA_MODULE,
         )
         sub = self.client.post(
-            "/api/student/modules/devops-intro/answers",
+            f"/api/student/modules/{SCORE_QA_MODULE}/answers",
             json={
                 "answers": [
                     {"questionId": q1, "selectedOptionId": "a"},
@@ -267,7 +336,7 @@ class QuizScoreDisplayQaTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         raw = page.data
         self.assertIn(b"Your score", raw)
-        self.assertIn(b"id=\"qr-pct\"", raw)
+        self.assertIn(b'id="qr-pct"', raw)
         self.assertIn(f"/api/student/quiz-results/{sid}".encode(), raw)
 
         list_page = self.client.get("/quiz-results")

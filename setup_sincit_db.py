@@ -27,10 +27,13 @@ from app_core.db_schema import (
     LEARNING_QUESTIONS_COLLECTION,
     LEARNING_QUIZ_RESULTS_COLLECTION,
     LEARNING_HISTORY_COLLECTION,
+    LMS_CICD_SIMULATION_COLLECTION,
     ROLES_COLLECTION,
     USER_PROFILES_COLLECTION,
     USERS_COLLECTION,
 )
+from app_core.learning.cicd_simulation_defaults import build_default_cicd_simulation_content
+from app_core.learning.cicd_simulation_content_service import save_cicd_simulation_content
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.learning.history_schema import learning_history_validator
 
@@ -697,6 +700,10 @@ def main() -> None:
         else:
             mcoll.insert_one(row)
             print(f"[OK] Seeded learning module '{module_id}'.")
+
+    cicd_coll = db[LMS_CICD_SIMULATION_COLLECTION]
+    save_cicd_simulation_content(cicd_coll, build_default_cicd_simulation_content())
+    print("[OK] Seeded CI/CD simulation content defaults.")
 
     print(f"\nDatabase '{db.name}' is ready.")
     client.close()
