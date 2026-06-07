@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {% include 'partials/theme_head.html' %}
+    <title>CI/CD Simulation Content — SyncIt Admin</title>
+    {% include 'partials/syncit_stylesheet.html' %}
+  </head>
+  <body class="syncit syncit-depth-ui syncit-admin-body {{ syncit_nav_body_class }}">
+    {% include 'partials/app_nav.html' %}
+    <div class="syncit-admin-shell syncit-admin-shell--hub">
+      <section class="syncit-student-section">
+        {% set workspace_eyebrow = 'Admin workspace' %}
+        {% set workspace_title = 'CI/CD Simulation Content' %}
+        {% set workspace_tagline = 'Edit learning cards, quiz questions, and workspace settings for the pipeline simulation.' %}
+        {% set workspace_back_href = url_for('admin_cicd_simulation_page') %}
+        {% set workspace_back_label = 'Back to simulation preview' %}
+        {% include 'partials/workspace_header.html' %}
+      </section>
+
+      <section class="syncit-workspace-panel syncit-student-section" aria-label="CI/CD simulation content editor">
+        <p class="syncit-dash-loading" id="cicd-content-loading" role="status">Loading content…</p>
+        <p class="syncit-admin-field-error" id="cicd-content-error" role="alert" hidden></p>
+        <p class="syncit-admin-success" id="cicd-content-success" role="status" hidden>Content saved.</p>
+
+        <form id="cicd-content-form" class="syncit-mod-editor-form" hidden novalidate>
+          <fieldset class="syncit-admin-field-group">
+            <legend class="syncit-student-section-title">Settings</legend>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Quiz pass count</span>
+              <input type="number" id="setting-quizPassCount" min="1" max="20" />
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Recommended lab note</span>
+              <textarea id="setting-recommendedLabNote" rows="2"></textarea>
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Recommended lab link</span>
+              <input type="text" id="setting-recommendedLabHref" placeholder="/learning-modules" />
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Order instructions</span>
+              <textarea id="setting-orderInstructions" rows="3"></textarea>
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Order hint (incorrect)</span>
+              <textarea id="setting-orderHintIncorrect" rows="2"></textarea>
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Order success message</span>
+              <textarea id="setting-orderSuccessMessage" rows="2"></textarea>
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Run phase intro</span>
+              <textarea id="setting-runIntro" rows="2"></textarea>
+            </label>
+          </fieldset>
+
+          <fieldset class="syncit-admin-field-group">
+            <legend class="syncit-student-section-title">Overview</legend>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Title</span>
+              <input type="text" id="overview-title" />
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Intro</span>
+              <textarea id="overview-intro" rows="2"></textarea>
+            </label>
+            <label class="syncit-admin-field">
+              <span class="syncit-admin-field-label">Start button label</span>
+              <input type="text" id="overview-startLabel" />
+            </label>
+          </fieldset>
+
+          <div class="syncit-mod-editor-lessons-head">
+            <div>
+              <h2 class="syncit-mod-editor-lessons-title">Learn cards</h2>
+              <p class="syncit-mod-editor-lessons-sub">Five pipeline stages — edit titles and learning copy.</p>
+            </div>
+          </div>
+          <div id="cicd-learn-cards" class="syncit-mod-editor-sections"></div>
+
+          <div class="syncit-mod-editor-lessons-head">
+            <div>
+              <h2 class="syncit-mod-editor-lessons-title">Quiz questions</h2>
+              <p class="syncit-mod-editor-lessons-sub">Eight questions with options, correct answer, and feedback.</p>
+            </div>
+          </div>
+          <div id="cicd-quiz-questions" class="syncit-mod-editor-sections"></div>
+
+          <div class="syncit-mod-editor-footer syncit-admin-dialog-actions">
+            <a class="syncit-admin-btn-secondary" href="{{ url_for('admin_cicd_simulation_page') }}">Cancel</a>
+            <button type="submit" class="syncit-register-submit syncit-admin-btn-inline" id="cicd-content-save">Save content</button>
+          </div>
+        </form>
+      </section>
+    </div>
+    {% include 'partials/theme_foot.html' %}
+
+    <script>
+    (function () {
+      var contentUrl = {{ url_for("api_admin_cicd_simulation_content") | tojson }};
+      var loadingEl = document.getElementById("cicd-content-loading");
+      var errorEl = document.getElementById("cicd-content-error");
+      var successEl = document.getElementById("cicd-content-success");
+      var formEl = document.getElementById("cicd-content-form");
+      var learnCardsEl = document.getElementById("cicd-learn-cards");
+      var quizQuestionsEl = document.getElementById("cicd-quiz-questions");
+      var saveBtn = document.getElementById("cicd-content-save");
+
+      var state = null;
+
+      function showError(msg) {
+        errorEl.hidden = !msg;
+        errorEl.textContent = msg || "";
+        successEl.hidden = true;
+      }
+
+      function showSuccess() {
+        successEl.hidden = false;
+        errorEl.hidden = true;
+        setTimeout(function () { successEl.hidden = true; }, 3000);
+      }
+
+      function val(id) {
+        var el = document.getElementById(id);
+        return el ? el.value : "";
+      }
+
+      function setVal(id, v) {
+        var el = document.getElementById(id);
+        if (el) el.value = v == null ? "" : String(v);
+      }
+
+      function renderLearnCards(cards) {
+        learnCardsEl.innerHTML = "";
+        (cards || []).forEach(function (card, idx) {
+          var wrap = document.createElement("details");
+          wrap.className = "syncit-mod-editor-section syncit-lesson-page-card";
+          wrap.open = idx === 0;
+          wrap.innerHTML =
+            '<summary class="syncit-mod-editor-section-summary">' +
+            escapeHtml((idx + 1) + ". " + (card.name || card.stageId || "Stage")) +
+            "</summary>" +
+            '<div class="syncit-mod-editor-section-body" data-learn-idx="' + idx + '">' +
+            field("Stage ID", "learn-" + idx + "-stageId", card.stageId, true) +
+            field("Name", "learn-" + idx + "-name", card.name) +
+            field("Overview line", "learn-" + idx + "-overviewLine", card.overviewLine) +
+            textarea("What it does", "learn-" + idx + "-whatItDoes", card.whatItDoes) +
+            textarea("Why it matters", "learn-" + idx + "-whyItMatters", card.whyItMatters) +
+            textarea("Runs here (one per line)", "learn-" + idx + "-runsHere", lines(card.runsHere)) +
+            field("Pass criteria", "learn-" + idx + "-passCriteria", card.passCriteria) +
+            field("Fail criteria", "learn-" + idx + "-failCriteria", card.failCriteria) +
+            textarea("Test types (name|description per line)", "learn-" + idx + "-testTypes", pairLines(card.testTypes)) +
+            textarea("Deploy sub-steps (name|description per line)", "learn-" + idx + "-deploySubSteps", pairLines(card.deploySubSteps)) +
+            "</div>";
+          learnCardsEl.appendChild(wrap);
+        });
+      }
+
+      function renderQuizQuestions(questions) {
+        quizQuestionsEl.innerHTML = "";
+        (questions || []).forEach(function (q, idx) {
+          var wrap = document.createElement("details");
+          wrap.className = "syncit-mod-editor-section syncit-lesson-page-card";
+          wrap.open = false;
+          var optsHtml = (q.options || []).map(function (opt, oi) {
+            return (
+              '<div class="syncit-admin-field syncit-sim-admin-option">' +
+              field("Option " + opt.id, "quiz-" + idx + "-opt-" + oi + "-label", opt.label) +
+              '<input type="hidden" id="quiz-' + idx + '-opt-' + oi + '-id" value="' + escapeAttr(opt.id || "") + '" />' +
+              "</div>"
+            );
+          }).join("");
+          wrap.innerHTML =
+            '<summary class="syncit-mod-editor-section-summary">' +
+            escapeHtml((idx + 1) + ". " + (q.prompt || q.id || "Question")) +
+            "</summary>" +
+            '<div class="syncit-mod-editor-section-body" data-quiz-idx="' + idx + '">' +
+            field("Question ID", "quiz-" + idx + "-id", q.id, true) +
+            field("Stage ID", "quiz-" + idx + "-stageId", q.stageId) +
+            textarea("Prompt", "quiz-" + idx + "-prompt", q.prompt) +
+            '<fieldset class="syncit-admin-field-group"><legend class="syncit-admin-field-label">Options</legend>' + optsHtml + "</fieldset>" +
+            field("Correct option ID", "quiz-" + idx + "-correctOptionId", q.correctOptionId) +
+            textarea("Feedback (correct)", "quiz-" + idx + "-feedbackCorrect", q.feedbackCorrect) +
+            textarea("Feedback (incorrect)", "quiz-" + idx + "-feedbackIncorrect", q.feedbackIncorrect) +
+            "</div>";
+          quizQuestionsEl.appendChild(wrap);
+        });
+      }
+
+      function field(label, id, value, readonly) {
+        return (
+          '<label class="syncit-admin-field">' +
+          '<span class="syncit-admin-field-label">' + escapeHtml(label) + "</span>" +
+          '<input type="text" id="' + id + '" value="' + escapeAttr(value || "") + '"' +
+          (readonly ? " readonly" : "") + " />" +
+          "</label>"
+        );
+      }
+
+      function textarea(label, id, value) {
+        return (
+          '<label class="syncit-admin-field">' +
+          '<span class="syncit-admin-field-label">' + escapeHtml(label) + "</span>" +
+          '<textarea id="' + id + '" rows="3">' + escapeHtml(value || "") + "</textarea>" +
+          "</label>"
+        );
+      }
+
+      function escapeHtml(text) {
+        var d = document.createElement("div");
+        d.textContent = text || "";
+        return d.innerHTML;
+      }
+
+      function escapeAttr(text) {
+        return String(text || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+      }
+
+      function lines(arr) {
+        return (arr || []).join("\n");
+      }
+
+      function pairLines(arr) {
+        return (arr || []).map(function (item) {
+          return (item.name || "") + "|" + (item.description || "");
+        }).join("\n");
+      }
+
+      function parseLines(text) {
+        return String(text || "").split("\n").map(function (l) { return l.trim(); }).filter(Boolean);
+      }
+
+      function parsePairLines(text) {
+        return parseLines(text).map(function (line) {
+          var parts = line.split("|");
+          return { name: (parts[0] || "").trim(), description: (parts.slice(1).join("|") || "").trim() };
+        });
+      }
+
+      function populateForm(data) {
+        state = data;
+        var settings = data.settings || {};
+        setVal("setting-quizPassCount", settings.quizPassCount);
+        setVal("setting-recommendedLabNote", settings.recommendedLabNote);
+        setVal("setting-recommendedLabHref", settings.recommendedLabHref);
+        setVal("setting-orderInstructions", settings.orderInstructions);
+        setVal("setting-orderHintIncorrect", settings.orderHintIncorrect);
+        setVal("setting-orderSuccessMessage", settings.orderSuccessMessage);
+        setVal("setting-runIntro", settings.runIntro);
+
+        var overview = data.overview || {};
+        setVal("overview-title", overview.title);
+        setVal("overview-intro", overview.intro);
+        setVal("overview-startLabel", overview.startLabel);
+
+        renderLearnCards(data.learnCards || []);
+        renderQuizQuestions(data.quizQuestions || []);
+      }
+
+      function collectLearnCards() {
+        return (state.learnCards || []).map(function (card, idx) {
+          return {
+            stageId: val("learn-" + idx + "-stageId") || card.stageId,
+            name: val("learn-" + idx + "-name"),
+            overviewLine: val("learn-" + idx + "-overviewLine"),
+            whatItDoes: val("learn-" + idx + "-whatItDoes"),
+            whyItMatters: val("learn-" + idx + "-whyItMatters"),
+            runsHere: parseLines(val("learn-" + idx + "-runsHere")),
+            passCriteria: val("learn-" + idx + "-passCriteria"),
+            failCriteria: val("learn-" + idx + "-failCriteria"),
+            testTypes: parsePairLines(val("learn-" + idx + "-testTypes")),
+            deploySubSteps: parsePairLines(val("learn-" + idx + "-deploySubSteps"))
+          };
+        });
+      }
+
+      function collectQuizQuestions() {
+        return (state.quizQuestions || []).map(function (q, idx) {
+          var options = (q.options || []).map(function (opt, oi) {
+            return {
+              id: (document.getElementById("quiz-" + idx + "-opt-" + oi + "-id") || {}).value || opt.id,
+              label: val("quiz-" + idx + "-opt-" + oi + "-label")
+            };
+          });
+          return {
+            id: val("quiz-" + idx + "-id") || q.id,
+            order: idx,
+            stageId: val("quiz-" + idx + "-stageId"),
+            prompt: val("quiz-" + idx + "-prompt"),
+            options: options,
+            correctOptionId: val("quiz-" + idx + "-correctOptionId"),
+            feedbackCorrect: val("quiz-" + idx + "-feedbackCorrect"),
+            feedbackIncorrect: val("quiz-" + idx + "-feedbackIncorrect")
+          };
+        });
+      }
+
+      function collectPayload() {
+        return {
+          contentKey: state.contentKey || "default",
+          overview: {
+            title: val("overview-title"),
+            intro: val("overview-intro"),
+            startLabel: val("overview-startLabel")
+          },
+          settings: {
+            quizPassCount: parseInt(val("setting-quizPassCount"), 10) || 6,
+            quizTotalCount: (state.quizQuestions || []).length,
+            recommendedLabNote: val("setting-recommendedLabNote"),
+            recommendedLabHref: val("setting-recommendedLabHref"),
+            orderInstructions: val("setting-orderInstructions"),
+            orderHintIncorrect: val("setting-orderHintIncorrect"),
+            orderSuccessMessage: val("setting-orderSuccessMessage"),
+            runIntro: val("setting-runIntro")
+          },
+          learnCards: collectLearnCards(),
+          quizQuestions: collectQuizQuestions(),
+          stageOrder: state.stageOrder || []
+        };
+      }
+
+      function loadContent() {
+        loadingEl.hidden = false;
+        formEl.hidden = true;
+        showError("");
+        fetch(contentUrl, { credentials: "same-origin" })
+          .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+          .then(function (res) {
+            loadingEl.hidden = true;
+            if (!res.ok) {
+              showError((res.body && res.body.error) || "Could not load content.");
+              return;
+            }
+            populateForm(res.body);
+            formEl.hidden = false;
+          })
+          .catch(function () {
+            loadingEl.hidden = true;
+            showError("Could not load content.");
+          });
+      }
+
+      formEl.addEventListener("submit", function (e) {
+        e.preventDefault();
+        saveBtn.disabled = true;
+        showError("");
+        fetch(contentUrl, {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(collectPayload())
+        })
+          .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+          .then(function (res) {
+            saveBtn.disabled = false;
+            if (!res.ok) {
+              showError((res.body && res.body.error) || "Save failed.");
+              return;
+            }
+            populateForm(res.body);
+            showSuccess();
+          })
+          .catch(function () {
+            saveBtn.disabled = false;
+            showError("Save failed.");
+          });
+      });
+
+      loadContent();
+    })();
+    </script>
+  </body>
+</html>
