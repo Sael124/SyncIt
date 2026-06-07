@@ -387,7 +387,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/modules/devops-intro/sections/devops-overview/practice-check" \
             -H "Content-Type: application/json" -d '{"answers":[]}')" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/health/db")" = "200"
-          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert d.get("collectionCount")==9, d; c=(d.get("collections") or {}); assert c.get("users")=="core_users", d; assert c.get("modules")=="lms_modules", d; assert c.get("quizzes")=="lms_quizzes", d; assert c.get("roles")=="access_roles", d; assert c.get("history")=="lms_history", d'
+          curl -fsS "${BASE}/api/health/db" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("mongodb")=="reachable", d; assert d.get("collectionCount")==10, d; c=(d.get("collections") or {}); assert c.get("users")=="core_users", d; assert c.get("modules")=="lms_modules", d; assert c.get("quizzes")=="lms_quizzes", d; assert c.get("roles")=="access_roles", d; assert c.get("history")=="lms_history", d; assert c.get("cicd_simulation")=="lms_cicd_simulation", d'
           # Learner pages redirect when unauthenticated; quiz APIs return JSON 401.
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/learn/devops-intro")" = "302"
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/quiz-results")" = "302"
