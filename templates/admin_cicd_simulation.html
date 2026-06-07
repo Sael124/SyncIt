@@ -12,20 +12,21 @@
     <div class="syncit-admin-shell syncit-admin-shell--hub">
       <section class="syncit-student-section">
         {% set workspace_eyebrow = 'Admin workspace' %}
-        {% set workspace_title = 'Pipeline Simulation' %}
-        {% set workspace_tagline = 'Preview the student CI/CD lab — trigger a simulated pipeline and watch each stage run in real time.' %}
+        {% set workspace_title = 'Pipeline Simulation — Student preview' %}
+        {% set workspace_tagline = 'See exactly what learners experience. To change cards, quiz questions, or settings, switch to Edit content.' %}
         {% set workspace_back_href = url_for('dashboard_admin') %}
         {% set workspace_back_label = 'Back to dashboard' %}
         {% include 'partials/workspace_header.html' %}
       </section>
 
-      {% include 'partials/cicd_simulation_panel.html' %}
+      {% set cicd_admin_tab = 'preview' %}
+      {% include 'partials/admin_cicd_workspace_tabs.html' %}
 
-      <p style="margin-top: 1rem;">
-        <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ url_for('admin_cicd_simulation_content_page') }}">
-          Edit simulation content (Learn, Quiz, settings)
-        </a>
+      <p class="syncit-admin-cicd-callout" role="note">
+        This page mirrors the student lab. Admins unlock all phases here for testing only — learners still follow Learn → Quiz → Order → Run.
       </p>
+
+      {% include 'partials/cicd_simulation_panel.html' %}
     </div>
     {% include 'partials/theme_foot.html' %}
   </body>

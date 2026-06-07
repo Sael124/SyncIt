@@ -196,6 +196,19 @@ class CicdSimulationAdminPageQaTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)
         self.assertIn("CI/CD Simulation Content", html)
+        self.assertIn("Edit content", html)
+        self.assertIn("Student preview", html)
+        self.assertIn("cicd-content-form", html)
+
+    def test_admin_preview_page_has_workspace_tabs(self):
+        self._seed_admin()
+        resp = self.client.get("/admin/cicd-simulation")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Student preview", html)
+        self.assertIn('href="/admin/cicd-simulation/content"', html)
+        self.assertIn("syncit-admin-body", html)
+        self.assertNotIn("cicd-content-form", html)
 
     def test_admin_can_get_and_put_content(self):
         self._seed_admin()

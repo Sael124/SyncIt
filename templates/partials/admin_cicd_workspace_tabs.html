@@ -1,0 +1,17 @@
+{% set cicd_admin_tab = cicd_admin_tab | default('content') %}
+<nav class="syncit-admin-cicd-workspace syncit-sim-phase-nav" aria-label="CI/CD admin workspace">
+  <a
+    class="syncit-sim-phase-tab{% if cicd_admin_tab == 'content' %} is-active{% endif %}"
+    href="{{ url_for('admin_cicd_simulation_content_page') }}"
+    {% if cicd_admin_tab == 'content' %}aria-current="page"{% endif %}
+  >
+    Edit content
+  </a>
+  <a
+    class="syncit-sim-phase-tab{% if cicd_admin_tab == 'preview' %} is-active{% endif %}"
+    href="{{ url_for('admin_cicd_simulation_page') }}"
+    {% if cicd_admin_tab == 'preview' %}aria-current="page"{% endif %}
+  >
+    Student preview
+  </a>
+</nav>

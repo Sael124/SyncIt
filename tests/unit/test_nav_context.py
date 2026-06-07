@@ -60,7 +60,7 @@ class NavContextTests(unittest.TestCase):
             "admin_modules",
         )
         self.assertEqual(
-            resolve_active_nav("admin_cicd_simulation_page", role_key="admin"),
+            resolve_active_nav("admin_cicd_simulation_content_page", role_key="admin"),
             "admin_cicd_simulation",
         )
 

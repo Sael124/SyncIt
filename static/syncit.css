@@ -8538,6 +8538,22 @@ body.syncit.syncit-depth-ui .syncit-app-nav-link:focus-visible {
   font-weight: 600;
   cursor: pointer;
   transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+  text-decoration: none;
+}
+
+.syncit-admin-cicd-workspace {
+  margin: 0 0 1rem;
+}
+
+.syncit-admin-cicd-callout {
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--syncit-border);
+  background: color-mix(in srgb, var(--syncit-accent) 8%, var(--syncit-surface));
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--syncit-text-muted);
 }
 
 .syncit-sim-phase-tab.is-active {
