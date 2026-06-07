@@ -19,7 +19,6 @@ from app_core.db_schema import (
     LMS_QUESTIONS_COLLECTION,
     LMS_QUIZZES_COLLECTION,
     LMS_HISTORY_COLLECTION,
-    LMS_CICD_SIMULATION_COLLECTION,
     AUDIT_LOGS_COLLECTION,
     LEARNING_MODULES_COLLECTION,
     LEARNING_PROGRESS_COLLECTION,
@@ -249,10 +248,6 @@ class MongoConnectionManager:
     def get_learning_history_collection(self) -> Any:
         client = self.connect()
         return client[self.db_name][LEARNING_HISTORY_COLLECTION]
-
-    def get_cicd_simulation_collection(self) -> Any:
-        client = self.connect()
-        return client[self.db_name][LMS_CICD_SIMULATION_COLLECTION]
 
     def check_connection(self) -> bool:
         try:

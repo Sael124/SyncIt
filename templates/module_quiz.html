@@ -83,8 +83,6 @@
         var quizError = document.getElementById("quiz-error");
         var quizFeedback = document.getElementById("quiz-feedback");
         var quizStatus = document.getElementById("quiz-status");
-        var quizSubmitBtn = document.getElementById("quiz-submit-btn");
-        var quizSubmitting = false;
         var sectionList = document.getElementById("module-section-list");
         var prevBtn = document.getElementById("module-prev-btn");
         var nextBtn = document.getElementById("module-next-btn");
@@ -183,22 +181,12 @@
 
         document.getElementById("quiz-form").addEventListener("submit", function (ev) {
           ev.preventDefault();
-          if (quizSubmitting) {
-            return;
-          }
           setError("");
           var sid = sectionIdAt(current);
           var answers = collectAnswers();
           if (!answers.length) {
             setError("Select an answer before submitting.");
             return;
-          }
-          quizSubmitting = true;
-          if (quizSubmitBtn) {
-            quizSubmitBtn.disabled = true;
-          }
-          if (quizStatus) {
-            quizStatus.textContent = "Submitting quiz…";
           }
           fetch(answersUrl, {
             method: "POST",
@@ -217,34 +205,28 @@
               var graded = summary.graded != null ? summary.graded : results.length;
               var correct = summary.correct != null ? summary.correct : 0;
               if (graded > 0 && correct === graded) {
-                quizPassed[current] = true;
-                fetch(moduleDetailsUrl, { credentials: "same-origin" })
-                  .then(parseJsonResponse)
-                  .then(function (r) {
-                    if (r.ok) {
-                      applyProgress(r.body);
-                    }
-                    refreshQuiz();
-                    quizStatus.textContent = "Quiz passed! You can continue.";
-                  })
-                  .catch(function () {
-                    refreshQuiz();
-                    quizStatus.textContent = "Quiz passed! You can continue.";
-                  });
+                fetch(progressSaveUrl, {
+                  method: "POST",
+                  credentials: "same-origin",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    moduleId: moduleIdStr,
+                    sectionId: sid,
+                    sectionCompleted: true,
+                  }),
+                }).then(function () {
+                  return fetch(moduleDetailsUrl, { credentials: "same-origin" }).then(parseJsonResponse);
+                }).then(function (r) {
+                  if (r.ok) applyProgress(r.body);
+                  quizPassed[current] = true;
+                  refreshQuiz();
+                  quizStatus.textContent = "Quiz passed! You can continue.";
+                });
               } else {
                 setError("Answer all questions correctly to pass this lesson quiz.");
               }
             })
-            .catch(function () { setError("Network error."); })
-            .finally(function () {
-              quizSubmitting = false;
-              if (quizSubmitBtn) {
-                quizSubmitBtn.disabled = false;
-              }
-              if (quizStatus && quizStatus.textContent === "Submitting quiz…") {
-                quizStatus.textContent = "";
-              }
-            });
+            .catch(function () { setError("Network error."); });
         });
 
         nextBtn.addEventListener("click", function () { if (current < total - 1) { current++; refreshQuiz(); } });
