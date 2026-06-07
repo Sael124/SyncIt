@@ -6,10 +6,7 @@ from bson import ObjectId
 from bson.errors import InvalidId
 
 from app_core.learning.modules_service import get_published_module
-from app_core.learning.progress_service import (
-    mark_student_section_completed,
-    upsert_student_section_progress,
-)
+from app_core.learning.progress_service import upsert_student_section_progress
 from app_core.learning.questions_defaults import seed_builtin_questions_if_empty
 
 logger = logging.getLogger(__name__)
@@ -628,25 +625,6 @@ def evaluate_submission(
                             )
             except Exception:
                 logger.exception("evaluate_submission learning_progress quiz snapshot failed")
-
-        if (
-            graded_n > 0
-            and correct_count == graded_n
-            and section_filter
-            and progress_collection is not None
-            and user_id is not None
-            and modules_collection is not None
-        ):
-            try:
-                mark_student_section_completed(
-                    progress_collection,
-                    modules_collection,
-                    user_id=user_id,
-                    module_id=mid,
-                    section_id=section_filter,
-                )
-            except Exception:
-                logger.exception("evaluate_submission mark section completed failed")
 
     data: Dict[str, Any] = {
         "moduleId": mid,

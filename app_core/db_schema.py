@@ -18,7 +18,6 @@ LMS_QUESTIONS_COLLECTION = "lms_questions"
 LMS_PROGRESS_COLLECTION = "lms_progress"
 LMS_QUIZZES_COLLECTION = "lms_quizzes"
 LMS_HISTORY_COLLECTION = "lms_history"
-LMS_CICD_SIMULATION_COLLECTION = "lms_cicd_simulation"
 
 # Backward-compatible aliases used across the codebase/tests.
 USERS_COLLECTION = CORE_USERS_COLLECTION
@@ -85,7 +84,6 @@ DB_GROUPS: Dict[str, Dict[str, Any]] = {
             "progress": LMS_PROGRESS_COLLECTION,
             "quizzes": LMS_QUIZZES_COLLECTION,
             "history": LMS_HISTORY_COLLECTION,
-            "cicd_simulation": LMS_CICD_SIMULATION_COLLECTION,
         },
     },
 }

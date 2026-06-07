@@ -29,69 +29,25 @@ def _login_student(client, coll: FakeUsersCollection, email: str = "quizstu@exam
     return coll.find_one({"email": email}) or {}
 
 
-def _seed_isolated_quiz_module(modules: FakeLearningModulesCollection) -> str:
-    module_id = "quiz-api-isolated"
-    if not any(m.get("moduleId") == module_id for m in modules._docs):
-        modules._docs.append(
-            {
-                "moduleId": module_id,
-                "title": "Quiz API Isolated",
-                "description": "Single-question module for API tests.",
-                "status": "active",
-                "order": 99,
-                "isPublished": True,
-                "sections": [
-                    {
-                        "sectionId": "only-lesson",
-                        "title": "Only lesson",
-                        "content": "Test content.",
-                        "order": 0,
-                    }
-                ],
-            }
-        )
-    return module_id
-
-
-def _seed_devops_question(
-    qcoll: FakeLearningQuestionsCollection,
-    *,
-    module_id: str = "devops-intro",
-    section_id: str = "",
-) -> str:
+def _seed_devops_question(qcoll: FakeLearningQuestionsCollection) -> str:
     oid = ObjectId()
-    row = {
-        "_id": oid,
-        "moduleId": module_id,
-        "order": 0,
-        "prompt": "Sample?",
-        "type": "single_choice",
-        "options": [
-            {"id": "w", "label": "Wrong"},
-            {"id": "r", "label": "Right"},
-        ],
-        "correctOptionId": "r",
-        "feedbackCorrect": "Nice.",
-        "feedbackIncorrect": "Try again.",
-        "questionRole": "quiz",
-    }
-    if section_id:
-        row["sectionId"] = section_id
-    qcoll._docs.append(row)
-    return str(oid)
-
-
-def _seed_isolated_question(
-    qcoll: FakeLearningQuestionsCollection,
-    modules: FakeLearningModulesCollection,
-) -> tuple[str, str]:
-    module_id = _seed_isolated_quiz_module(modules)
-    qid = _seed_devops_question(
-        qcoll,
-        module_id=module_id,
-        section_id="only-lesson",
+    qcoll._docs.append(
+        {
+            "_id": oid,
+            "moduleId": "devops-intro",
+            "order": 0,
+            "prompt": "Sample?",
+            "type": "single_choice",
+            "options": [
+                {"id": "w", "label": "Wrong"},
+                {"id": "r", "label": "Right"},
+            ],
+            "correctOptionId": "r",
+            "feedbackCorrect": "Nice.",
+            "feedbackIncorrect": "Try again.",
+        }
     )
-    return module_id, qid
+    return str(oid)
 
 
 class LearningQuestionsApiTests(unittest.TestCase):
@@ -148,11 +104,11 @@ class LearningQuestionsApiTests(unittest.TestCase):
 
     def test_fetch_questions_omits_correct_answer(self):
         _login_student(self.client, self.users)
-        module_id, qid = _seed_isolated_question(self.questions, self.modules)
-        res = self.client.get(f"/api/student/modules/{module_id}/questions")
+        qid = _seed_devops_question(self.questions)
+        res = self.client.get("/api/student/modules/devops-intro/questions")
         self.assertEqual(res.status_code, 200)
         body = res.get_json()
-        self.assertEqual(body.get("moduleId"), module_id)
+        self.assertEqual(body.get("moduleId"), "devops-intro")
         qs: List[dict] = body.get("questions") or []
         self.assertEqual(len(qs), 1)
         self.assertEqual(qs[0].get("id"), qid)
@@ -163,41 +119,35 @@ class LearningQuestionsApiTests(unittest.TestCase):
         ids = {o["id"] for o in opts}
         self.assertEqual(ids, {"w", "r"})
 
-    def _unlock_lessons(self, email: str = "quizstu@example.com", module_id: str = "devops-intro") -> None:
+    def _unlock_lessons(self, email: str = "quizstu@example.com") -> None:
         user = self.users.find_one({"email": email}) or {}
         complete_all_module_lessons(
             progress_collection=self.progress,
             modules_collection=self.modules,
             user_id=user.get("_id"),
-            module_id=module_id,
         )
 
-    def _unlock_full_phases(
-        self,
-        email: str = "quizstu@example.com",
-        module_id: str = "devops-intro",
-    ) -> None:
+    def _unlock_full_phases(self, email: str = "quizstu@example.com") -> None:
         user = self.users.find_one({"email": email}) or {}
         unlock_module_quiz_phases(
             progress_collection=self.progress,
             modules_collection=self.modules,
             questions_collection=self.questions,
             user_id=user.get("_id"),
-            module_id=module_id,
         )
 
     def test_submit_answers_returns_feedback_and_persists_attempts(self):
         _login_student(self.client, self.users)
-        module_id, qid = _seed_isolated_question(self.questions, self.modules)
-        self._unlock_lessons(module_id=module_id)
+        qid = _seed_devops_question(self.questions)
+        self._unlock_lessons()
 
         res = self.client.post(
-            f"/api/student/modules/{module_id}/answers",
+            "/api/student/modules/devops-intro/answers",
             json={"answers": [{"questionId": qid, "selectedOptionId": "r"}]},
         )
         self.assertEqual(res.status_code, 200)
         body = res.get_json()
-        self.assertEqual(body.get("moduleId"), module_id)
+        self.assertEqual(body.get("moduleId"), "devops-intro")
         self.assertIn("submissionId", body)
         summary = body.get("summary") or {}
         self.assertEqual(summary.get("correct"), 1)
@@ -214,16 +164,16 @@ class LearningQuestionsApiTests(unittest.TestCase):
         att = self.attempts._docs[0]
         self.assertTrue(att.get("correct"))
         self.assertEqual(att.get("selectedOptionId"), "r")
-        self.assertEqual(att.get("moduleId"), module_id)
+        self.assertEqual(att.get("moduleId"), "devops-intro")
         self.assertEqual(att.get("userEmail"), "quizstu@example.com")
         
     def test_submit_wrong_answer_feedback_includes_suggestion(self):
         _login_student(self.client, self.users)
-        module_id, qid = _seed_isolated_question(self.questions, self.modules)
-        self._unlock_lessons(module_id=module_id)
+        qid = _seed_devops_question(self.questions)
+        self._unlock_lessons()
 
         res = self.client.post(
-            f"/api/student/modules/{module_id}/answers",
+            "/api/student/modules/devops-intro/answers",
             json={"answers": [{"questionId": qid, "selectedOptionId": "w"}]},
         )
 
@@ -238,10 +188,10 @@ class LearningQuestionsApiTests(unittest.TestCase):
 
     def test_submit_rejects_empty_answers(self):
         _login_student(self.client, self.users)
-        module_id, _qid = _seed_isolated_question(self.questions, self.modules)
-        self._unlock_lessons(module_id=module_id)
+        _seed_devops_question(self.questions)
+        self._unlock_lessons()
         res = self.client.post(
-            f"/api/student/modules/{module_id}/answers",
+            "/api/student/modules/devops-intro/answers",
             json={"answers": []},
         )
         self.assertEqual(res.status_code, 400)
@@ -249,11 +199,11 @@ class LearningQuestionsApiTests(unittest.TestCase):
 
     def test_submit_unknown_question_id(self):
         _login_student(self.client, self.users)
-        module_id, _qid = _seed_isolated_question(self.questions, self.modules)
-        self._unlock_lessons(module_id=module_id)
+        _seed_devops_question(self.questions)
+        self._unlock_lessons()
         bad_id = str(ObjectId())
         res = self.client.post(
-            f"/api/student/modules/{module_id}/answers",
+            "/api/student/modules/devops-intro/answers",
             json={"answers": [{"questionId": bad_id, "selectedOptionId": "r"}]},
         )
         self.assertEqual(res.status_code, 200)
@@ -263,26 +213,26 @@ class LearningQuestionsApiTests(unittest.TestCase):
 
     def test_submit_answers_creates_learning_progress_for_quiz_first_path(self):
         _login_student(self.client, self.users)
-        module_id, qid = _seed_isolated_question(self.questions, self.modules)
+        qid = _seed_devops_question(self.questions)
         self.assertEqual(len(self.progress.docs), 0)
 
         res = self.client.post(
-            f"/api/student/modules/{module_id}/answers",
+            "/api/student/modules/devops-intro/answers",
             json={"answers": [{"questionId": qid, "selectedOptionId": "r"}]},
         )
         self.assertEqual(res.status_code, 403)
 
-        self._unlock_lessons(module_id=module_id)
+        self._unlock_lessons()
         self.assertEqual(len(self.progress.docs), 1)
 
         res = self.client.post(
-            f"/api/student/modules/{module_id}/answers",
+            "/api/student/modules/devops-intro/answers",
             json={"answers": [{"questionId": qid, "selectedOptionId": "r"}]},
         )
         self.assertEqual(res.status_code, 200)
         self.assertEqual(len(self.progress.docs), 1)
         row = self.progress.docs[0]
-        self.assertEqual(row.get("moduleId"), module_id)
+        self.assertEqual(row.get("moduleId"), "devops-intro")
         self.assertEqual(row.get("lastQuizScorePercent"), 100)
         self.assertIsNotNone(row.get("lastQuizSubmittedAt"))
 
@@ -292,14 +242,14 @@ class LearningQuestionsApiTests(unittest.TestCase):
 
     def test_get_quiz_results_list_and_detail(self):
         _login_student(self.client, self.users)
-        module_id, qid = _seed_isolated_question(self.questions, self.modules)
-        self._unlock_lessons(module_id=module_id)
+        qid = _seed_devops_question(self.questions)
+        self._unlock_lessons()
         list_empty = self.client.get("/api/student/quiz-results")
         self.assertEqual(list_empty.status_code, 200)
         self.assertEqual((list_empty.get_json() or {}).get("results"), [])
 
         sub = self.client.post(
-            f"/api/student/modules/{module_id}/answers",
+            "/api/student/modules/devops-intro/answers",
             json={"answers": [{"questionId": qid, "selectedOptionId": "r"}]},
         )
         self.assertEqual(sub.status_code, 200)
@@ -312,10 +262,10 @@ class LearningQuestionsApiTests(unittest.TestCase):
         results = body.get("results") or []
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].get("submissionId"), sid)
-        self.assertEqual(results[0].get("moduleId"), module_id)
+        self.assertEqual(results[0].get("moduleId"), "devops-intro")
         self.assertEqual(results[0].get("scorePercent"), 100)
 
-        filtered = self.client.get(f"/api/student/quiz-results?module_id={module_id}")
+        filtered = self.client.get("/api/student/quiz-results?module_id=devops-intro")
         self.assertEqual(len((filtered.get_json() or {}).get("results") or []), 1)
         other_mod = self.client.get("/api/student/quiz-results?module_id=other-module")
         self.assertEqual((other_mod.get_json() or {}).get("results"), [])

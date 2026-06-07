@@ -1,202 +1,81 @@
-      <section class="syncit-workspace-panel syncit-student-section syncit-sim-workspace" aria-label="CI/CD simulation workspace">
-        <p class="syncit-sim-lab-note" id="sim-lab-note" hidden></p>
-
-        <nav class="syncit-sim-phase-nav" id="sim-phase-nav" aria-label="Simulation phases" role="tablist">
-          <button type="button" role="tab" class="syncit-sim-phase-tab is-active" data-phase="learn" id="sim-phase-tab-learn" aria-selected="true">Learn</button>
-          <button type="button" role="tab" class="syncit-sim-phase-tab" data-phase="quiz" id="sim-phase-tab-quiz" aria-selected="false">Quiz</button>
-          <button type="button" role="tab" class="syncit-sim-phase-tab" data-phase="order" id="sim-phase-tab-order" aria-selected="false">Order</button>
-          <button type="button" role="tab" class="syncit-sim-phase-tab" data-phase="run" id="sim-phase-tab-run" aria-selected="false">Run</button>
-        </nav>
-
-        <!-- Learn phase -->
-        <div class="syncit-sim-phase-panel" id="sim-phase-learn" data-phase-panel="learn">
-          <header class="syncit-sim-phase-head">
-            <h2 class="syncit-student-section-title" id="sim-learn-title">Pipeline stages at a glance</h2>
-            <p class="syncit-sim-phase-lead" id="sim-learn-intro"></p>
-          </header>
-
-          <div id="sim-learn-overview" class="syncit-sim-learn-overview" aria-label="Stage overview cards"></div>
-
-          <div id="sim-learn-detail" class="syncit-sim-learn-detail" hidden>
-            <p class="syncit-student-progress-label" id="sim-learn-progress" aria-live="polite">Stage 1 of 5</p>
-            <article class="syncit-lesson-page-card syncit-sim-learn-card" id="sim-learn-card"></article>
-            <div class="syncit-sim-learn-nav">
-              <button type="button" class="syncit-admin-btn-secondary" id="sim-learn-back-topics" hidden>Back to topics</button>
-              <button type="button" class="syncit-admin-btn-secondary" id="sim-learn-prev">Previous</button>
-              <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="sim-learn-next">Next</button>
-            </div>
+      <section class="syncit-workspace-panel syncit-student-section" aria-label="Simulation controls">
+        <div class="syncit-sim-controls">
+          <div class="syncit-sim-control-group">
+            <label class="syncit-sim-label" for="sim-speed">Speed</label>
+            <select id="sim-speed" class="syncit-sim-select">
+              <option value="0.4">Fast (0.4×)</option>
+              <option value="0.7" selected>Normal (0.7×)</option>
+              <option value="1.0">Slow (1×)</option>
+            </select>
           </div>
-
-          <div class="syncit-sim-learn-actions">
-            <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="sim-learn-start">Start learning</button>
-            <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="sim-learn-continue-quiz" hidden>Continue to quiz</button>
+          <div class="syncit-sim-control-group">
+            <label class="syncit-sim-label" for="sim-fail">Inject failure at</label>
+            <select id="sim-fail" class="syncit-sim-select">
+              <option value="">None — all stages pass</option>
+            </select>
           </div>
+          <button type="button" class="syncit-register-submit syncit-admin-btn-inline syncit-sim-run-btn" id="sim-run-btn">
+            <svg class="syncit-sim-run-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg>
+            Run Pipeline
+          </button>
         </div>
+      </section>
 
-        <!-- Quiz phase -->
-        <div class="syncit-sim-phase-panel" id="sim-phase-quiz" data-phase-panel="quiz" hidden>
-          <header class="syncit-sim-phase-head syncit-sim-quiz-head">
-            <h2 class="syncit-student-section-title">Pipeline knowledge check</h2>
-            <div class="syncit-sim-quiz-head-row">
-              <p class="syncit-student-progress-label" id="sim-quiz-progress" aria-live="polite">Question 1 of 8</p>
-              <button type="button" class="syncit-admin-btn-secondary syncit-admin-btn-inline" id="sim-quiz-view-last" hidden>View last attempt</button>
-            </div>
-          </header>
+      <section class="syncit-workspace-panel syncit-student-section syncit-sim-pipeline-section" aria-label="Pipeline stages">
+        <header class="syncit-sim-pipeline-flow-head">
+          <h2 class="syncit-student-section-title">Pipeline flow</h2>
+          <p class="syncit-sim-pipeline-flow-lead">
+            Each stage runs in order — from checking out code to deploying production.
+            Run the pipeline below to watch status update in real time.
+          </p>
+          <p class="syncit-sim-pipeline-count" id="sim-pipeline-count" aria-live="polite"></p>
+        </header>
+        <div class="syncit-sim-flow-overview" id="sim-flow-overview" aria-label="Pipeline stage overview" hidden></div>
+        <div class="syncit-sim-pipeline" id="sim-pipeline" aria-label="Pipeline stages in order"></div>
+        <details class="syncit-sim-guide">
+          <summary>How to read the pipeline</summary>
+          <ol class="syncit-sim-guide-list">
+            <li><strong>Overview bar</strong> — all stages left-to-right in execution order.</li>
+            <li><strong>Stage cards</strong> — name, description, and live status (Pending → Running → Passed/Failed).</li>
+            <li><strong>Connectors</strong> — arrows between cards show which step comes next.</li>
+            <li><strong>Run Pipeline</strong> — starts the simulation; the current stage highlights as logs stream below.</li>
+          </ol>
+        </details>
+      </section>
 
-          <div class="syncit-module-quiz-form" id="sim-quiz-wrap">
-            <div id="sim-quiz-questions">
-              <div class="syncit-module-quiz-list" id="sim-quiz-list"></div>
-              <p class="syncit-module-quiz-error" id="sim-quiz-error" hidden role="alert"></p>
-              <div class="syncit-module-quiz-actions syncit-sim-quiz-actions">
-                <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="sim-quiz-next">Next question</button>
-                <button type="button" class="syncit-register-submit syncit-admin-btn-inline" id="sim-quiz-submit" hidden>Submit quiz</button>
-              </div>
-            </div>
-            <div id="sim-quiz-results" class="syncit-sim-quiz-results" hidden aria-live="polite"></div>
-          </div>
-        </div>
+      <section class="syncit-workspace-panel syncit-student-section syncit-sim-log-section" aria-label="Pipeline logs">
+        <h2 class="syncit-student-section-title">Live logs</h2>
+        <pre class="syncit-sim-log" id="sim-log" aria-live="polite"></pre>
+      </section>
 
-        <!-- Order phase -->
-        <div class="syncit-sim-phase-panel" id="sim-phase-order" data-phase-panel="order" hidden>
-          <header class="syncit-sim-phase-head">
-            <h2 class="syncit-student-section-title">Order the pipeline stages</h2>
-            <p class="syncit-sim-phase-lead" id="sim-order-instructions"></p>
-          </header>
+      <section class="syncit-workspace-panel syncit-student-section syncit-sim-summary-section" id="sim-summary-section" hidden>
+        <h2 class="syncit-student-section-title">Pipeline Summary</h2>
+        <div class="syncit-sim-summary" id="sim-summary"></div>
+      </section>
 
-          <div class="syncit-sim-order-workflow" id="sim-order-workflow">
-            <ul class="syncit-sim-order-board" id="sim-order-board" aria-label="Reorderable pipeline stages"></ul>
-          </div>
-          <div id="sim-order-result" class="syncit-sim-order-result" hidden aria-live="polite"></div>
-          <div class="syncit-sim-order-actions">
-            <button type="button" class="syncit-admin-btn-secondary syncit-admin-btn-inline" id="sim-order-try-again" hidden>Try order again</button>
-            <button type="button" class="syncit-admin-btn-secondary" id="sim-order-continue-run" hidden>Continue to run</button>
-          </div>
-        </div>
-
-        <!-- Run phase -->
-        <div class="syncit-sim-phase-panel" id="sim-phase-run" data-phase-panel="run" hidden>
-          <div class="syncit-sim-run-locked" id="sim-run-locked" hidden>
-            <p class="syncit-sim-phase-lead">Complete the learning, quiz, and ordering exercises to unlock the live pipeline simulation.</p>
-          </div>
-
-          <div id="sim-run-unlocked">
-            <header class="syncit-sim-phase-head">
-              <h2 class="syncit-student-section-title">Run the pipeline</h2>
-              <p class="syncit-sim-phase-lead" id="sim-run-intro"></p>
-            </header>
-
-            <div class="syncit-sim-controls">
-              <div class="syncit-sim-control-group">
-                <label class="syncit-sim-label" for="sim-speed">Speed</label>
-                <select id="sim-speed" class="syncit-sim-select">
-                  <option value="0.4">Fast (0.4×)</option>
-                  <option value="0.7" selected>Normal (0.7×)</option>
-                  <option value="1.0">Slow (1×)</option>
-                </select>
-              </div>
-              <div class="syncit-sim-control-group">
-                <label class="syncit-sim-label" for="sim-fail">Inject failure at</label>
-                <select id="sim-fail" class="syncit-sim-select">
-                  <option value="">None — all stages pass</option>
-                </select>
-              </div>
-              <button type="button" class="syncit-register-submit syncit-admin-btn-inline syncit-sim-run-btn" id="sim-run-btn">
-                <svg class="syncit-sim-run-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg>
-                Run Pipeline
-              </button>
-            </div>
-
-            <section class="syncit-sim-pipeline-section" aria-label="Pipeline stepper">
-              <div class="syncit-sim-run-workflow" id="sim-pipeline">
-                <ul class="syncit-sim-run-board" id="sim-stepper" aria-label="Pipeline stages in order"></ul>
-              </div>
-            </section>
-
-            <section class="syncit-sim-log-section" aria-label="Pipeline logs">
-              <h3 class="syncit-student-section-title">Live logs</h3>
-              <pre class="syncit-sim-log" id="sim-log" aria-live="polite"></pre>
-            </section>
-
-            <section class="syncit-sim-summary-section" id="sim-summary-section" hidden>
-              <h3 class="syncit-student-section-title">Pipeline Summary</h3>
-              <div class="syncit-sim-summary" id="sim-summary"></div>
-            </section>
-
-            <section class="syncit-sim-feedback-section" id="sim-feedback-section" hidden>
-              <h3 class="syncit-student-section-title">What happened &amp; how to investigate</h3>
-              <div class="syncit-sim-feedback" id="sim-feedback"></div>
-            </section>
-          </div>
-        </div>
+      <section class="syncit-workspace-panel syncit-student-section syncit-sim-feedback-section" id="sim-feedback-section" hidden>
+        <h2 class="syncit-student-section-title">What happened & how to investigate</h2>
+        <div class="syncit-sim-feedback" id="sim-feedback"></div>
       </section>
 
     <script>
     (function () {
-      var contentUrl = {{ url_for("api_cicd_simulation_content") | tojson }};
-      var progressUrl = {{ url_for("api_cicd_simulation_progress_get") | tojson }};
-      var summaryUrl = {{ url_for("api_cicd_simulation_summary") | tojson }};
-      var runUrlBase = {{ url_for("api_cicd_simulation_run") | tojson }};
-      var progressPatchUrl = {{ url_for("api_cicd_simulation_progress_patch") | tojson }};
-      var quizSubmitUrl = {{ url_for("api_cicd_simulation_quiz_submit") | tojson }};
-      var orderCheckUrl = {{ url_for("api_cicd_simulation_order_check") | tojson }};
-
-      var isAdminPreview = document.body.classList.contains("syncit-admin-body");
-
-      var content = null;
-      var progress = {};
-      var pipelineStages = [];
-      var learnCards = [];
-      var quizQuestions = [];
-      var learnIndex = 0;
-      var quizIndex = 0;
-      var quizAnswers = {};
-      var quizLockedCorrect = {};
-      var lastQuizResults = null;
-      var QUIZ_FAIL_EMOJI = "📚";
-      var ORDER_FAIL_EMOJI = "📚";
-      var orderIds = [];
-      var orderCheckInFlight = false;
-      var evtSource = null;
-      var running = false;
-
-      var labNoteEl = document.getElementById("sim-lab-note");
-      var phaseNav = document.getElementById("sim-phase-nav");
-      var learnOverviewEl = document.getElementById("sim-learn-overview");
-      var learnDetailEl = document.getElementById("sim-learn-detail");
-      var learnCardEl = document.getElementById("sim-learn-card");
-      var learnProgressEl = document.getElementById("sim-learn-progress");
-      var learnTitleEl = document.getElementById("sim-learn-title");
-      var learnIntroEl = document.getElementById("sim-learn-intro");
-      var learnStartBtn = document.getElementById("sim-learn-start");
-      var learnBackTopicsBtn = document.getElementById("sim-learn-back-topics");
-      var learnPrevBtn = document.getElementById("sim-learn-prev");
-      var learnNextBtn = document.getElementById("sim-learn-next");
-      var learnContinueQuizBtn = document.getElementById("sim-learn-continue-quiz");
-      var quizListEl = document.getElementById("sim-quiz-list");
-      var quizProgressEl = document.getElementById("sim-quiz-progress");
-      var quizErrorEl = document.getElementById("sim-quiz-error");
-      var quizQuestionsEl = document.getElementById("sim-quiz-questions");
-      var quizResultsEl = document.getElementById("sim-quiz-results");
-      var quizNextBtn = document.getElementById("sim-quiz-next");
-      var quizSubmitBtn = document.getElementById("sim-quiz-submit");
-      var quizViewLastBtn = document.getElementById("sim-quiz-view-last");
-      var orderBoardEl = document.getElementById("sim-order-board");
-      var orderInstructionsEl = document.getElementById("sim-order-instructions");
-      var orderResultEl = document.getElementById("sim-order-result");
-      var orderTryAgainBtn = document.getElementById("sim-order-try-again");
-      var orderContinueRunBtn = document.getElementById("sim-order-continue-run");
-      var runLockedEl = document.getElementById("sim-run-locked");
-      var runUnlockedEl = document.getElementById("sim-run-unlocked");
-      var runIntroEl = document.getElementById("sim-run-intro");
       var runBtn = document.getElementById("sim-run-btn");
       var speedSel = document.getElementById("sim-speed");
       var failSel = document.getElementById("sim-fail");
-      var stepperEl = document.getElementById("sim-stepper");
+      var pipelineEl = document.getElementById("sim-pipeline");
       var logEl = document.getElementById("sim-log");
       var summarySection = document.getElementById("sim-summary-section");
       var summaryEl = document.getElementById("sim-summary");
       var feedbackSection = document.getElementById("sim-feedback-section");
       var feedbackEl = document.getElementById("sim-feedback");
+      var summaryUrl = {{ url_for("api_cicd_simulation_summary") | tojson }};
+      var runUrlBase = {{ url_for("api_cicd_simulation_run") | tojson }};
+      var pipelineCountEl = document.getElementById("sim-pipeline-count");
+      var flowOverviewEl = document.getElementById("sim-flow-overview");
+      var evtSource = null;
+      var running = false;
+      var cachedStages = [];
 
       var STATUS_ICONS = {
         pending: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>',
@@ -205,880 +84,134 @@
         failed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6"/><path d="m15 9-6 6"/></svg>'
       };
 
-      function fetchJson(url, opts) {
-        return fetch(url, Object.assign({ credentials: "same-origin" }, opts || {}))
-          .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); });
+      function updatePipelineCount(stages) {
+        if (!pipelineCountEl) return;
+        var count = (stages || []).length;
+        pipelineCountEl.textContent =
+          count + " stage" + (count === 1 ? "" : "s") + " · Checkout → Production";
       }
 
-      function patchProgress(payload) {
-        return fetchJson(progressPatchUrl, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        }).then(function (res) {
-          if (res.ok && res.body) progress = res.body;
-          return res;
-        });
-      }
-
-      function shuffle(arr) {
-        var a = arr.slice();
-        for (var i = a.length - 1; i > 0; i--) {
-          var j = Math.floor(Math.random() * (i + 1));
-          var t = a[i];
-          a[i] = a[j];
-          a[j] = t;
-        }
-        return a;
-      }
-
-      function cardByStageId(stageId) {
-        for (var i = 0; i < learnCards.length; i++) {
-          if (learnCards[i].stageId === stageId) return learnCards[i];
-        }
-        return null;
-      }
-
-      function stageName(stageId) {
-        var card = cardByStageId(stageId);
-        if (card && card.name) return card.name;
-        for (var i = 0; i < pipelineStages.length; i++) {
-          if (pipelineStages[i].id === stageId) return pipelineStages[i].name;
-        }
-        return stageId;
-      }
-
-      function renderLabNote() {
-        var settings = (content && content.settings) || {};
-        var note = (settings.recommendedLabNote || "").trim();
-        if (!note) {
-          labNoteEl.hidden = true;
+      function renderFlowOverview(stages) {
+        if (!flowOverviewEl) return;
+        flowOverviewEl.innerHTML = "";
+        if (!stages.length) {
+          flowOverviewEl.hidden = true;
           return;
         }
-        var href = (settings.recommendedLabHref || "").trim();
-        labNoteEl.hidden = false;
-        if (href) {
-          labNoteEl.innerHTML = note + ' <a href="' + href.replace(/"/g, "&quot;") + '">Open lab modules</a>';
-        } else {
-          labNoteEl.textContent = note;
-        }
-      }
-
-      function phaseUnlocked(phase) {
-        if (isAdminPreview) return true;
-        if (phase === "learn") return true;
-        if (phase === "quiz") return !!progress.learnComplete;
-        if (phase === "order") return !!progress.quizComplete;
-        if (phase === "run") return !!progress.runUnlocked;
-        return false;
-      }
-
-      function setPhase(phase) {
-        if (!phaseUnlocked(phase)) return;
-        phaseNav.querySelectorAll(".syncit-sim-phase-tab").forEach(function (tab) {
-          var active = tab.getAttribute("data-phase") === phase;
-          tab.classList.toggle("is-active", active);
-          tab.setAttribute("aria-selected", active ? "true" : "false");
-        });
-        document.querySelectorAll("[data-phase-panel]").forEach(function (panel) {
-          panel.hidden = panel.getAttribute("data-phase-panel") !== phase;
-        });
-      }
-
-      function updatePhaseTabs() {
-        phaseNav.querySelectorAll(".syncit-sim-phase-tab").forEach(function (tab) {
-          var phase = tab.getAttribute("data-phase");
-          var locked = !phaseUnlocked(phase);
-          tab.classList.toggle("is-locked", locked);
-          tab.disabled = locked;
-        });
-      }
-
-      function renderLearnOverview() {
-        learnOverviewEl.innerHTML = "";
-        learnCards.forEach(function (card, idx) {
-          var titleHtml = (idx + 1) + ". " + escapeHtml(card.name || "");
-          var lineHtml = escapeHtml(card.overviewLine || "");
-          if (progress.learnComplete) {
-            var btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "syncit-sim-learn-topic-btn syncit-lesson-page-card";
-            btn.setAttribute("data-learn-index", String(idx));
-            btn.innerHTML =
-              '<span class="syncit-sim-learn-topic-title">' + titleHtml + "</span>" +
-              '<span class="syncit-sim-learn-topic-line">' + lineHtml + "</span>";
-            btn.addEventListener("click", function () {
-              openLearnCard(idx);
-            });
-            learnOverviewEl.appendChild(btn);
-            return;
-          }
-          var mini = document.createElement("article");
-          mini.className = "syncit-lesson-page-card syncit-sim-learn-mini";
-          mini.innerHTML =
-            '<h3 class="syncit-sim-learn-mini-title">' + titleHtml + "</h3>" +
-            '<p class="syncit-sim-learn-mini-line">' + lineHtml + "</p>";
-          learnOverviewEl.appendChild(mini);
-        });
-      }
-
-      function openLearnCard(idx) {
-        learnIndex = Math.max(0, Math.min(idx, learnCards.length - 1));
-        showLearnMode(true);
-        renderLearnDetail();
-      }
-
-      function escapeHtml(text) {
-        var d = document.createElement("div");
-        d.textContent = text || "";
-        return d.innerHTML;
-      }
-
-      function renderListItems(items, labelKey) {
-        if (!items || !items.length) return "";
-        var html = "<ul class=\"syncit-sim-learn-list\">";
-        items.forEach(function (item) {
-          if (typeof item === "string") {
-            html += "<li>" + escapeHtml(item) + "</li>";
-          } else {
-            html += "<li><strong>" + escapeHtml(item.name || "") + "</strong>";
-            if (item.description) html += " — " + escapeHtml(item.description);
-            html += "</li>";
-          }
-        });
-        html += "</ul>";
-        return html;
-      }
-
-      function renderLearnDetail() {
-        var card = learnCards[learnIndex];
-        if (!card) return;
-        learnProgressEl.textContent = "Stage " + (learnIndex + 1) + " of " + learnCards.length;
-        learnPrevBtn.disabled = learnIndex <= 0;
-        learnNextBtn.textContent = (!progress.learnComplete && learnIndex >= learnCards.length - 1)
-          ? "Finish"
-          : "Next";
-
-        var html = "<h3 class=\"syncit-student-section-title\">" + escapeHtml(card.name || "") + "</h3>";
-        if (card.whatItDoes) {
-          html += "<section><h4>What it does</h4><p>" + escapeHtml(card.whatItDoes) + "</p></section>";
-        }
-        if (card.whyItMatters) {
-          html += "<section><h4>Why it matters</h4><p>" + escapeHtml(card.whyItMatters) + "</p></section>";
-        }
-        if (card.runsHere && card.runsHere.length) {
-          html += "<section><h4>Runs here</h4>" + renderListItems(card.runsHere) + "</section>";
-        }
-        if (card.passCriteria) {
-          html += "<section><h4>Pass criteria</h4><p>" + escapeHtml(card.passCriteria) + "</p></section>";
-        }
-        if (card.failCriteria) {
-          html += "<section><h4>Fail criteria</h4><p>" + escapeHtml(card.failCriteria) + "</p></section>";
-        }
-        if (card.testTypes && card.testTypes.length) {
-          html += "<section><h4>Test types</h4>" + renderListItems(card.testTypes) + "</section>";
-        }
-        if (card.deploySubSteps && card.deploySubSteps.length) {
-          html += "<section><h4>Deploy sub-steps</h4>" + renderListItems(card.deploySubSteps) + "</section>";
-        }
-        learnCardEl.innerHTML = html;
-      }
-
-      function showLearnMode(inDetail) {
-        learnOverviewEl.hidden = !!inDetail;
-        learnDetailEl.hidden = !inDetail;
-        learnStartBtn.hidden = inDetail || !!progress.learnComplete;
-        learnContinueQuizBtn.hidden = !progress.learnComplete;
-        learnBackTopicsBtn.hidden = !inDetail || !progress.learnComplete;
-      }
-
-      function onLearnStart() {
-        learnIndex = Math.min(progress.learnCardIndex || 0, learnCards.length - 1);
-        showLearnMode(true);
-        renderLearnDetail();
-      }
-
-      function onLearnNav(delta) {
-        var next = learnIndex + delta;
-        if (next < 0 || next >= learnCards.length) {
-          if (delta > 0 && next >= learnCards.length && !progress.learnComplete) {
-            patchProgress({ learnComplete: true, learnCardIndex: learnCards.length }).then(function () {
-              progress.learnComplete = true;
-              showLearnMode(false);
-              renderLearnOverview();
-              updatePhaseTabs();
-            });
-          }
-          return;
-        }
-        learnIndex = next;
-        renderLearnDetail();
-        patchProgress({ learnCardIndex: learnIndex + 1 });
-      }
-
-      function optionLabel(q, optId) {
-        if (!q || !optId) return optId || "—";
-        var opts = q.options || [];
-        for (var i = 0; i < opts.length; i++) {
-          if (String(opts[i].id) === String(optId)) return opts[i].label || optId;
-        }
-        return optId;
-      }
-
-      function findQuizQuestion(qid) {
-        for (var i = 0; i < quizQuestions.length; i++) {
-          if (String(quizQuestions[i].id) === String(qid)) return quizQuestions[i];
-        }
-        return null;
-      }
-
-      function isQuestionLocked(qid) {
-        return !!quizLockedCorrect[qid];
-      }
-
-      function countLockedCorrect() {
-        return Object.keys(quizLockedCorrect).length;
-      }
-
-      function renderQuizQuestion() {
-        var q = quizQuestions[quizIndex];
-        if (!q) return;
-        quizQuestionsEl.hidden = false;
-        quizResultsEl.hidden = true;
-        quizResultsEl.innerHTML = "";
-        var lockedCount = countLockedCorrect();
-        var progressText = "Question " + (quizIndex + 1) + " of " + quizQuestions.length;
-        if (lockedCount > 0) {
-          progressText += " · " + lockedCount + " already correct";
-        }
-        quizProgressEl.textContent = progressText;
-        quizErrorEl.hidden = true;
-        quizErrorEl.textContent = "";
-        var isLast = quizIndex >= quizQuestions.length - 1;
-        var locked = isQuestionLocked(q.id);
-        quizNextBtn.hidden = isLast;
-        quizSubmitBtn.hidden = !isLast;
-        if (locked) {
-          quizNextBtn.textContent = "Next question";
-        }
-
-        quizListEl.innerHTML = "";
-        var item = document.createElement("div");
-        item.className = "syncit-module-quiz-item" + (locked ? " syncit-sim-quiz-item--locked" : "");
-        if (locked) {
-          var badge = document.createElement("p");
-          badge.className = "syncit-sim-quiz-locked-badge";
-          badge.textContent = "✅ Correct — saved from your last attempt";
-          item.appendChild(badge);
-        }
-        var fs = document.createElement("fieldset");
-        fs.disabled = locked;
-        var leg = document.createElement("legend");
-        leg.textContent = q.prompt || "";
-        fs.appendChild(leg);
-        (q.options || []).forEach(function (opt) {
-          var id = "sim-q-" + q.id + "-" + opt.id;
-          var wrap = document.createElement("div");
-          wrap.className = "syncit-module-quiz-option";
-          var inp = document.createElement("input");
-          inp.type = "radio";
-          inp.name = "sim-question-" + q.id;
-          inp.value = opt.id;
-          inp.id = id;
-          var selectedId = quizAnswers[q.id] || (locked ? q.correctOptionId : "");
-          if (selectedId === opt.id) inp.checked = true;
-          if (locked) {
-            inp.disabled = true;
-          } else {
-            inp.addEventListener("change", function () {
-              quizAnswers[q.id] = opt.id;
-              quizErrorEl.hidden = true;
-            });
-          }
-          var lab = document.createElement("label");
-          lab.htmlFor = id;
-          lab.textContent = opt.label || opt.id;
-          wrap.appendChild(inp);
-          wrap.appendChild(lab);
-          fs.appendChild(wrap);
-        });
-        item.appendChild(fs);
-        quizListEl.appendChild(item);
-      }
-
-      function selectedQuizOption(qid) {
-        var sel = quizListEl.querySelector('input[name="sim-question-' + qid + '"]:checked');
-        return sel ? sel.value : "";
-      }
-
-      function saveCurrentQuizAnswer() {
-        var q = quizQuestions[quizIndex];
-        if (!q) return true;
-        if (isQuestionLocked(q.id)) return true;
-        var chosen = selectedQuizOption(q.id) || quizAnswers[q.id];
-        if (!chosen) {
-          quizErrorEl.hidden = false;
-          quizErrorEl.textContent = "Select an answer before continuing.";
-          return false;
-        }
-        quizAnswers[q.id] = chosen;
-        quizErrorEl.hidden = true;
-        return true;
-      }
-
-      function allQuizAnswersFilled() {
-        for (var i = 0; i < quizQuestions.length; i++) {
-          var q = quizQuestions[i];
-          if (!quizAnswers[q.id]) return false;
-        }
-        return true;
-      }
-
-      function startQuizRetry(results) {
-        quizLockedCorrect = {};
-        (results || []).forEach(function (row) {
-          if (!row.correct) {
-            delete quizAnswers[row.questionId];
-            return;
-          }
-          quizLockedCorrect[row.questionId] = true;
-          var q = findQuizQuestion(row.questionId);
-          if (q) quizAnswers[row.questionId] = q.correctOptionId;
-        });
-        quizIndex = 0;
-        renderQuizQuestion();
-      }
-
-      function resetQuizAttempt() {
-        if (lastQuizResults && lastQuizResults.results) {
-          startQuizRetry(lastQuizResults.results);
-          return;
-        }
-        startQuizPractice();
-      }
-
-      function quizAttemptFromProgress() {
-        var attempt = progress.quizLastAttempt;
-        return attempt && typeof attempt === "object" ? attempt : null;
-      }
-
-      function quizResultsPayloadFromAttempt(attempt) {
-        if (!attempt) return null;
-        return {
-          passed: !!attempt.passed,
-          correct: attempt.correct || 0,
-          total: attempt.total || quizQuestions.length,
-          passCount: attempt.passCount || ((content.settings || {}).quizPassCount || 6),
-          results: attempt.results || []
-        };
-      }
-
-      function updateQuizViewLastButton() {
-        var attempt = quizAttemptFromProgress();
-        quizViewLastBtn.hidden = !(attempt && attempt.results && attempt.results.length);
-      }
-
-      function showSavedQuizAttempt() {
-        var payload = quizResultsPayloadFromAttempt(quizAttemptFromProgress());
-        if (!payload) return;
-        lastQuizResults = payload;
-        renderQuizResults(payload, !!progress.quizComplete, { viewingSaved: true });
-      }
-
-      function returnFromQuizReview() {
-        quizResultsEl.hidden = true;
-        quizResultsEl.innerHTML = "";
-        if (progress.quizComplete) {
-          var payload = quizResultsPayloadFromAttempt(quizAttemptFromProgress());
-          if (payload) {
-            renderQuizResults(payload, true);
-            return;
-          }
-        }
-        quizQuestionsEl.hidden = false;
-        quizProgressEl.textContent = "Question " + (quizIndex + 1) + " of " + quizQuestions.length;
-        renderQuizQuestion();
-      }
-
-      function appendQuizReviewList(parent, results) {
-        if (!results || !results.length) return;
-        var summary = document.createElement("p");
-        summary.className = "syncit-module-quiz-summary";
-        summary.textContent = "Review your answers:";
-        parent.appendChild(summary);
-
-        var list = document.createElement("ul");
-        list.className = "syncit-module-quiz-result-list";
-        results.forEach(function (row, idx) {
-          var q = findQuizQuestion(row.questionId);
-          var li = document.createElement("li");
-          li.className = "syncit-module-quiz-result " + (row.correct ? "syncit-module-quiz-result--ok" : "syncit-module-quiz-result--no");
-
-          var head = document.createElement("p");
-          head.className = "syncit-module-quiz-result-title";
-          head.textContent = (row.correct ? "✅ Correct" : "❌ Incorrect") + " · Question " + (idx + 1);
-          li.appendChild(head);
-
-          if (q && q.prompt) {
-            var prompt = document.createElement("p");
-            prompt.className = "syncit-sim-quiz-result-prompt";
-            prompt.textContent = q.prompt;
-            li.appendChild(prompt);
-          }
-
-          var chosenId = row.chosenOptionId || quizAnswers[row.questionId] || "";
-          var chosen = document.createElement("p");
-          chosen.className = "syncit-sim-quiz-result-answer";
-          chosen.textContent = "Your answer: " + optionLabel(q, chosenId);
-          li.appendChild(chosen);
-
-          list.appendChild(li);
-        });
-        parent.appendChild(list);
-      }
-
-      function startQuizPractice() {
-        quizIndex = 0;
-        quizAnswers = {};
-        quizLockedCorrect = {};
-        quizQuestionsEl.hidden = false;
-        quizResultsEl.hidden = true;
-        quizResultsEl.innerHTML = "";
-        updateQuizViewLastButton();
-        renderQuizQuestion();
-      }
-
-      function renderQuizResults(data, alreadyPassed, options) {
-        options = options || {};
-        quizQuestionsEl.hidden = true;
-        quizResultsEl.hidden = false;
-        quizResultsEl.innerHTML = "";
-
-        var passed = !!data.passed;
-        var correct = data.correct || 0;
-        var total = data.total || quizQuestions.length;
-        var passCount = data.passCount || ((content.settings || {}).quizPassCount || 6);
-        var results = data.results || [];
-
-        quizProgressEl.textContent = options.viewingSaved
-          ? "Last quiz attempt"
-          : (passed ? "Quiz passed" : "Quiz results");
-
-        var banner = document.createElement("div");
-        banner.className = "syncit-sim-quiz-banner " + (passed ? "syncit-sim-quiz-banner--pass" : "syncit-sim-quiz-banner--fail");
-        banner.setAttribute("role", "status");
-
-        var emoji = document.createElement("p");
-        emoji.className = "syncit-sim-quiz-banner-emoji";
-        emoji.textContent = passed ? "🎉" : QUIZ_FAIL_EMOJI;
-        banner.appendChild(emoji);
-
-        var title = document.createElement("h3");
-        title.className = "syncit-sim-quiz-banner-title";
-        title.textContent = passed
-          ? (alreadyPassed ? "You already passed this quiz" : "Great job — you passed!")
-          : (progress.quizComplete
-            ? "Practice attempt — Order stays unlocked"
-            : "Not quite yet — try the missed questions again");
-        banner.appendChild(title);
-
-        var scoreBox = document.createElement("div");
-        scoreBox.className = "syncit-module-quiz-score syncit-sim-quiz-score-inline";
-        scoreBox.innerHTML =
-          '<p class="syncit-module-quiz-score-label">Your score</p>' +
-          '<p class="syncit-module-quiz-score-value">' + correct + " / " + total + "</p>" +
-          '<p class="syncit-module-quiz-score-sub">' +
-          (passed
-            ? "You needed " + passCount + " correct to pass."
-            : "You need at least " + passCount + " correct. Correct answers stay locked on retry.") +
-          "</p>";
-        banner.appendChild(scoreBox);
-        quizResultsEl.appendChild(banner);
-
-        appendQuizReviewList(quizResultsEl, results);
-
-        var actions = document.createElement("div");
-        actions.className = "syncit-sim-quiz-results-actions";
-
-        if (options.viewingSaved) {
-          var backBtn = document.createElement("button");
-          backBtn.type = "button";
-          backBtn.className = "syncit-admin-btn-secondary syncit-admin-btn-inline";
-          backBtn.textContent = progress.quizComplete ? "Back to quiz summary" : "Back to quiz";
-          backBtn.addEventListener("click", returnFromQuizReview);
-          actions.appendChild(backBtn);
-        }
-
-        if (passed) {
-          var continueBtn = document.createElement("button");
-          continueBtn.type = "button";
-          continueBtn.className = "syncit-register-submit syncit-admin-btn-inline";
-          continueBtn.textContent = "Continue to Order →";
-          continueBtn.addEventListener("click", function () { setPhase("order"); });
-          actions.appendChild(continueBtn);
-
-          var practiceBtn = document.createElement("button");
-          practiceBtn.type = "button";
-          practiceBtn.className = "syncit-admin-btn-secondary syncit-admin-btn-inline";
-          practiceBtn.textContent = "Try quiz again";
-          practiceBtn.addEventListener("click", startQuizPractice);
-          actions.appendChild(practiceBtn);
-        } else {
-          var retryBtn = document.createElement("button");
-          retryBtn.type = "button";
-          retryBtn.className = "syncit-register-submit syncit-admin-btn-inline";
-          retryBtn.textContent = progress.quizComplete
-            ? "Try quiz again"
-            : "Try again — fix missed questions";
-          retryBtn.addEventListener("click", resetQuizAttempt);
-          actions.appendChild(retryBtn);
-
-          if (progress.quizComplete) {
-            var continueBtn = document.createElement("button");
-            continueBtn.type = "button";
-            continueBtn.className = "syncit-admin-btn-secondary syncit-admin-btn-inline";
-            continueBtn.textContent = "Continue to Order →";
-            continueBtn.addEventListener("click", function () { setPhase("order"); });
-            actions.appendChild(continueBtn);
-          }
-        }
-
-        quizResultsEl.appendChild(actions);
-      }
-
-      function onQuizNext() {
-        if (!saveCurrentQuizAnswer()) return;
-        quizIndex += 1;
-        renderQuizQuestion();
-      }
-
-      function onQuizSubmit() {
-        if (!saveCurrentQuizAnswer()) return;
-        if (!allQuizAnswersFilled()) {
-          quizErrorEl.hidden = false;
-          quizErrorEl.textContent = "Answer every question before submitting.";
-          return;
-        }
-        quizSubmitBtn.disabled = true;
-        fetchJson(quizSubmitUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ answers: quizAnswers })
-        }).then(function (res) {
-          quizSubmitBtn.disabled = false;
-          var data = res.body || {};
-          lastQuizResults = data;
-          if (data.lastAttempt) {
-            progress.quizLastAttempt = data.lastAttempt;
-          }
-          if (data.passed) {
-            progress.quizComplete = true;
-            progress.quizBestScore = Math.max(
-              parseInt(progress.quizBestScore, 10) || 0,
-              parseInt(data.correct, 10) || 0
-            );
-            updatePhaseTabs();
-          }
-          updateQuizViewLastButton();
-          renderQuizResults(data, false);
-        }).catch(function () {
-          quizSubmitBtn.disabled = false;
-          quizErrorEl.hidden = false;
-          quizErrorEl.textContent = "Could not submit quiz. Try again.";
-        });
-      }
-
-      function expectedStageOrder() {
-        return ((content && content.stageOrder) || []).slice();
-      }
-
-      function isPairInCorrectOrder(leftId, rightId) {
-        var expected = expectedStageOrder();
-        var leftIdx = expected.indexOf(leftId);
-        var rightIdx = expected.indexOf(rightId);
-        if (leftIdx < 0 || rightIdx < 0) return false;
-        return leftIdx < rightIdx;
-      }
-
-      function isOrderFullyCorrect() {
-        var expected = expectedStageOrder();
-        if (orderIds.length !== expected.length) return false;
-        for (var i = 0; i < expected.length; i++) {
-          if (orderIds[i] !== expected[i]) return false;
-        }
-        return true;
-      }
-
-      function orderSuccessMessage() {
-        return ((content.settings || {}).orderSuccessMessage) || "Correct pipeline order! You can run the simulation.";
-      }
-
-      function showOrderSuccessBanner() {
-        renderOrderResult({
-          correct: true,
-          message: orderSuccessMessage()
-        });
-        updateOrderActionButtons();
-      }
-
-      function persistOrderSuccess() {
-        if (orderCheckInFlight) return;
-        orderCheckInFlight = true;
-        fetchJson(orderCheckUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ order: orderIds })
-        }).then(function (res) {
-          orderCheckInFlight = false;
-          var data = res.body || {};
-          if (data.correct) {
-            progress.orderComplete = true;
-            progress.runUnlocked = true;
-            showOrderSuccessBanner();
-            updatePhaseTabs();
-            updateRunLock();
-          }
-        }).catch(function () {
-          orderCheckInFlight = false;
-        });
-      }
-
-      function evaluateOrderAutomatically() {
-        if (!isOrderFullyCorrect()) {
-          orderResultEl.hidden = true;
-          orderResultEl.innerHTML = "";
-          return;
-        }
-        if (progress.orderComplete) {
-          showOrderSuccessBanner();
-          return;
-        }
-        persistOrderSuccess();
-      }
-
-      function renderOrderResult(data) {
-        orderResultEl.hidden = false;
-        orderResultEl.innerHTML = "";
-        var passed = !!data.correct;
-        var banner = document.createElement("div");
-        banner.className = "syncit-sim-quiz-banner " + (passed ? "syncit-sim-quiz-banner--pass" : "syncit-sim-quiz-banner--fail");
-        banner.setAttribute("role", "status");
-
-        var emoji = document.createElement("p");
-        emoji.className = "syncit-sim-quiz-banner-emoji";
-        emoji.textContent = passed ? "🎉" : ORDER_FAIL_EMOJI;
-        banner.appendChild(emoji);
-
-        var title = document.createElement("h3");
-        title.className = "syncit-sim-quiz-banner-title";
-        title.textContent = passed
-          ? "Perfect pipeline order!"
-          : (progress.orderComplete
-            ? "Practice attempt — Run stays unlocked"
-            : "Not quite — keep rearranging");
-        banner.appendChild(title);
-
-        var msg = document.createElement("p");
-        msg.className = "syncit-sim-quiz-banner-sub";
-        msg.textContent = data.message || (passed
-          ? "You can run the live simulation next."
-          : (progress.orderComplete
-            ? "Keep practicing the order. The Run stage remains available."
-            : "Drag the stages left to right. Green links are correct pairs; red links need fixing."));
-        banner.appendChild(msg);
-        orderResultEl.appendChild(banner);
-      }
-
-      function updateOrderActionButtons() {
-        var complete = !!progress.orderComplete;
-        orderTryAgainBtn.hidden = !complete;
-        orderContinueRunBtn.hidden = !complete;
-      }
-
-      function startOrderPractice() {
-        var stageOrder = (content.stageOrder || []).slice();
-        orderIds = shuffle(stageOrder);
-        orderResultEl.hidden = true;
-        orderResultEl.innerHTML = "";
-        buildOrderBoard();
-      }
-
-      function buildOrderBoard() {
-        orderBoardEl.innerHTML = "";
-        orderIds.forEach(function (stageId, idx) {
-          var slot = document.createElement("li");
-          slot.className = "syncit-sim-order-slot";
-
+        flowOverviewEl.hidden = false;
+        stages.forEach(function (s, idx) {
           if (idx > 0) {
-            var leftId = orderIds[idx - 1];
-            var pairOk = isPairInCorrectOrder(leftId, stageId);
-            var conn = document.createElement("div");
-            conn.className = "syncit-sim-order-connector syncit-sim-order-connector--link " + (pairOk ? "is-correct" : "is-wrong");
-            conn.setAttribute("aria-hidden", "true");
-            conn.innerHTML =
-              '<span class="syncit-sim-order-connector-dot"></span>' +
-              '<span class="syncit-sim-order-connector-line"></span>' +
-              '<span class="syncit-sim-order-connector-dot"></span>';
-            slot.appendChild(conn);
+            var arrow = document.createElement("span");
+            arrow.className = "syncit-sim-flow-arrow";
+            arrow.setAttribute("aria-hidden", "true");
+            arrow.textContent = "→";
+            flowOverviewEl.appendChild(arrow);
           }
+          var pill = document.createElement("span");
+          pill.className = "syncit-sim-flow-pill";
+          pill.id = "sim-flow-pill-" + s.id;
+          pill.title = (s.description || s.name || "").trim();
+          pill.textContent = String(idx + 1) + ". " + (s.name || s.id || "Stage");
+          flowOverviewEl.appendChild(pill);
+        });
+      }
 
+      function setFlowPillStatus(stageId, status) {
+        var pill = document.getElementById("sim-flow-pill-" + stageId);
+        if (!pill) return;
+        pill.className = "syncit-sim-flow-pill syncit-sim-flow-pill--" + status;
+      }
+
+      function renderPipelineStages(stages) {
+        pipelineEl.innerHTML = "";
+        stages.forEach(function (s, idx) {
           var card = document.createElement("div");
-          card.className = "syncit-sim-order-item";
-          card.draggable = true;
-          card.setAttribute("data-stage-id", stageId);
-          card.innerHTML =
-            '<span class="syncit-sim-order-node-dot" aria-hidden="true"></span>' +
-            '<span class="syncit-sim-order-grip" aria-hidden="true">☰</span>' +
-            '<span class="syncit-sim-order-name">' + escapeHtml(stageName(stageId)) + "</span>" +
-            '<span class="syncit-sim-order-tools">' +
-            '<button type="button" class="syncit-admin-btn-secondary syncit-sim-order-left" data-idx="' + idx + '" aria-label="Move left">←</button>' +
-            '<button type="button" class="syncit-admin-btn-secondary syncit-sim-order-right" data-idx="' + idx + '" aria-label="Move right">→</button>' +
-            "</span>";
+          card.className = "syncit-sim-stage syncit-sim-stage--pending";
+          card.id = "sim-stage-" + s.id;
+          card.setAttribute("data-stage-id", s.id);
 
-          card.addEventListener("dragstart", function (e) {
-            e.dataTransfer.setData("text/plain", stageId);
-            card.classList.add("is-dragging");
-          });
-          card.addEventListener("dragend", function () {
-            card.classList.remove("is-dragging");
-          });
-          card.addEventListener("dragover", function (e) {
-            e.preventDefault();
-          });
-          card.addEventListener("drop", function (e) {
-            e.preventDefault();
-            var fromId = e.dataTransfer.getData("text/plain");
-            if (!fromId || fromId === stageId) return;
-            var fromIdx = orderIds.indexOf(fromId);
-            var toIdx = orderIds.indexOf(stageId);
-            if (fromIdx < 0 || toIdx < 0) return;
-            orderIds.splice(fromIdx, 1);
-            orderIds.splice(toIdx, 0, fromId);
-            buildOrderBoard();
-          });
+          var header = document.createElement("div");
+          header.className = "syncit-sim-stage-header";
 
-          slot.appendChild(card);
-          orderBoardEl.appendChild(slot);
-        });
+          var icon = document.createElement("span");
+          icon.className = "syncit-sim-stage-icon";
+          icon.innerHTML = STATUS_ICONS.pending;
 
-        orderBoardEl.querySelectorAll(".syncit-sim-order-left").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            var i = parseInt(btn.getAttribute("data-idx"), 10);
-            if (i <= 0) return;
-            var tmp = orderIds[i - 1];
-            orderIds[i - 1] = orderIds[i];
-            orderIds[i] = tmp;
-            buildOrderBoard();
-          });
-        });
-        orderBoardEl.querySelectorAll(".syncit-sim-order-right").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            var i = parseInt(btn.getAttribute("data-idx"), 10);
-            if (i >= orderIds.length - 1) return;
-            var tmp = orderIds[i + 1];
-            orderIds[i + 1] = orderIds[i];
-            orderIds[i] = tmp;
-            buildOrderBoard();
-          });
-        });
-        evaluateOrderAutomatically();
-      }
+          var num = document.createElement("span");
+          num.className = "syncit-sim-stage-num";
+          num.textContent = String(idx + 1);
 
-      function updateRunLock() {
-        var unlocked = phaseUnlocked("run");
-        runLockedEl.hidden = unlocked;
-        runUnlockedEl.hidden = !unlocked;
-      }
+          var nameEl = document.createElement("span");
+          nameEl.className = "syncit-sim-stage-name";
+          nameEl.textContent = s.name;
 
-      function getStageCardStatus(card) {
-        if (!card) return "pending";
-        if (card.classList.contains("syncit-sim-stage--passed")) return "passed";
-        if (card.classList.contains("syncit-sim-stage--failed")) return "failed";
-        if (card.classList.contains("syncit-sim-stage--running")) return "running";
-        return "pending";
-      }
+          var badge = document.createElement("span");
+          badge.className = "syncit-sim-stage-badge";
+          badge.textContent = "Pending";
 
-      function runConnectorClass(prevStatus) {
-        if (prevStatus === "passed") return "is-correct";
-        if (prevStatus === "failed") return "is-wrong";
-        if (prevStatus === "running") return "is-running";
-        return "is-pending";
-      }
+          header.appendChild(icon);
+          header.appendChild(num);
+          header.appendChild(nameEl);
+          header.appendChild(badge);
+          card.appendChild(header);
 
-      function updateRunConnectors(stages) {
-        var list = stages || pipelineStages;
-        for (var i = 1; i < list.length; i++) {
-          var conn = document.getElementById("sim-run-conn-" + i);
-          if (!conn) continue;
-          var prevCard = document.getElementById("sim-stage-" + list[i - 1].id);
-          conn.className = "syncit-sim-run-connector syncit-sim-run-connector--link " + runConnectorClass(getStageCardStatus(prevCard));
-        }
-      }
+          var desc = document.createElement("p");
+          desc.className = "syncit-sim-stage-desc";
+          desc.textContent = s.description;
+          card.appendChild(desc);
 
-      function renderStepper(stages) {
-        var list = stages || pipelineStages;
-        stepperEl.innerHTML = "";
-        list.forEach(function (s, idx) {
-          var slot = document.createElement("li");
-          slot.className = "syncit-sim-run-slot";
-
-          if (idx > 0) {
-            var conn = document.createElement("div");
-            conn.className = "syncit-sim-run-connector syncit-sim-run-connector--link is-pending";
-            conn.id = "sim-run-conn-" + idx;
-            conn.setAttribute("aria-hidden", "true");
-            conn.innerHTML =
-              '<span class="syncit-sim-run-connector-dot"></span>' +
-              '<span class="syncit-sim-run-connector-line"></span>' +
-              '<span class="syncit-sim-run-connector-dot"></span>';
-            slot.appendChild(conn);
+          if (idx < stages.length - 1) {
+            var connector = document.createElement("div");
+            connector.className = "syncit-sim-connector";
+            pipelineEl.appendChild(card);
+            pipelineEl.appendChild(connector);
+          } else {
+            pipelineEl.appendChild(card);
           }
-
-          var step = document.createElement("div");
-          step.className = "syncit-sim-run-stage syncit-sim-stage syncit-sim-stage--pending";
-          step.id = "sim-stage-" + s.id;
-          step.setAttribute("data-stage-id", s.id);
-          step.innerHTML =
-            '<div class="syncit-sim-run-stage-top">' +
-            '<span class="syncit-sim-run-stage-icon syncit-sim-stage-icon">' + STATUS_ICONS.pending + "</span>" +
-            '<span class="syncit-sim-stage-badge">Pending</span>' +
-            "</div>" +
-            '<p class="syncit-sim-run-stage-name">' + escapeHtml(s.name) + "</p>" +
-            '<p class="syncit-sim-run-stage-desc">' + escapeHtml(s.description || "") + "</p>";
-          slot.appendChild(step);
-          stepperEl.appendChild(slot);
-        });
-        updateRunConnectors(list);
-      }
-
-      function setStageStatus(stageId, status) {
-        var card = document.getElementById("sim-stage-" + stageId);
-        if (!card) return;
-        card.className = "syncit-sim-run-stage syncit-sim-stage syncit-sim-stage--" + status;
-        var icon = card.querySelector(".syncit-sim-stage-icon");
-        if (icon) icon.innerHTML = STATUS_ICONS[status] || STATUS_ICONS.pending;
-        var badge = card.querySelector(".syncit-sim-stage-badge");
-        if (badge) badge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
-        updateRunConnectors();
-      }
-
-      function populateFailSelect() {
-        while (failSel.options.length > 1) failSel.remove(1);
-        pipelineStages.forEach(function (s) {
-          var opt = document.createElement("option");
-          opt.value = s.id;
-          opt.textContent = s.name;
-          failSel.appendChild(opt);
         });
       }
 
-      function resetRunUI(stages) {
+      function resetUI(stages) {
         logEl.textContent = "";
         summarySection.hidden = true;
         summaryEl.innerHTML = "";
         feedbackSection.hidden = true;
         feedbackEl.innerHTML = "";
-        renderStepper(stages || pipelineStages);
+        cachedStages = stages || cachedStages;
+        renderFlowOverview(cachedStages);
+        updatePipelineCount(cachedStages);
+        renderPipelineStages(cachedStages);
+      }
+
+      function setStageStatus(stageId, status) {
+        var card = document.getElementById("sim-stage-" + stageId);
+        if (!card) return;
+        card.className = "syncit-sim-stage syncit-sim-stage--" + status;
+        var icon = card.querySelector(".syncit-sim-stage-icon");
+        if (icon) icon.innerHTML = STATUS_ICONS[status] || STATUS_ICONS.pending;
+        var badge = card.querySelector(".syncit-sim-stage-badge");
+        if (badge) {
+          badge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+        }
+        setFlowPillStatus(stageId, status);
+      }
+
+      function loadSummary() {
+        fetch(summaryUrl, { credentials: "same-origin" })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            cachedStages = data.stages || [];
+            renderFlowOverview(cachedStages);
+            updatePipelineCount(cachedStages);
+            renderPipelineStages(cachedStages);
+            cachedStages.forEach(function (s) {
+              var opt = document.createElement("option");
+              opt.value = s.id;
+              opt.textContent = s.name;
+              failSel.appendChild(opt);
+            });
+          })
+          .catch(function () {});
       }
 
       function appendLog(text) {
@@ -1090,20 +223,26 @@
         summarySection.hidden = false;
         var passed = data.result === "passed";
         summaryEl.innerHTML = "";
+
         var banner = document.createElement("div");
         banner.className = "syncit-sim-summary-banner " + (passed ? "syncit-sim-summary-banner--pass" : "syncit-sim-summary-banner--fail");
+
         var iconSpan = document.createElement("span");
         iconSpan.className = "syncit-sim-summary-icon";
         iconSpan.innerHTML = passed ? STATUS_ICONS.passed : STATUS_ICONS.failed;
         banner.appendChild(iconSpan);
+
         var text = document.createElement("span");
         text.textContent = data.summary || (passed ? "Pipeline passed." : "Pipeline failed.");
         banner.appendChild(text);
+
         summaryEl.appendChild(banner);
+
         var stats = document.createElement("p");
         stats.className = "syncit-sim-summary-stats";
         stats.textContent = "Stages passed: " + data.stagesPassed + " / " + data.totalStages;
         summaryEl.appendChild(stats);
+
         summarySection.scrollIntoView({ behavior: "smooth", block: "start" });
       }
 
@@ -1114,6 +253,7 @@
         }
         feedbackSection.hidden = false;
         feedbackEl.innerHTML = "";
+
         var what = document.createElement("div");
         what.className = "syncit-sim-fb-block";
         var whatTitle = document.createElement("h3");
@@ -1125,6 +265,7 @@
         what.appendChild(whatTitle);
         what.appendChild(whatBody);
         feedbackEl.appendChild(what);
+
         if (fb.whyItMatters) {
           var why = document.createElement("div");
           why.className = "syncit-sim-fb-block";
@@ -1138,12 +279,15 @@
           why.appendChild(whyBody);
           feedbackEl.appendChild(why);
         }
+
         if (fb.hints && fb.hints.length) {
           var hintsBlock = document.createElement("div");
           hintsBlock.className = "syncit-sim-fb-block";
           var hintsTitle = document.createElement("h3");
           hintsTitle.className = "syncit-sim-fb-heading";
-          hintsTitle.textContent = passed ? "Next steps" : "Hints to investigate";
+          hintsTitle.innerHTML = passed
+            ? '<svg class="syncit-sim-fb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg> Next steps'
+            : '<svg class="syncit-sim-fb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><circle cx="12" cy="16" r=".5" fill="currentColor"/></svg> Hints to investigate';
           hintsBlock.appendChild(hintsTitle);
           var ul = document.createElement("ul");
           ul.className = "syncit-sim-fb-hints";
@@ -1155,6 +299,7 @@
           hintsBlock.appendChild(ul);
           feedbackEl.appendChild(hintsBlock);
         }
+
         setTimeout(function () {
           feedbackSection.scrollIntoView({ behavior: "smooth", block: "start" });
         }, 400);
@@ -1165,16 +310,20 @@
         running = true;
         runBtn.disabled = true;
         runBtn.textContent = "Running…";
+
         var speed = speedSel.value || "0.7";
         var fail = failSel.value || "";
         var url = runUrlBase + "?speed=" + encodeURIComponent(speed);
         if (fail) url += "&fail=" + encodeURIComponent(fail);
+
         evtSource = new EventSource(url);
+
         evtSource.addEventListener("pipeline", function (e) {
           var d;
           try { d = JSON.parse(e.data); } catch (_) { return; }
+
           if (d.type === "pipeline_start") {
-            resetRunUI(d.stages || pipelineStages);
+            resetUI(d.stages || []);
             appendLog("Pipeline started — " + d.totalStages + " stages");
             appendLog("─".repeat(48));
           } else if (d.type === "stage_start") {
@@ -1190,13 +339,16 @@
             appendLog(d.summary);
             showSummary(d);
             showFeedback(d.feedback || {}, d.result === "passed");
-            finishRun();
+            finish();
           }
         });
-        evtSource.onerror = function () { finishRun(); };
+
+        evtSource.onerror = function () {
+          finish();
+        };
       }
 
-      function finishRun() {
+      function finish() {
         if (evtSource) {
           evtSource.close();
           evtSource = null;
@@ -1206,102 +358,7 @@
         runBtn.innerHTML = '<svg class="syncit-sim-run-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg> Run Pipeline';
       }
 
-      function initFromData() {
-        var overview = content.overview || {};
-        learnTitleEl.textContent = overview.title || "Pipeline stages at a glance";
-        learnIntroEl.textContent = overview.intro || "";
-        learnStartBtn.textContent = overview.startLabel || "Start learning";
-        orderInstructionsEl.textContent = ((content.settings || {}).orderInstructions) || "";
-        runIntroEl.textContent = ((content.settings || {}).runIntro) || "";
-
-        renderLabNote();
-        renderLearnOverview();
-        learnIndex = Math.max(0, Math.min((progress.learnCardIndex || 1) - 1, learnCards.length - 1));
-        if (progress.learnComplete) {
-          showLearnMode(false);
-          learnStartBtn.hidden = true;
-          learnContinueQuizBtn.hidden = false;
-        } else {
-          showLearnMode(false);
-        }
-
-        quizIndex = 0;
-        quizAnswers = {};
-        quizLockedCorrect = {};
-        updateQuizViewLastButton();
-        if (progress.quizComplete) {
-          var savedAttempt = quizAttemptFromProgress();
-          if (savedAttempt && savedAttempt.results && savedAttempt.results.length) {
-            lastQuizResults = quizResultsPayloadFromAttempt(savedAttempt);
-            renderQuizResults(lastQuizResults, true);
-          } else {
-            renderQuizResults({
-              passed: true,
-              correct: progress.quizBestScore || quizQuestions.length,
-              total: quizQuestions.length,
-              passCount: (content.settings || {}).quizPassCount || 6,
-              results: []
-            }, true);
-          }
-        } else {
-          renderQuizQuestion();
-        }
-
-        var stageOrder = (content.stageOrder || []).slice();
-        if (progress.orderComplete) {
-          orderIds = stageOrder.slice();
-        } else {
-          orderIds = shuffle(stageOrder);
-        }
-        buildOrderBoard();
-        updateOrderActionButtons();
-        if (progress.orderComplete && isOrderFullyCorrect()) {
-          showOrderSuccessBanner();
-        }
-
-        populateFailSelect();
-        resetRunUI(pipelineStages);
-        updateRunLock();
-        updatePhaseTabs();
-
-        if (progress.learnComplete && !progress.quizComplete) setPhase("quiz");
-        else if (progress.quizComplete && !progress.orderComplete) setPhase("order");
-        else if (progress.runUnlocked) setPhase("run");
-        else setPhase("learn");
-      }
-
-      phaseNav.addEventListener("click", function (e) {
-        var tab = e.target.closest(".syncit-sim-phase-tab");
-        if (!tab || tab.disabled) return;
-        setPhase(tab.getAttribute("data-phase"));
-      });
-
-      learnStartBtn.addEventListener("click", onLearnStart);
-      learnBackTopicsBtn.addEventListener("click", function () { showLearnMode(false); });
-      learnPrevBtn.addEventListener("click", function () { onLearnNav(-1); });
-      learnNextBtn.addEventListener("click", function () { onLearnNav(1); });
-      learnContinueQuizBtn.addEventListener("click", function () { setPhase("quiz"); });
-      quizNextBtn.addEventListener("click", onQuizNext);
-      quizSubmitBtn.addEventListener("click", onQuizSubmit);
-      quizViewLastBtn.addEventListener("click", showSavedQuizAttempt);
-      orderTryAgainBtn.addEventListener("click", startOrderPractice);
-      orderContinueRunBtn.addEventListener("click", function () { setPhase("run"); });
       runBtn.addEventListener("click", startSimulation);
-
-      Promise.all([
-        fetchJson(contentUrl),
-        fetchJson(progressUrl),
-        fetchJson(summaryUrl)
-      ]).then(function (results) {
-        var contentRes = results[0].body || {};
-        content = contentRes.content || contentRes;
-        pipelineStages = contentRes.pipelineStages || (results[2].body || {}).stages || [];
-        progress = results[1].body || {};
-        learnCards = content.learnCards || [];
-        quizQuestions = content.quizQuestions || [];
-        initFromData();
-      }).catch(function () {
-        learnIntroEl.textContent = "Could not load simulation content. Refresh the page to try again.";
-      });
+      loadSummary();
     })();
     </script>
