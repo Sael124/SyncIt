@@ -93,16 +93,7 @@ jobs:
           for attempt in $(seq 1 10); do
             http_code="$(curl -sS -o /tmp/syncit-health.json -w '%{http_code}' "${HEALTH_URL}" || echo "000")"
             if [ "${http_code}" = "200" ]; then
-              if ! python -c "
-import json
-d = json.load(open('/tmp/syncit-health.json', encoding='utf-8'))
-assert d.get('mongodb') == 'reachable', d
-count = d.get('collectionCount')
-assert count == 10, f'expected collectionCount 10 (new app), got {count!r} — deploy may not have updated the site'
-cols = d.get('collections') or {}
-assert cols.get('cicd_simulation') == 'lms_cicd_simulation', cols
-print('MongoDB reachable:', d.get('database'), 'collections:', count)
-"; then
+              if ! python -c "import json; d=json.load(open('/tmp/syncit-health.json',encoding='utf-8')); assert d.get('mongodb')=='reachable', d; assert d.get('collectionCount')==10, d; c=d.get('collections') or {}; assert c.get('cicd_simulation')=='lms_cicd_simulation', c; print('MongoDB reachable:', d.get('database'), d.get('collectionCount'))"; then
                 echo "::error::Health check returned HTTP 200 but the deployed app version is stale or MongoDB is not reachable."
                 exit 1
               fi
