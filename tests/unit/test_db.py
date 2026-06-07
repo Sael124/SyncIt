@@ -19,6 +19,7 @@ from app_core.db_schema import (
     LMS_PROGRESS_COLLECTION,
     LMS_QUESTIONS_COLLECTION,
     LMS_QUIZZES_COLLECTION,
+    LMS_CICD_SIMULATION_COLLECTION,
     collection_count,
 )
 
@@ -115,7 +116,11 @@ class MongoConnectionManagerTests(unittest.TestCase):
             manager.get_learning_history_collection(),
             fake_client["UnitTestDB"][LEARNING_HISTORY_COLLECTION],
         )
-        self.assertEqual(collection_count(), 9)
+        self.assertIs(
+            manager.get_cicd_simulation_collection(),
+            fake_client["UnitTestDB"][LMS_CICD_SIMULATION_COLLECTION],
+        )
+        self.assertEqual(collection_count(), 10)
 
     def test_check_connection_false_when_connect_raises_connection_error(self):
         manager = MongoConnectionManager(mongo_uri=_TEST_ATLAS_URI)

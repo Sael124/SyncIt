@@ -20,6 +20,12 @@
       </section>
 
       {% include 'partials/cicd_simulation_panel.html' %}
+
+      <p style="margin-top: 1rem;">
+        <a class="syncit-admin-btn-secondary syncit-admin-btn-inline" href="{{ url_for('admin_cicd_simulation_content_page') }}">
+          Edit simulation content (Learn, Quiz, settings)
+        </a>
+      </p>
     </div>
     {% include 'partials/theme_foot.html' %}
   </body>

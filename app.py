@@ -75,6 +75,19 @@ from app_core.learning.history_service import (
     log_section_viewed,
 )
 from app_core.learning.ai_chat_service import get_chat_response
+from app_core.learning.cicd_simulation_content_service import (
+    get_cicd_simulation_content,
+    save_cicd_simulation_content,
+    validate_quiz_submission,
+    validate_stage_order,
+)
+from app_core.learning.cicd_simulation_progress_service import (
+    build_quiz_attempt_snapshot,
+    default_progress,
+    get_cicd_simulation_progress,
+    normalize_progress,
+    save_cicd_simulation_progress,
+)
 from app_core.learning.cicd_simulation_service import (
     get_simulation_summary,
     run_pipeline_simulation,
@@ -177,6 +190,7 @@ def create_app(
     learning_quiz_results_collection: Any = None,
     learning_progress_collection: Any = None,
     learning_history_collection: Any = None,
+    cicd_simulation_collection: Any = None,
 ) -> Flask:
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.url_map.strict_slashes = False
@@ -224,6 +238,7 @@ def create_app(
     learning_results_coll = learning_quiz_results_collection
     learning_progress_coll = learning_progress_collection
     learning_history_coll = learning_history_collection
+    cicd_sim_coll = cicd_simulation_collection
     profiles_coll = user_profiles_collection
     audit_logs_coll = audit_logs_collection
     roles_coll = roles_collection
@@ -884,6 +899,45 @@ def create_app(
         """CI/CD simulation APIs are available to students and privileged staff."""
         if not _session_email():
             return jsonify({"error": "authentication required."}), 401
+        return None
+
+    def _try_resolve_cicd_simulation_collection():
+        nonlocal cicd_sim_coll
+        if cicd_sim_coll is not None:
+            return
+        try:
+            cicd_sim_coll = manager.get_cicd_simulation_collection()
+        except (AttributeError, ConnectionError):
+            pass
+
+    def _cicd_progress_for_session() -> dict:
+        email = _session_email() or ""
+        _try_resolve_cicd_simulation_collection()
+        if cicd_sim_coll is not None and email:
+            return get_cicd_simulation_progress(cicd_sim_coll, email)
+        stored = session.get("cicd_simulation_progress")
+        return normalize_progress(stored if isinstance(stored, dict) else None)
+
+    def _save_cicd_progress(updates: dict) -> dict:
+        email = _session_email() or ""
+        _try_resolve_cicd_simulation_collection()
+        if cicd_sim_coll is not None and email:
+            return save_cicd_simulation_progress(cicd_sim_coll, email, updates)
+        current = _cicd_progress_for_session()
+        current.update({k: v for k, v in updates.items() if k in default_progress()})
+        current["runUnlocked"] = bool(current.get("orderComplete"))
+        session["cicd_simulation_progress"] = current
+        return current
+
+    def _cicd_content_payload() -> dict:
+        _try_resolve_cicd_simulation_collection()
+        return get_cicd_simulation_content(cicd_sim_coll)
+
+    def _admin_session_error():
+        if not _session_email():
+            return jsonify({"error": "authentication required."}), 401
+        if not _has_permission("dashboard.view_admin"):
+            return jsonify({"error": "admin access required."}), 403
         return None
 
     def _list_catalog_modules_for_home() -> list[dict[str, Any]]:
@@ -1740,6 +1794,9 @@ def create_app(
         denied = _cicd_simulation_session_error()
         if denied:
             return denied
+        role = _current_role()
+        if role not in PRIVILEGED_ROLES and not _cicd_progress_for_session().get("orderComplete"):
+            return jsonify({"error": "complete the ordering exercise before running the pipeline."}), 403
         fail_stage = (request.args.get("fail") or "").strip() or None
         speed_raw = request.args.get("speed", "1")
         try:
@@ -1764,6 +1821,109 @@ def create_app(
         if denied:
             return denied
         return jsonify(get_simulation_summary())
+
+    @app.route("/api/student/cicd-simulation/content", methods=["GET"])
+    def api_cicd_simulation_content():
+        denied = _cicd_simulation_session_error()
+        if denied:
+            return denied
+        content = _cicd_content_payload()
+        summary = get_simulation_summary()
+        return jsonify(
+            {
+                "content": content,
+                "pipelineStages": summary.get("stages") or [],
+                "stageOrder": summary.get("stageOrder") or [],
+            }
+        )
+
+    @app.route("/api/student/cicd-simulation/progress", methods=["GET"])
+    def api_cicd_simulation_progress_get():
+        denied = _cicd_simulation_session_error()
+        if denied:
+            return denied
+        return jsonify(_cicd_progress_for_session())
+
+    @app.route("/api/student/cicd-simulation/progress", methods=["PATCH"])
+    def api_cicd_simulation_progress_patch():
+        denied = _cicd_simulation_session_error()
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        allowed = {}
+        if "learnCardIndex" in payload:
+            try:
+                allowed["learnCardIndex"] = max(0, int(payload.get("learnCardIndex")))
+            except (TypeError, ValueError):
+                pass
+        if payload.get("learnComplete") is True:
+            allowed["learnComplete"] = True
+            allowed["learnCardIndex"] = max(
+                allowed.get("learnCardIndex", 0),
+                len((_cicd_content_payload().get("learnCards") or [])),
+            )
+        return jsonify(_save_cicd_progress(allowed))
+
+    @app.route("/api/student/cicd-simulation/quiz-submit", methods=["POST"])
+    def api_cicd_simulation_quiz_submit():
+        denied = _cicd_simulation_session_error()
+        if denied:
+            return denied
+        if not _cicd_progress_for_session().get("learnComplete"):
+            return jsonify({"error": "complete the learning section first."}), 403
+        payload = request.get_json(silent=True) or {}
+        answers = payload.get("answers") if isinstance(payload.get("answers"), dict) else {}
+        content = _cicd_content_payload()
+        result = validate_quiz_submission(content, answers)
+        attempt = build_quiz_attempt_snapshot(result)
+        progress_updates: dict[str, Any] = {"quizLastAttempt": attempt}
+        if result.get("passed"):
+            progress_updates["quizComplete"] = True
+            progress_updates["quizBestScore"] = max(
+                int(_cicd_progress_for_session().get("quizBestScore") or 0),
+                int(result.get("correct") or 0),
+            )
+        saved = _save_cicd_progress(progress_updates)
+        result["lastAttempt"] = saved.get("quizLastAttempt") or attempt
+        return jsonify(result)
+
+    @app.route("/api/student/cicd-simulation/order-check", methods=["POST"])
+    def api_cicd_simulation_order_check():
+        denied = _cicd_simulation_session_error()
+        if denied:
+            return denied
+        if not _cicd_progress_for_session().get("quizComplete"):
+            return jsonify({"error": "pass the quiz before ordering stages."}), 403
+        payload = request.get_json(silent=True) or {}
+        order = payload.get("order") if isinstance(payload.get("order"), list) else []
+        content = _cicd_content_payload()
+        result = validate_stage_order(content, order)
+        if result.get("correct"):
+            _save_cicd_progress({"orderComplete": True})
+            result["runUnlocked"] = True
+        return jsonify(result)
+
+    @app.route("/api/admin/cicd-simulation/content", methods=["GET", "PUT"])
+    def api_admin_cicd_simulation_content():
+        denied = _admin_session_error()
+        if denied:
+            return denied
+        _try_resolve_cicd_simulation_collection()
+        if request.method == "GET":
+            return jsonify(_cicd_content_payload())
+        if cicd_sim_coll is None:
+            return jsonify({"error": "content storage unavailable."}), 503
+        payload = request.get_json(silent=True) or {}
+        saved = save_cicd_simulation_content(cicd_sim_coll, payload)
+        return jsonify(saved)
+
+    @app.route("/admin/cicd-simulation/content", methods=["GET"])
+    def admin_cicd_simulation_content_page():
+        if not _session_email():
+            return _redirect_to_login()
+        if _current_role() not in PRIVILEGED_ROLES:
+            return redirect(url_for("cicd_simulation_page"))
+        return _html_no_cache("admin_cicd_simulation_content.html")
 
     @app.route("/api/student/ai-chat", methods=["POST"])
     def api_student_ai_chat():
