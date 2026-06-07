@@ -71,13 +71,31 @@ jobs:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 1
 
+      - name: Prepare deployment package
+        run: |
+          set -euo pipefail
+          rm -rf deploy_pkg syncit-deploy.zip
+          mkdir -p deploy_pkg
+          cp -r app_core templates static deploy_pkg/
+          cp app.py main.py wsgi.py setup_sincit_db.py requirements.txt startup.sh deploy_pkg/
+          printf '%s\n' "${{ github.sha }}" > deploy_pkg/DEPLOY_SHA
+          (cd deploy_pkg && zip -r ../syncit-deploy.zip .)
+          echo "Package size: $(du -h syncit-deploy.zip | cut -f1)"
+          unzip -l syncit-deploy.zip | head -n 20
+
       - name: Deploy to Azure App Service
         id: azure_deploy
         uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ env.AZURE_APP_NAME }}
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
-          package: .
+          package: syncit-deploy.zip
+          startup-command: gunicorn --bind=0.0.0.0:${PORT:-8000} --timeout 600 wsgi:application
+
+      - name: Wait for Azure App Service restart
+        run: |
+          echo "Allowing App Service to unpack, build, and restart gunicorn..."
+          sleep 60
 
       - name: Post-deploy health check (/api/health/db)
         id: health_check
@@ -90,29 +108,31 @@ jobs:
           HEALTH_URL="${BASE}/api/health/db"
           echo "Waiting for Azure App Service to respond at ${HEALTH_URL}"
 
-          for attempt in $(seq 1 10); do
+          for attempt in $(seq 1 15); do
             http_code="$(curl -sS -o /tmp/syncit-health.json -w '%{http_code}' "${HEALTH_URL}" || echo "000")"
             if [ "${http_code}" = "200" ]; then
-              if ! python -c "import json; d=json.load(open('/tmp/syncit-health.json',encoding='utf-8')); assert d.get('mongodb')=='reachable', d; assert d.get('collectionCount')==10, d; c=d.get('collections') or {}; assert c.get('cicd_simulation')=='lms_cicd_simulation', c; print('MongoDB reachable:', d.get('database'), d.get('collectionCount'))"; then
-                echo "::error::Health check returned HTTP 200 but the deployed app version is stale or MongoDB is not reachable."
-                exit 1
+              if python -c "import json; d=json.load(open('/tmp/syncit-health.json',encoding='utf-8')); assert d.get('mongodb')=='reachable', d; assert d.get('collectionCount')==10, d; c=d.get('collections') or {}; assert c.get('cicd_simulation')=='lms_cicd_simulation', c; print('MongoDB reachable:', d.get('database'), d.get('collectionCount'))"; then
+                echo "### Deploy Success" >> "$GITHUB_STEP_SUMMARY"
+                echo "" >> "$GITHUB_STEP_SUMMARY"
+                echo "Azure App Service **${{ env.AZURE_APP_NAME }}** is healthy at \`${HEALTH_URL}\`." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
               fi
-              echo "### Deploy Success" >> "$GITHUB_STEP_SUMMARY"
-              echo "" >> "$GITHUB_STEP_SUMMARY"
-              echo "Azure App Service **${{ env.AZURE_APP_NAME }}** is healthy at \`${HEALTH_URL}\`." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
+              echo "Attempt ${attempt}: health JSON is stale (still old app or warming up):"
+              cat /tmp/syncit-health.json || true
+            else
+              echo "Attempt ${attempt}: HTTP ${http_code}"
             fi
-            echo "Attempt ${attempt}: HTTP ${http_code} — retrying in 20s..."
             sleep 20
           done
 
-          echo "::error::Post-deploy health check failed after multiple attempts."
+          echo "::error::Post-deploy health check failed — site still reports the old app (collectionCount 9) or is unavailable."
           echo "URL: ${HEALTH_URL}"
           if [ -f /tmp/syncit-health.json ]; then
             echo "Last response body:"
             cat /tmp/syncit-health.json || true
           fi
-          echo "Check Azure App Service logs, MONGO_URI / DATABASE_NAME application settings, and that the app finished starting."
+          echo "In Azure Portal: App Service syncit → Restart, verify Startup Command, and disable conflicting Deployment Center sources."
+          echo "If WEBSITE_RUN_FROM_PACKAGE is set, remove it or update the package URL."
           exit 1
 
       - name: Report deployment failure
