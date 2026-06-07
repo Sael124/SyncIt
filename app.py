@@ -52,9 +52,11 @@ from app_core.learning.questions_service import (
     evaluate_practice_answers,
     evaluate_submission,
     get_quiz_result_detail,
+    list_questions_for_admin,
     list_questions_for_module,
     list_quiz_results_for_user,
     practice_section_ids_for_module,
+    replace_questions_for_module,
 )
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.learning.modules_service import (
@@ -2004,6 +2006,48 @@ def create_app(
         ):
             _notify_students_about_catalog_course(module_data)
         return jsonify(module_data), result["status"]
+
+    @app.route("/api/admin/modules/<module_id>/questions", methods=["GET", "PUT"])
+    def api_admin_module_questions(module_id: str):
+        denied = _privileged_session_error()
+        if denied:
+            return denied
+        if request.method == "GET":
+            if not _has_permission("users.read"):
+                return jsonify({"error": "forbidden."}), 403
+        elif not _has_permission("users.write"):
+            return jsonify({"error": "forbidden."}), 403
+        err = _resolve_learning_questions_collections()
+        if err:
+            return err
+        err = _resolve_learning_modules_collection()
+        if err:
+            return err
+        mid = (module_id or "").strip()
+        module_doc = learning_modules_coll.find_one({"moduleId": mid})
+        if not module_doc:
+            return jsonify({"error": "module not found."}), 404
+        if request.method == "GET":
+            result = list_questions_for_admin(learning_q_coll, mid)
+            if not result["ok"]:
+                return jsonify({"error": result["error"]}), result["status"]
+            return jsonify(result["data"]), result["status"]
+        payload = request.get_json(silent=True) or {}
+        section_ids = [
+            str(section.get("sectionId") or "").strip()
+            for section in (module_doc.get("sections") or [])
+            if isinstance(section, dict) and (section.get("sectionId") or "").strip()
+        ]
+        result = replace_questions_for_module(
+            learning_q_coll,
+            mid,
+            payload,
+            valid_section_ids=section_ids,
+        )
+        if not result["ok"]:
+            return jsonify({"error": result["error"]}), result["status"]
+        logger.info("AUDIT module_questions_update actor=%s module_id=%s", session.get("email"), mid)
+        return jsonify(result["data"]), result["status"]
 
     @app.route("/api/admin/modules/<module_id>", methods=["DELETE"])
     def api_admin_delete_module(module_id: str):

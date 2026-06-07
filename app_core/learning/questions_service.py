@@ -664,3 +664,158 @@ def evaluate_submission(
         data["submissionId"] = str(submission_id)
     return {"ok": True, "data": data, "status": 200}
 
+
+def sanitize_question_for_admin(doc: Dict[str, Any]) -> Dict[str, Any]:
+    """Full question shape for admin editors (includes answers and feedback)."""
+    oid = doc.get("_id")
+    qid = str(oid) if oid is not None else ""
+    options = doc.get("options") or []
+    safe_options: List[Dict[str, str]] = []
+    for opt in options:
+        if not isinstance(opt, dict):
+            continue
+        opt_id = (opt.get("id") or "").strip()
+        label = (opt.get("label") or "").strip()
+        if opt_id and label:
+            safe_options.append({"id": opt_id, "label": label})
+    return {
+        "id": qid,
+        "moduleId": (doc.get("moduleId") or "").strip(),
+        "sectionId": (doc.get("sectionId") or "").strip(),
+        "questionRole": (doc.get("questionRole") or "quiz").strip(),
+        "order": int(doc.get("order") or 0),
+        "prompt": (doc.get("prompt") or "").strip(),
+        "type": (doc.get("type") or "single_choice").strip(),
+        "options": safe_options,
+        "correctOptionId": (doc.get("correctOptionId") or "").strip(),
+        "feedbackCorrect": (doc.get("feedbackCorrect") or "").strip(),
+        "feedbackIncorrect": (doc.get("feedbackIncorrect") or "").strip(),
+    }
+
+
+def list_questions_for_admin(
+    questions_collection: Any,
+    module_id: str,
+) -> Dict[str, Any]:
+    """Return all questions for a module without auto-seeding built-ins."""
+    mid = (module_id or "").strip()
+    if not mid:
+        return {"ok": False, "error": "module_id is required.", "status": 400}
+    try:
+        cursor = questions_collection.find({"moduleId": mid}).sort([("order", 1), ("_id", 1)])
+        raw = list(cursor)
+    except Exception as exc:
+        logger.exception("list_questions_for_admin failed")
+        return {"ok": False, "error": "could not load questions.", "status": 500, "detail": str(exc)}
+
+    questions = [sanitize_question_for_admin(d) for d in raw if d.get("prompt")]
+    return {"ok": True, "data": {"moduleId": mid, "questions": questions}, "status": 200}
+
+
+def _normalize_admin_question(
+    row: Any,
+    *,
+    module_id: str,
+    order: int,
+    valid_section_ids: set[str],
+) -> Optional[Dict[str, Any]]:
+    if not isinstance(row, dict):
+        return None
+    prompt = (row.get("prompt") or "").strip()
+    if not prompt:
+        return None
+    section_id = (row.get("sectionId") or "").strip()
+    if not section_id or section_id not in valid_section_ids:
+        return None
+    role = (row.get("questionRole") or "quiz").strip().lower()
+    if role not in ("practice", "quiz"):
+        return None
+    qtype = (row.get("type") or "single_choice").strip()
+    if qtype != "single_choice":
+        return None
+    options_raw = row.get("options")
+    if not isinstance(options_raw, list) or len(options_raw) < 2:
+        return None
+    options: List[Dict[str, str]] = []
+    option_ids: set[str] = set()
+    for opt in options_raw:
+        if not isinstance(opt, dict):
+            return None
+        opt_id = (opt.get("id") or "").strip()
+        label = (opt.get("label") or "").strip()
+        if not opt_id or not label or opt_id in option_ids:
+            return None
+        option_ids.add(opt_id)
+        options.append({"id": opt_id, "label": label})
+    correct = (row.get("correctOptionId") or "").strip()
+    if not correct or correct not in option_ids:
+        return None
+    return {
+        "moduleId": module_id,
+        "sectionId": section_id,
+        "questionRole": role,
+        "order": order,
+        "prompt": prompt,
+        "type": qtype,
+        "options": options,
+        "correctOptionId": correct,
+        "feedbackCorrect": (row.get("feedbackCorrect") or "").strip(),
+        "feedbackIncorrect": (row.get("feedbackIncorrect") or "").strip(),
+    }
+
+
+def replace_questions_for_module(
+    questions_collection: Any,
+    module_id: str,
+    payload: Dict[str, Any],
+    *,
+    valid_section_ids: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Replace all practice and quiz questions for one module."""
+    mid = (module_id or "").strip()
+    if not mid:
+        return {"ok": False, "error": "module_id is required.", "status": 400}
+    if not isinstance(payload, dict):
+        return {"ok": False, "error": "payload must be a JSON object.", "status": 400}
+
+    section_ids = {sid.strip() for sid in (valid_section_ids or []) if (sid or "").strip()}
+    raw_questions = payload.get("questions")
+    if raw_questions is None:
+        return {"ok": False, "error": "questions is required.", "status": 400}
+    if not isinstance(raw_questions, list):
+        return {"ok": False, "error": "questions must be a list.", "status": 400}
+
+    normalized: List[Dict[str, Any]] = []
+    for idx, row in enumerate(raw_questions):
+        doc = _normalize_admin_question(
+            row,
+            module_id=mid,
+            order=idx,
+            valid_section_ids=section_ids,
+        )
+        if doc is None:
+            return {
+                "ok": False,
+                "status": 400,
+                "error": (
+                    "Each question needs a prompt, lesson, practice or quiz role, "
+                    "at least two options, and a valid correct option."
+                ),
+            }
+        normalized.append(doc)
+
+    try:
+        questions_collection.delete_many({"moduleId": mid})
+        if normalized:
+            questions_collection.insert_many(normalized)
+    except Exception as exc:
+        logger.exception("replace_questions_for_module failed")
+        return {"ok": False, "error": "could not save questions.", "status": 500, "detail": str(exc)}
+
+    refreshed = list_questions_for_admin(questions_collection, mid)
+    if refreshed.get("ok"):
+        questions = refreshed["data"]["questions"]
+    else:
+        questions = []
+    return {"ok": True, "status": 200, "data": {"moduleId": mid, "questions": questions}}
+

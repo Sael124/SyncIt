@@ -5303,6 +5303,55 @@ body.syncit.syncit-student-body.syncit-has-app-nav {
   min-width: 0;
 }
 
+.syncit-mod-editor-questions-block {
+  margin-top: 1.35rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--syncit-border);
+}
+
+.syncit-mod-editor-question-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.syncit-mod-editor-question-role--practice {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+
+.syncit-mod-editor-question-role--quiz {
+  background: rgba(236, 72, 153, 0.18);
+  color: #f9a8d4;
+}
+
+.syncit-mod-editor-question-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.syncit-mod-editor-question-option-row {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.syncit-mod-editor-question-option-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  text-transform: lowercase;
+}
+
+.syncit-mod-editor-question .syncit-mod-editor-section-head {
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+}
+
 .syncit-mod-editor-lessons-head {
   display: flex;
   flex-wrap: wrap;

@@ -3,6 +3,10 @@ from typing import List
 
 from app import create_app
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
+from app_core.learning.questions_service import (
+    list_questions_for_admin,
+    replace_questions_for_module,
+)
 from app_core.learning.questions_defaults import BUILTIN_QUESTIONS_BY_MODULE
 from bson import ObjectId
 from tests.learning_test_helpers import complete_all_module_lessons, unlock_module_quiz_phases
@@ -358,6 +362,138 @@ class LearningQuestionsApiTests(unittest.TestCase):
         )
         res = self.client.get("/api/student/quiz-results")
         self.assertEqual(res.status_code, 403)
+
+
+class AdminQuestionsServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.questions = FakeLearningQuestionsCollection()
+
+    def test_replace_and_list_questions_for_admin(self):
+        result = replace_questions_for_module(
+            self.questions,
+            "custom-course",
+            {
+                "questions": [
+                    {
+                        "sectionId": "intro",
+                        "questionRole": "practice",
+                        "prompt": "Practice one?",
+                        "type": "single_choice",
+                        "options": [
+                            {"id": "a", "label": "Yes"},
+                            {"id": "b", "label": "No"},
+                        ],
+                        "correctOptionId": "a",
+                        "feedbackCorrect": "Good.",
+                        "feedbackIncorrect": "Try again.",
+                    },
+                    {
+                        "sectionId": "intro",
+                        "questionRole": "quiz",
+                        "prompt": "Quiz one?",
+                        "type": "single_choice",
+                        "options": [
+                            {"id": "a", "label": "Alpha"},
+                            {"id": "b", "label": "Beta"},
+                        ],
+                        "correctOptionId": "b",
+                    },
+                ]
+            },
+            valid_section_ids=["intro"],
+        )
+        self.assertTrue(result["ok"])
+        data = result["data"]
+        self.assertEqual(data["moduleId"], "custom-course")
+        self.assertEqual(len(data["questions"]), 2)
+        self.assertEqual(data["questions"][0]["questionRole"], "practice")
+        self.assertEqual(data["questions"][1]["correctOptionId"], "b")
+
+        listed = list_questions_for_admin(self.questions, "custom-course")
+        self.assertTrue(listed["ok"])
+        self.assertEqual(len(listed["data"]["questions"]), 2)
+
+    def test_replace_rejects_invalid_question(self):
+        result = replace_questions_for_module(
+            self.questions,
+            "custom-course",
+            {
+                "questions": [
+                    {
+                        "sectionId": "missing-lesson",
+                        "questionRole": "practice",
+                        "prompt": "Bad link?",
+                        "options": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+                        "correctOptionId": "a",
+                    }
+                ]
+            },
+            valid_section_ids=["intro"],
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 400)
+
+
+class AdminQuestionsApiTests(unittest.TestCase):
+    def setUp(self):
+        self.users = FakeUsersCollection()
+        self.modules = FakeLearningModulesCollection(BUILTIN_LEARNING_MODULES)
+        self.questions = FakeLearningQuestionsCollection()
+        self.quiz_results = FakeLearningQuizResultsCollection()
+        self.app = create_app(
+            users_collection=self.users,
+            learning_modules_collection=self.modules,
+            learning_questions_collection=self.questions,
+            learning_quiz_results_collection=self.quiz_results,
+        )
+        self.client = self.app.test_client()
+
+    def test_admin_module_questions_api(self):
+        from app_core.user_service import hash_password
+
+        self.users.insert_one(
+            {
+                "userName": "qmodadmin",
+                "email": "qmodadmin@example.com",
+                "passwordHash": hash_password("QModAdmin999!"),
+                "role": "admin",
+            }
+        )
+        self.client.post(
+            "/api/session/login",
+            json={"email": "qmodadmin@example.com", "password": "QModAdmin999!"},
+        )
+
+        get_res = self.client.get("/api/admin/modules/devops-intro/questions")
+        self.assertEqual(get_res.status_code, 200)
+        self.assertIn("questions", get_res.get_json() or {})
+
+        put_res = self.client.put(
+            "/api/admin/modules/devops-intro/questions",
+            json={
+                "questions": [
+                    {
+                        "sectionId": "devops-overview",
+                        "questionRole": "practice",
+                        "prompt": "What is DevOps?",
+                        "type": "single_choice",
+                        "options": [
+                            {"id": "a", "label": "Culture + automation"},
+                            {"id": "b", "label": "A database"},
+                        ],
+                        "correctOptionId": "a",
+                    }
+                ]
+            },
+        )
+        self.assertEqual(put_res.status_code, 200)
+        body = put_res.get_json() or {}
+        self.assertEqual(len(body.get("questions") or []), 1)
+        self.assertEqual(body["questions"][0]["prompt"], "What is DevOps?")
+
+    def test_admin_module_questions_requires_auth(self):
+        res = self.client.get("/api/admin/modules/devops-intro/questions")
+        self.assertEqual(res.status_code, 401)
 
 
 if __name__ == "__main__":

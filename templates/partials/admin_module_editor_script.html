@@ -16,6 +16,8 @@
         var successEl = document.getElementById(isEdit ? "admin-module-edit-success" : "admin-module-new-success");
         var sectionsRoot = document.getElementById("mod-editor-sections");
         var sectionsEmpty = document.getElementById("mod-editor-sections-empty");
+        var questionsRoot = document.getElementById("mod-editor-questions");
+        var questionsEmpty = document.getElementById("mod-editor-questions-empty");
         var summaryEl = document.getElementById("mod-editor-summary");
         var statusHidden = document.getElementById(isEdit ? "edit-module-status" : "new-module-status");
         var statusButtons = Array.prototype.slice.call(
@@ -69,13 +71,59 @@
 
         function updateSummary() {
           var count = sectionsRoot.querySelectorAll(".syncit-mod-editor-section").length;
+          var questionCount = questionsRoot.querySelectorAll(".syncit-mod-editor-question").length;
           if (summaryEl) {
             summaryEl.textContent =
-              count + " lesson" + (count === 1 ? "" : "s") + " in this course";
+              count + " lesson" + (count === 1 ? "" : "s") +
+              " · " +
+              questionCount + " question" + (questionCount === 1 ? "" : "s");
           }
           if (sectionsEmpty) {
             sectionsEmpty.hidden = count > 0;
           }
+          if (questionsEmpty) {
+            questionsEmpty.hidden = questionCount > 0;
+          }
+          refreshQuestionSectionSelects();
+        }
+
+        function lessonSectionOptions() {
+          var sections = collectSectionsFromForm();
+          return sections.map(function (section) {
+            return {
+              id: section.sectionId,
+              title: section.title || section.sectionId,
+            };
+          });
+        }
+
+        function refreshQuestionSectionSelects() {
+          if (!questionsRoot) return;
+          var options = lessonSectionOptions();
+          questionsRoot.querySelectorAll(".edit-question-section").forEach(function (selectEl) {
+            var current = selectEl.value;
+            selectEl.innerHTML = "";
+            if (!options.length) {
+              var emptyOpt = document.createElement("option");
+              emptyOpt.value = "";
+              emptyOpt.textContent = "Add a lesson first";
+              selectEl.appendChild(emptyOpt);
+              selectEl.disabled = true;
+              return;
+            }
+            selectEl.disabled = false;
+            options.forEach(function (opt) {
+              var option = document.createElement("option");
+              option.value = opt.id;
+              option.textContent = opt.title + " (" + opt.id + ")";
+              selectEl.appendChild(option);
+            });
+            if (current && options.some(function (opt) { return opt.id === current; })) {
+              selectEl.value = current;
+            } else if (options.length) {
+              selectEl.value = options[0].id;
+            }
+          });
         }
 
         function reindexSections() {
@@ -154,12 +202,14 @@
           titleInput.addEventListener("input", function () {
             if (wrap.dataset.idLocked === "true") return;
             idInput.value = slugify(titleInput.value) || "lesson";
+            refreshQuestionSectionSelects();
           });
 
           idInput.addEventListener("input", function () {
             if (wrap.dataset.idLocked !== "true") {
               wrap.dataset.idLocked = idInput.value.trim() ? "true" : "false";
             }
+            refreshQuestionSectionSelects();
           });
 
           wrap.querySelector(".syncit-mod-editor-section-toggle").addEventListener("click", function () {
@@ -213,6 +263,258 @@
           return sections;
         }
 
+        function defaultQuestion(role) {
+          var sections = lessonSectionOptions();
+          return {
+            questionRole: role === "quiz" ? "quiz" : "practice",
+            sectionId: sections.length ? sections[0].id : "",
+            prompt: role === "quiz" ? "New quiz question" : "New practice question",
+            type: "single_choice",
+            options: [
+              { id: "a", label: "Option A" },
+              { id: "b", label: "Option B" },
+              { id: "c", label: "Option C" },
+            ],
+            correctOptionId: "a",
+            feedbackCorrect: "Correct — nice work.",
+            feedbackIncorrect: "Not quite — review the lesson and try again.",
+          };
+        }
+
+        function questionRoleLabel(role) {
+          return role === "quiz" ? "Quiz" : "Practice";
+        }
+
+        function questionOptionRow(optionId, label) {
+          var row = document.createElement("div");
+          row.className = "syncit-mod-editor-question-option-row";
+          row.innerHTML =
+            '<input type="text" class="edit-question-option-id syncit-mod-editor-question-option-id" required placeholder="id" />' +
+            '<input type="text" class="edit-question-option-label" required placeholder="Answer text" />';
+          row.querySelector(".edit-question-option-id").value = optionId || "";
+          row.querySelector(".edit-question-option-label").value = label || "";
+          return row;
+        }
+
+        function questionCardTemplate(question, index) {
+          var wrap = document.createElement("article");
+          var role = question.questionRole === "quiz" ? "quiz" : "practice";
+          wrap.className = "syncit-mod-editor-section syncit-mod-editor-question syncit-mod-editor-question--" + role;
+          wrap.dataset.index = String(index);
+          wrap.dataset.role = role;
+
+          wrap.innerHTML =
+            '<header class="syncit-mod-editor-section-head">' +
+            '<span class="syncit-mod-editor-section-num" aria-hidden="true">' + String(index + 1) + "</span>" +
+            '<button type="button" class="syncit-mod-editor-section-toggle" aria-expanded="false" aria-label="Toggle question details">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>' +
+            "</button>" +
+            '<input type="text" class="syncit-mod-editor-section-title-input edit-question-prompt" placeholder="Question prompt" required />' +
+            '<span class="syncit-mod-editor-question-role syncit-mod-editor-question-role--' + role + '">' +
+            questionRoleLabel(role) +
+            "</span>" +
+            '<div class="syncit-mod-editor-section-tools">' +
+            '<button type="button" class="syncit-mod-editor-icon-btn mod-question-move-up" aria-label="Move question up" title="Move up">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>' +
+            "</button>" +
+            '<button type="button" class="syncit-mod-editor-icon-btn mod-question-move-down" aria-label="Move question down" title="Move down">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 5 7 7 7 7"/><path d="M19 12H5"/></svg>' +
+            "</button>" +
+            '<button type="button" class="syncit-mod-editor-icon-btn syncit-mod-editor-icon-btn--danger edit-question-remove" aria-label="Remove question" title="Remove">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>' +
+            "</button>" +
+            "</div></header>" +
+            '<div class="syncit-mod-editor-section-body" hidden>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Linked lesson</span>' +
+            '<select class="edit-question-section" required></select></label>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Type</span>' +
+            '<select class="edit-question-role">' +
+            '<option value="practice">Practice check</option>' +
+            '<option value="quiz">Module quiz</option>' +
+            "</select></label>" +
+            '<fieldset class="syncit-admin-field-group"><legend class="syncit-admin-field-label">Answer options</legend>' +
+            '<div class="syncit-mod-editor-question-options edit-question-options"></div></fieldset>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Correct option ID</span>' +
+            '<input type="text" class="edit-question-correct" required placeholder="e.g. a" /></label>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Feedback (correct)</span>' +
+            '<textarea class="edit-question-feedback-correct" rows="2"></textarea></label>' +
+            '<label class="syncit-admin-field"><span class="syncit-admin-field-label">Feedback (incorrect)</span>' +
+            '<textarea class="edit-question-feedback-incorrect" rows="2"></textarea></label>' +
+            "</div>";
+
+          wrap.querySelector(".edit-question-prompt").value = question.prompt || "";
+          wrap.querySelector(".edit-question-role").value = role;
+          wrap.querySelector(".edit-question-correct").value = question.correctOptionId || "a";
+          wrap.querySelector(".edit-question-feedback-correct").value = question.feedbackCorrect || "";
+          wrap.querySelector(".edit-question-feedback-incorrect").value = question.feedbackIncorrect || "";
+
+          var optionsRoot = wrap.querySelector(".edit-question-options");
+          (question.options || defaultQuestion(role).options).forEach(function (opt) {
+            optionsRoot.appendChild(questionOptionRow(opt.id || "", opt.label || ""));
+          });
+
+          wrap.querySelector(".syncit-mod-editor-section-toggle").addEventListener("click", function () {
+            toggleSection(wrap);
+          });
+          wrap.querySelector(".edit-question-remove").addEventListener("click", function () {
+            wrap.remove();
+            reindexQuestions();
+          });
+          wrap.querySelector(".mod-question-move-up").addEventListener("click", function () {
+            var prev = wrap.previousElementSibling;
+            if (prev) {
+              questionsRoot.insertBefore(wrap, prev);
+              reindexQuestions();
+            }
+          });
+          wrap.querySelector(".mod-question-move-down").addEventListener("click", function () {
+            var next = wrap.nextElementSibling;
+            if (next) {
+              questionsRoot.insertBefore(next, wrap);
+              reindexQuestions();
+            }
+          });
+          wrap.querySelector(".edit-question-role").addEventListener("change", function (ev) {
+            var nextRole = ev.target.value === "quiz" ? "quiz" : "practice";
+            wrap.dataset.role = nextRole;
+            wrap.classList.remove("syncit-mod-editor-question--practice", "syncit-mod-editor-question--quiz");
+            wrap.classList.add("syncit-mod-editor-question--" + nextRole);
+            var badge = wrap.querySelector(".syncit-mod-editor-question-role");
+            if (badge) {
+              badge.className =
+                "syncit-mod-editor-question-role syncit-mod-editor-question-role--" + nextRole;
+              badge.textContent = questionRoleLabel(nextRole);
+            }
+          });
+
+          refreshQuestionSectionSelects();
+          var sectionSelect = wrap.querySelector(".edit-question-section");
+          if (question.sectionId) {
+            sectionSelect.value = question.sectionId;
+          }
+
+          return wrap;
+        }
+
+        function reindexQuestions() {
+          var cards = questionsRoot.querySelectorAll(".syncit-mod-editor-question");
+          cards.forEach(function (card, idx) {
+            card.dataset.index = String(idx);
+            var num = card.querySelector(".syncit-mod-editor-section-num");
+            if (num) num.textContent = String(idx + 1);
+            var up = card.querySelector(".mod-question-move-up");
+            var down = card.querySelector(".mod-question-move-down");
+            if (up) up.disabled = idx === 0;
+            if (down) down.disabled = idx === cards.length - 1;
+          });
+          updateSummary();
+        }
+
+        function addQuestion(question, expand) {
+          var idx = questionsRoot.querySelectorAll(".syncit-mod-editor-question").length;
+          var card = questionCardTemplate(question || defaultQuestion("practice"), idx);
+          questionsRoot.appendChild(card);
+          reindexQuestions();
+          if (expand) toggleSection(card, true);
+          return card;
+        }
+
+        function collectQuestionsFromForm() {
+          var rows = questionsRoot.querySelectorAll(".syncit-mod-editor-question");
+          var questions = [];
+          rows.forEach(function (row, idx) {
+            var options = [];
+            row.querySelectorAll(".syncit-mod-editor-question-option-row").forEach(function (optRow) {
+              options.push({
+                id: (optRow.querySelector(".edit-question-option-id").value || "").trim(),
+                label: (optRow.querySelector(".edit-question-option-label").value || "").trim(),
+              });
+            });
+            questions.push({
+              sectionId: (row.querySelector(".edit-question-section").value || "").trim(),
+              questionRole: (row.querySelector(".edit-question-role").value || "quiz").trim(),
+              order: idx,
+              prompt: (row.querySelector(".edit-question-prompt").value || "").trim(),
+              type: "single_choice",
+              options: options,
+              correctOptionId: (row.querySelector(".edit-question-correct").value || "").trim(),
+              feedbackCorrect: (row.querySelector(".edit-question-feedback-correct").value || "").trim(),
+              feedbackIncorrect: (row.querySelector(".edit-question-feedback-incorrect").value || "").trim(),
+            });
+          });
+          return questions;
+        }
+
+        function validateQuestions(questions, sections) {
+          if (!questions.length) return "";
+          var sectionIds = sections.map(function (section) { return section.sectionId; });
+          for (var i = 0; i < questions.length; i += 1) {
+            var q = questions[i];
+            if (!q.prompt) {
+              return "Each question needs a prompt.";
+            }
+            if (sectionIds.indexOf(q.sectionId) < 0) {
+              return "Each question must link to one of your lessons.";
+            }
+            if (q.options.length < 2) {
+              return "Each question needs at least two answer options.";
+            }
+            var optionIds = q.options.map(function (opt) { return opt.id; });
+            if (optionIds.some(function (id) { return !id; })) {
+              return "Each answer option needs an ID and label.";
+            }
+            if (optionIds.indexOf(q.correctOptionId) < 0) {
+              return "Correct option ID must match one of the answer option IDs.";
+            }
+          }
+          return "";
+        }
+
+        function questionsApiUrl(moduleId) {
+          return moduleUpdateBase + encodeURIComponent(moduleId) + "/questions";
+        }
+
+        function saveQuestionsForModule(moduleId) {
+          var questions = collectQuestionsFromForm();
+          return fetch(questionsApiUrl(moduleId), {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ questions: questions }),
+          }).then(parseJsonResponse);
+        }
+
+        function loadQuestionsForModule(moduleId) {
+          return fetch(questionsApiUrl(moduleId), { credentials: "same-origin" })
+            .then(parseJsonResponse)
+            .then(function (o) {
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return null;
+                }
+                if (o.status === 403) {
+                  window.location.assign(studentDashUrl);
+                  return null;
+                }
+                return null;
+              }
+              return (o.body && o.body.questions) || [];
+            })
+            .catch(function () {
+              return null;
+            });
+        }
+
+        function renderQuestions(questions) {
+          questionsRoot.innerHTML = "";
+          (questions || []).forEach(function (question, idx) {
+            var card = addQuestion(question, idx === 0);
+            if (idx > 0) toggleSection(card, false);
+          });
+          reindexQuestions();
+        }
+
         function populateForm(mod) {
           if (isEdit) {
             document.getElementById("edit-module-id").value = mod.id || "";
@@ -240,6 +542,18 @@
             if (idx > 0) toggleSection(card, false);
           });
           reindexSections();
+
+          if (isEdit && mod.id) {
+            loadQuestionsForModule(mod.id).then(function (questions) {
+              if (questions) {
+                renderQuestions(questions);
+              } else {
+                reindexQuestions();
+              }
+            });
+          } else {
+            reindexQuestions();
+          }
         }
 
         document.getElementById("mod-editor-add-section").addEventListener("click", function () {
@@ -265,6 +579,36 @@
           });
         });
 
+        document.getElementById("mod-editor-add-practice").addEventListener("click", function () {
+          addQuestion(defaultQuestion("practice"), true);
+        });
+
+        document.getElementById("mod-editor-add-quiz").addEventListener("click", function () {
+          addQuestion(defaultQuestion("quiz"), true);
+        });
+
+        function finishModuleSave(moduleId, onSuccess) {
+          saveQuestionsForModule(moduleId)
+            .then(function (o) {
+              if (!o.ok) {
+                if (o.status === 401) {
+                  window.location.assign(loginUrl + "?reason=session");
+                  return;
+                }
+                if (o.status === 403) {
+                  window.location.assign(studentDashUrl);
+                  return;
+                }
+                setError((o.body && o.body.error) || "Course saved, but questions could not be saved.");
+                return;
+              }
+              onSuccess();
+            })
+            .catch(function () {
+              setError("Course saved, but a network error occurred while saving questions.");
+            });
+        }
+
         form.addEventListener("submit", function (ev) {
           ev.preventDefault();
           setError("");
@@ -273,6 +617,13 @@
           var sections = collectSectionsFromForm();
           if (!sections.length) {
             setError("At least one lesson is required.");
+            return;
+          }
+
+          var questions = collectQuestionsFromForm();
+          var questionError = validateQuestions(questions, sections);
+          if (questionError) {
+            setError(questionError);
             return;
           }
 
@@ -297,7 +648,9 @@
             })
               .then(parseJsonResponse)
               .then(handleSaveResponse(function () {
-                window.location.assign(modulesListUrl);
+                finishModuleSave(mid, function () {
+                  window.location.assign(modulesListUrl);
+                });
               }))
               .catch(function () {
                 setError("Network error while saving module.");
@@ -321,9 +674,11 @@
             .then(parseJsonResponse)
             .then(handleSaveResponse(function (body) {
               var createdId = (body && body.id) || moduleId;
-              window.location.assign(
-                editUrlTemplate.replace("__MODULE_ID__", encodeURIComponent(createdId)),
-              );
+              finishModuleSave(createdId, function () {
+                window.location.assign(
+                  editUrlTemplate.replace("__MODULE_ID__", encodeURIComponent(createdId)),
+                );
+              });
             }))
             .catch(function () {
               setError("Network error while creating course.");
@@ -407,6 +762,7 @@
             },
             true,
           );
+          reindexQuestions();
         }
       })();
     </script>

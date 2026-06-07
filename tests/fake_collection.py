@@ -219,6 +219,16 @@ class FakeLearningQuestionsCollection:
                 matched.append(row)
         return _FakeLearningQuestionsCursor(matched)
 
+    def delete_many(self, filter_dict: Optional[Dict[str, Any]] = None):
+        filter_dict = filter_dict or {}
+        before = len(self._docs)
+        self._docs = [
+            doc
+            for doc in self._docs
+            if not all(doc.get(k) == v for k, v in filter_dict.items())
+        ]
+        return SimpleNamespace(deleted_count=before - len(self._docs))
+
 
 class _FakeMongoSortCursor:
     """Minimal PyMongo-like cursor with sort() and limit() for tests."""

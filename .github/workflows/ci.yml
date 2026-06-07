@@ -92,7 +92,7 @@ jobs:
           grep -q 'page_header_utilities.html' templates/partials/workspace_header.html
           grep -q 'syncit-mod-modules-grid' templates/student_available_courses.html
           grep -q 'syncit-mod-modules-grid' templates/student_learning_modules.html
-          grep -Fq '?v=83' templates/partials/syncit_stylesheet.html
+          grep -Fq '?v=84' templates/partials/syncit_stylesheet.html
           grep -q 'module_learning_header.html' templates/module_lesson.html
           grep -q 'syncit-module-phase-bar' templates/partials/module_phase_bar.html
           grep -Fq "filename='syncit.css'" templates/partials/syncit_stylesheet.html
@@ -152,10 +152,19 @@ jobs:
         run: |
           test -f templates/partials/admin_module_editor_panel.html
           test -f templates/partials/admin_module_editor_script.html
+          test -f tests/unit/test_learning_questions.py
           grep -q 'admin_module_editor_panel.html' templates/admin_learning_module_edit.html
           grep -q 'admin_module_editor_panel.html' templates/admin_learning_module_new.html
           grep -q 'syncit-mod-module-card--admin' templates/admin_learning_modules.html
           grep -q 'syncit-mod-editor-layout' static/syncit.css
+          grep -q 'syncit-mod-editor-questions-block' static/syncit.css
+          grep -q 'mod-editor-questions' templates/partials/admin_module_editor_panel.html
+          grep -q 'mod-editor-add-practice' templates/partials/admin_module_editor_panel.html
+          grep -q 'mod-editor-add-quiz' templates/partials/admin_module_editor_panel.html
+          grep -q 'list_questions_for_admin' app_core/learning/questions_service.py
+          grep -q 'replace_questions_for_module' app_core/learning/questions_service.py
+          grep -q 'api_admin_module_questions' app.py
+          grep -q 'AdminQuestionsServiceTests' tests/unit/test_learning_questions.py
 
       - name: Verify registration validation assets
         run: |
@@ -401,6 +410,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/student/cicd-simulation/run")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/student/ai-chat" \
             -H "Content-Type: application/json" -d '{"message":"hello"}')" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/admin/modules/devops-intro/questions")" = "401"
 
       - name: Smoke check learner progress and lesson APIs (Mongo-backed)
         run: |
@@ -635,6 +645,15 @@ jobs:
           grep -q 'renderProgressCharts' "$ADMIN_ANALYTICS"
           test "$(curl -s -o /dev/null -w '%{http_code}' -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/learning-modules")" = "200"
           grep -qF 'admin-enrollment-requests' <<< "$(curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/learning-modules")"
+          MODULE_EDIT="$(mktemp)"
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/admin/learning-modules/devops-intro/edit" -o "$MODULE_EDIT"
+          grep -q 'mod-editor-questions' "$MODULE_EDIT"
+          grep -q 'Practice &amp; quiz questions' "$MODULE_EDIT"
+          rm -f "$MODULE_EDIT"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -c "$ADMIN_CJ" -b "$ADMIN_CJ" \
+            "${BASE}/api/admin/modules/devops-intro/questions")" = "200"
+          curl -fsS -c "$ADMIN_CJ" -b "$ADMIN_CJ" "${BASE}/api/admin/modules/devops-intro/questions" \
+            | python -c 'import json,sys; d=json.load(sys.stdin); assert "questions" in d, d'
           STU_COURSES="$(mktemp)"
           curl -fsS -c "$LEARNER_CJ" -b "$LEARNER_CJ" "${BASE}/available-courses" -o "$STU_COURSES"
           grep -q 'syncit-mod-modules-grid' "$STU_COURSES"

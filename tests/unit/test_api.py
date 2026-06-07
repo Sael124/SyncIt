@@ -1200,7 +1200,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Learning modules", response.data)
         self.assertIn(b"dash-modules", response.data)
         self.assertIn(b'href="/settings"', response.data)
-        self.assertIn(b"syncit.css?v=83", response.data)
+        self.assertIn(b"syncit.css?v=84", response.data)
 
     def test_admin_learning_modules_page_loads_for_admin(self):
         from app_core.user_service import hash_password
@@ -1222,7 +1222,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"All modules", response.data)
         self.assertIn(b"syncit-modules-page", response.data)
         self.assertIn(b"admin-modules-list", response.data)
-        self.assertIn(b"syncit.css?v=83", response.data)
+        self.assertIn(b"syncit.css?v=84", response.data)
         self.assertIn(b"syncit-mod-module-card--admin", response.data)
         self.assertIn(b"Filter modules", response.data)
         self.assertIn(b"admin-enrollment-requests", response.data)
@@ -1256,6 +1256,10 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Back to learning modules", response.data)
         self.assertIn(b"/api/admin/modules/", response.data)
         self.assertIn(b"admin-module-delete", response.data)
+        self.assertIn(b"Practice &amp; quiz questions", response.data)
+        self.assertIn(b"mod-editor-questions", response.data)
+        self.assertIn(b"mod-editor-add-practice", response.data)
+        self.assertIn(b"mod-editor-add-quiz", response.data)
 
     def test_admin_can_delete_learning_module(self):
         from app_core.user_service import hash_password
