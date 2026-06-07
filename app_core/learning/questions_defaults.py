@@ -500,58 +500,25 @@ BUILTIN_QUESTIONS_BY_MODULE: Dict[str, List[Dict[str, Any]]] = {
 }
 
 
-def _builtin_question_key(doc: Dict[str, Any]) -> tuple:
-    """Stable identity for built-in rows: section + role + order within a module."""
-    return (
-        str(doc.get("sectionId") or "").strip(),
-        (doc.get("questionRole") or "quiz").strip(),
-        int(doc.get("order") if doc.get("order") is not None else -1),
-    )
-
-
-def ensure_builtin_questions(questions_collection: Any, module_id: str) -> int:
-    """Insert missing built-in practice/quiz rows for one module (idempotent repair)."""
+def seed_builtin_questions_if_empty(questions_collection: Any, module_id: str) -> None:
+    """If this module has no rows yet, insert the built-in set (idempotent)."""
     mid = (module_id or "").strip()
     templates = BUILTIN_QUESTIONS_BY_MODULE.get(mid)
-    if not templates or not mid:
-        return 0
+    if not templates:
+        return
     try:
-        existing_docs = list(questions_collection.find({"moduleId": mid}))
+        if questions_collection.count_documents({"moduleId": mid}) > 0:
+            return
     except Exception as exc:
-        logger.warning("ensure_builtin_questions: find failed for %s: %s", mid, exc)
-        return 0
-
-    if not existing_docs:
-        try:
-            questions_collection.insert_many([dict(doc) for doc in templates])
-            logger.info("Seeded built-in questions for module_id=%s", mid)
-            return len(templates)
-        except Exception as exc:
-            logger.warning(
-                "ensure_builtin_questions: insert_many failed (race or schema): %s", exc
-            )
-            return 0
-
-    existing_keys = {_builtin_question_key(doc) for doc in existing_docs}
-    missing = [dict(doc) for doc in templates if _builtin_question_key(doc) not in existing_keys]
-    if not missing:
-        return 0
+        logger.warning("seed_builtin_questions_if_empty: count_documents failed: %s", exc)
+        return
     try:
-        questions_collection.insert_many(missing)
-        logger.info(
-            "Backfilled %s built-in question(s) for module_id=%s",
-            len(missing),
-            mid,
+        questions_collection.insert_many([dict(doc) for doc in templates])
+        logger.info("Seeded built-in questions for module_id=%s", mid)
+    except Exception as exc:
+        logger.warning(
+            "seed_builtin_questions_if_empty: insert_many failed (race or schema): %s", exc
         )
-        return len(missing)
-    except Exception as exc:
-        logger.warning("ensure_builtin_questions: backfill insert_many failed: %s", exc)
-        return 0
-
-
-def seed_builtin_questions_if_empty(questions_collection: Any, module_id: str) -> None:
-    """Ensure built-in practice/quiz rows exist for this module (idempotent)."""
-    ensure_builtin_questions(questions_collection, module_id)
 
 
 def seed_all_builtin_learning_questions(
@@ -569,30 +536,11 @@ def seed_all_builtin_learning_questions(
         except Exception as exc:
             logger.warning("seed_all_builtin_learning_questions count failed for %s: %s", mid, exc)
             continue
+        if existing > 0 and not refresh:
+            counts[mid] = existing
+            continue
         if existing > 0 and refresh:
             questions_collection.delete_many({"moduleId": mid})
-            try:
-                questions_collection.insert_many([dict(doc) for doc in templates])
-                counts[mid] = len(templates)
-                logger.info(
-                    "Refreshed %s built-in question(s) for module_id=%s",
-                    len(templates),
-                    mid,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "seed_all_builtin_learning_questions refresh insert failed for %s: %s",
-                    mid,
-                    exc,
-                )
-            continue
-        if existing > 0 and not refresh:
-            added = ensure_builtin_questions(questions_collection, mid)
-            try:
-                counts[mid] = questions_collection.count_documents({"moduleId": mid})
-            except Exception:
-                counts[mid] = existing + added
-            continue
         try:
             questions_collection.insert_many([dict(doc) for doc in templates])
             counts[mid] = len(templates)

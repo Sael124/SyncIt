@@ -16,27 +16,11 @@ def _rename_collection(db: Any, old_name: str, new_name: str) -> bool:
     if old_name == new_name:
         return False
     names = set(db.list_collection_names())
-    if old_name not in names:
+    if old_name not in names or new_name in names:
         return False
-    if new_name not in names:
-        db[old_name].rename(new_name)
-        print(f"[OK] Renamed collection '{old_name}' → '{new_name}'.")
-        return True
-
-    try:
-        old_count = db[old_name].count_documents({})
-        new_count = db[new_name].count_documents({})
-    except Exception:
-        return False
-
-    if old_count > 0 and new_count == 0:
-        docs = list(db[old_name].find({}))
-        if docs:
-            db[new_name].insert_many(docs)
-            print(
-                f"[OK] Copied {len(docs)} document(s) from '{old_name}' to '{new_name}'."
-            )
-    return False
+    db[old_name].rename(new_name)
+    print(f"[OK] Renamed collection '{old_name}' → '{new_name}'.")
+    return True
 
 
 def _merge_role_permissions(db: Any) -> None:

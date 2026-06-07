@@ -1200,7 +1200,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"Learning modules", response.data)
         self.assertIn(b"dash-modules", response.data)
         self.assertIn(b'href="/settings"', response.data)
-        self.assertIn(b"syncit.css?v=83", response.data)
+        self.assertIn(b"syncit.css?v=77", response.data)
 
     def test_admin_learning_modules_page_loads_for_admin(self):
         from app_core.user_service import hash_password
@@ -1222,7 +1222,7 @@ class ApiTests(unittest.TestCase):
         self.assertIn(b"All modules", response.data)
         self.assertIn(b"syncit-modules-page", response.data)
         self.assertIn(b"admin-modules-list", response.data)
-        self.assertIn(b"syncit.css?v=83", response.data)
+        self.assertIn(b"syncit.css?v=77", response.data)
         self.assertIn(b"syncit-mod-module-card--admin", response.data)
         self.assertIn(b"Filter modules", response.data)
         self.assertIn(b"admin-enrollment-requests", response.data)
