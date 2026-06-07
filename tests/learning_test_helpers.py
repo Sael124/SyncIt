@@ -17,11 +17,18 @@ def open_module(client, module_id: str, *, follow_redirects: bool = True):
     return client.get(f"/learn/{module_id}", follow_redirects=follow_redirects)
 
 
-def section_ids_for_module(module_id: str) -> list[str]:
-    mod = next(
-        (m for m in BUILTIN_LEARNING_MODULES if m.get("moduleId") == module_id),
-        None,
-    )
+def section_ids_for_module(module_id: str, modules_collection: Any = None) -> list[str]:
+    mod = None
+    if modules_collection is not None:
+        try:
+            mod = modules_collection.find_one({"moduleId": module_id})
+        except Exception:
+            mod = None
+    if not mod:
+        mod = next(
+            (m for m in BUILTIN_LEARNING_MODULES if m.get("moduleId") == module_id),
+            None,
+        )
     if not mod:
         return []
     out: list[str] = []
@@ -40,7 +47,7 @@ def complete_all_module_lessons(
     module_id: str = "devops-intro",
 ) -> None:
     """Mark every lesson read (required before practice or quiz APIs)."""
-    for sid in section_ids_for_module(module_id):
+    for sid in section_ids_for_module(module_id, modules_collection):
         mark_student_lesson_completed(
             progress_collection,
             modules_collection,
