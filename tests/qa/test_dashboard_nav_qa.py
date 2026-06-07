@@ -71,7 +71,7 @@ class DashboardNavQaTests(unittest.TestCase):
         self.assertIn("syncit-app-nav", html)
         self.assertIn('href="/admin/users"', html)
         self.assertIn('href="/admin/student-analytics"', html)
-        self.assertIn('href="/admin/cicd-simulation"', html)
+        self.assertIn('href="/admin/cicd-simulation/content"', html)
         self.assertIn("id=\"dash-logout\"", html)
         self.assertIn("syncit-app-nav--sidebar", html)
         self.assertIn("syncit-app-nav-logout", html)

@@ -19,6 +19,9 @@
         {% include 'partials/workspace_header.html' %}
       </section>
 
+      {% set cicd_admin_tab = 'content' %}
+      {% include 'partials/admin_cicd_workspace_tabs.html' %}
+
       <section class="syncit-workspace-panel syncit-student-section" aria-label="CI/CD simulation content editor">
         <p class="syncit-dash-loading" id="cicd-content-loading" role="status">Loading content…</p>
         <p class="syncit-admin-field-error" id="cicd-content-error" role="alert" hidden></p>
