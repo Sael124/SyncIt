@@ -583,8 +583,8 @@ jobs:
 
       - name: Smoke check admin student analytics APIs (Mongo-backed)
         env:
-          DEFAULT_ADMIN_EMAIL: admin@sincit.local
-          DEFAULT_ADMIN_PASSWORD: ChangeMe123!
+          DEFAULT_ADMIN_EMAIL: safaa1@gmail.com
+          DEFAULT_ADMIN_PASSWORD: safaa123
         run: |
           BASE="http://127.0.0.1:${PORT}"
           ADMIN_CJ="$(mktemp)"

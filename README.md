@@ -37,9 +37,23 @@ Flask learning platform with role-based dashboards, module lessons, quizzes, and
    | My learning (all modules) | `http://127.0.0.1:8001/learning-modules` |
    | Available courses | `http://127.0.0.1:8001/available-courses` |
    | Quiz results | `http://127.0.0.1:8001/quiz-results` |
+   | Student settings | `http://127.0.0.1:8001/settings` |
+   | CI/CD simulation | `http://127.0.0.1:8001/cicd-simulation` |
    | Admin dashboard (lecturers) | `http://127.0.0.1:8001/dashboard/admin` |
+   | Admin users | `http://127.0.0.1:8001/admin/users` |
+   | Admin student analytics | `http://127.0.0.1:8001/admin/student-analytics` |
+   | Admin learning modules | `http://127.0.0.1:8001/admin/learning-modules` |
 
 On startup, `main.py` prints whether Atlas is reachable. If you see a MongoDB warning, fix `.env` and [Atlas Network Access](#mongodb-atlas-not-local) before testing login or quizzes.
+
+**Default admin login** (created by `setup_sincit_db.py` when no admin exists yet):
+
+| | |
+|---|---|
+| Email | `safaa1@gmail.com` |
+| Password | `safaa123` |
+
+Sign in at `/login` — you should be redirected to `/dashboard/admin`.
 
 ---
 
@@ -67,8 +81,8 @@ MONGO_URI=mongodb+srv://<user>:<password>@<cluster-host>/?retryWrites=true&w=maj
 DATABASE_NAME=syncit_db
 
 # Optional — first admin created by setup_sincit_db.py if none exists
-DEFAULT_ADMIN_EMAIL=admin@sincit.local
-DEFAULT_ADMIN_PASSWORD=ChangeMe123!
+DEFAULT_ADMIN_EMAIL=safaa1@gmail.com
+DEFAULT_ADMIN_PASSWORD=safaa123
 
 # Optional — Flask session signing (set in production)
 FLASK_SECRET_KEY=change-me-in-production
@@ -93,9 +107,9 @@ This connects to Atlas using `MONGO_URI` and ensures:
 |------|-------------|
 | **Platform** | `core_users`, `core_profiles`, `core_audit` |
 | **Access** | `access_roles` (permissions stored on each role) |
-| **Learning** | `lms_modules`, `lms_questions`, `lms_progress`, `lms_quizzes` |
+| **Learning** | `lms_modules`, `lms_questions`, `lms_progress`, `lms_quizzes`, `lms_history`, `lms_cicd_simulation` |
 
-Eight collections total (down from twelve). Quiz answers live inside each `lms_quizzes` document instead of a separate attempts table.
+Ten collections total. Quiz answers live inside each `lms_quizzes` document instead of a separate attempts table.
 
 Re-run setup after pulling to migrate an existing Atlas database in place:
 
@@ -154,22 +168,30 @@ Legacy `lecturer` accounts behave as **admin** in the UI and API.
 ### Students
 
 - **Dashboard** — overall progress, stats, learning modules, resume link, quiz results list.
-- **Modules** — `GET /learn/<module_id>` with sections, practice checks, and module quizzes.
-- **Progress** — stored in `learning_progress` (sections seen/completed, last quiz score per module).
-- **Quiz results** — stored in `lms_quizzes` (answers embedded per submission); view at `/quiz-results`.
+- **My learning** — enrolled modules with progress filters and search (`/learning-modules`).
+- **Available courses** — browse and request enrollment (`/available-courses`).
+- **Phased modules** — lesson → practice → quiz per section (`/learn/<module_id>`).
+- **Progress** — stored in `lms_progress` (sections seen/completed, lesson and quiz phases).
+- **Quiz results** — submissions in `lms_quizzes`; list and detail at `/quiz-results`.
+- **Settings** — profile edit, password change, theme preference (`/settings`).
+- **CI/CD simulation** — interactive pipeline run (`/cicd-simulation`).
+- **AI assistant** — in-app chat widget on student workspace pages.
+- **Notifications** — enrollment and activity alerts in the header.
+- **Dark / light mode** — toggle with persistence across sessions.
 
 ### Admins / lecturers
 
-- **User management** — list, create, edit, delete users (`/api/admin/users`, dashboard table).
-- **Student analytics** — on the admin dashboard, click a **student’s name** in the registered-users table to open a panel with:
-  - Profile (name, email, photo)
-  - Per-module completion and overall progress
-  - Quiz submissions (click a row for question-level correct/incorrect detail)
+- **User management** — list, create, edit, delete users (`/admin/users`).
+- **Student analytics** — per-student progress, quiz history, and charts (`/admin/student-analytics`).
+- **Learning modules** — create/edit courses, sections, and practice/quiz questions (`/admin/learning-modules`).
+- **CI/CD simulation content** — manage simulation steps (`/admin/cicd-simulation`).
+- **Enrollment requests** — review student course requests from the modules admin page.
 
 APIs (admin session required):
 
 - `GET /api/admin/students/<user_id>/analytics`
 - `GET /api/admin/students/<user_id>/quiz-results/<submission_id>`
+- `GET|PUT /api/admin/modules/<module_id>/questions`
 
 ---
 
@@ -179,8 +201,8 @@ APIs (admin session required):
 |----------|----------|---------|---------|
 | `MONGO_URI` | Yes (local dev) | — | Atlas `mongodb+srv://...` connection string |
 | `DATABASE_NAME` | No | `syncit_db` | Database name on the cluster |
-| `DEFAULT_ADMIN_EMAIL` | No | `admin@sincit.local` | Seed admin email |
-| `DEFAULT_ADMIN_PASSWORD` | No | `admin123@` | Seed admin password |
+| `DEFAULT_ADMIN_EMAIL` | No | `safaa1@gmail.com` | Seed admin email |
+| `DEFAULT_ADMIN_PASSWORD` | No | `safaa123` | Seed admin password |
 | `FLASK_SECRET_KEY` / `SECRET_KEY` | Production | dev placeholder | Session cookie signing |
 | `PORT` | No | `8001` | HTTP port for `main.py` |
 | `SESSION_LIFETIME_HOURS` | No | `24` | Max session lifetime if permanent sessions are enabled |
@@ -219,6 +241,11 @@ Base URL: `http://127.0.0.1:8001` (or your `PORT`).
 - `POST /api/student/modules/<module_id>/answers` — submit module quiz
 - `GET /api/student/quiz-results` — list submissions
 - `GET /api/student/quiz-results/<submission_id>` — one submission detail
+- `GET /api/student/learning-history` — learner activity log
+- `GET /api/student/notifications` — notification list
+- `GET|PUT /api/profile/theme` — theme preference
+- `GET /api/student/cicd-simulation/run` — run pipeline simulation
+- `POST /api/student/ai-chat` — AI assistant message
 
 **Admin**
 
@@ -226,6 +253,8 @@ Base URL: `http://127.0.0.1:8001` (or your `PORT`).
 - `GET /api/admin/students/<user_id>/analytics` — student progress + quiz list
 - `GET /api/admin/students/<user_id>/quiz-results/<submission_id>` — quiz detail for staff
 - `PUT /api/users/<user_id>` / `DELETE /api/users/<user_id>` — admin only
+- `GET|POST /api/admin/modules` — learning module CRUD
+- `GET|PUT /api/admin/modules/<module_id>/questions` — practice/quiz authoring
 
 **Health**
 
@@ -266,7 +295,7 @@ flowchart TD
 | `tests/unit/` | Fast tests (in-memory fakes) |
 | `tests/integration/` | Mongo-backed `*_integration.py` |
 | `tests/qa/` | QA / integrity suites |
-| `docs/` | Roles, file map, sprint notes |
+| `docs/` | Roles, file map, sprint summaries, SPMP, QA plan |
 | `.github/workflows/ci.yml` | CI: build, smoke (Atlas-like flows on CI Mongo), unit tests, integration |
 
 See **[docs/FILE_MAP.md](docs/FILE_MAP.md)** for a fuller file map.
@@ -348,6 +377,15 @@ Create `syncit-deploy.zip` from the repo root (same files as CI package: `app.py
 
 ---
 
-## Sprint reports
+## Documentation
 
-- [Sprint 1 summary](docs/SPRINT_1_SUMMARY.md)
+| Document | Description |
+|----------|-------------|
+| [FILE_MAP.md](docs/FILE_MAP.md) | Codebase organised by feature |
+| [ROLES_AND_PERMISSIONS.md](docs/ROLES_AND_PERMISSIONS.md) | RBAC matrix |
+| [SPRINT_1_SUMMARY.md](docs/SPRINT_1_SUMMARY.md) | Sprint 1 — foundation (auth, roles, dashboard) |
+| [SPRINT_2_SUMMARY.md](docs/SPRINT_2_SUMMARY.md) | Sprint 2 — learning, quizzes, admin users, CI |
+| [SPRINT_3_SUMMARY.md](docs/SPRINT_3_SUMMARY.md) | Sprint 3 — full UX, analytics, deployment |
+| [QA_PLAN_SPRINT_3.md](docs/QA_PLAN_SPRINT_3.md) | Quality assurance plan for Sprint 3 |
+| [SPMP_6.1_CLASSIFICATION_STRATEGY.md](docs/SPMP_6.1_CLASSIFICATION_STRATEGY.md) | Risk classification categories |
+| [SPMP_6.2_DESCRIPTION_PROBABILITY_SEVERITY.md](docs/SPMP_6.2_DESCRIPTION_PROBABILITY_SEVERITY.md) | Risk description, probability & severity |

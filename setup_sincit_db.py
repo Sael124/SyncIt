@@ -37,8 +37,8 @@ from app_core.learning.cicd_simulation_content_service import save_cicd_simulati
 from app_core.learning.modules_defaults import BUILTIN_LEARNING_MODULES
 from app_core.learning.history_schema import learning_history_validator
 
-DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@sincit.local")
-DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "ChangeMe123!")
+DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "safaa1@gmail.com")
+DEFAULT_ADMIN_PASSWORD = os.getenv("DEFAULT_ADMIN_PASSWORD", "safaa123")
 
 BUILTIN_ROLES = [
     {
